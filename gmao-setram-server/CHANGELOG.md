@@ -18,6 +18,10 @@
   cocher cette nouvelle case pour viser les niveaux 6 et plus. Le serveur refuse les niveaux non autorisés.
 - **Migration `011_arbre_profondeur_illimitee.sql`** (automatique au démarrage, idempotente) : `sousSousEquip` devient `enfants`,
   mêmes codes et mêmes données. Les anciennes données restent aussi lues telles quelles.
+- **Import du planning préventif** : la colonne « Code GMAO » accepte maintenant un équipement **ou un sous-équipement / un niveau plus profond**
+  (code GMAO, ou repère donné dans le même fichier). Le plan est créé sur ce nœud (`se`, `ss`, `noeud`). Le lien FMP devient facultatif :
+  sans FMP, le plan est créé sans tâches (un seul avertissement) ; un lien FMP donné mais introuvable reste une erreur. Nouvelle colonne
+  facultative « Intitulé de la visite ».
 - Nouveau module partagé `server/src/arbre-core.js` ; tests `profondeurIllimitee.test.jsx` ; `server/public/` et `web/dist-demo/` recompilés.
 
 ## Non publié — magasin par unité ; comparatif des unités sur toutes les unités accessibles
