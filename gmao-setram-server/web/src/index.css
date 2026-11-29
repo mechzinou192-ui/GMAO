@@ -388,3 +388,13 @@ body table.w-full.gm-annuel tbody td:first-child{white-space:normal}
 .gm-ai-saisie input{flex:1;min-width:0;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;font-size:.85rem;color:var(--ink);background:#fff}
 .gm-ai-envoi{background:var(--brand);color:#fff;border:0;border-radius:10px;padding:0 14px;font-size:.84rem;font-weight:600;cursor:pointer}.gm-ai-envoi:disabled{opacity:.45;cursor:default}
 @media print{.gm-ai{display:none}}
+
+/* Anneau cliquable (détail préventif / correctif) */
+.gm-hit.is-clickable{cursor:pointer}
+.gm-hit.is-active{stroke-width:26}
+.gm-donut-legend li.is-clickable{cursor:pointer;padding:4px 6px;margin:-4px -6px;border-radius:8px}
+.gm-donut-legend li.is-clickable:hover,.gm-donut-legend li.is-active{background:rgba(59,82,184,.10)}
+.gm-detail{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line,#d5d9e6)}
+.gm-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.85rem;font-weight:600;color:var(--ink)}
+.gm-detail-head button{font-size:.75rem;font-weight:500;color:var(--accent);background:none;border:0;cursor:pointer}
+.gm-hint{font-size:.72rem;color:var(--muted);margin-top:6px}
