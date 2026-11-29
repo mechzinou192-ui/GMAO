@@ -179,7 +179,7 @@ export function BarresH({ items, fmt = (v) => String(v), coul = SERIES[0], nom =
 }
 
 /* ---------- Anneau (part d'un tout, 2 à 3 parts) ---------- */
-export function Anneau({ parts, centre, centreLib, fmt = (v) => String(v) }) {
+export function Anneau({ parts, centre, centreLib, fmt = (v) => String(v), onSelect, actif }) {
   const ref = useRef(null);
   const [montrer, cacher, tip] = useInfobulle(ref);
   const total = parts.reduce((s, p) => s + (p.val || 0), 0);
@@ -191,7 +191,7 @@ export function Anneau({ parts, centre, centreLib, fmt = (v) => String(v) }) {
         <circle cx="90" cy="90" r={R} fill="none" stroke={GRILLE} strokeWidth={E} />
         {total > 0 && parts.map((p) => {
           const frac = (p.val || 0) / total; const long = Math.max(0, frac * C - (parts.length > 1 && frac < 1 ? 2 : 0));
-          const el = <circle key={p.nom} cx="90" cy="90" r={R} fill="none" stroke={p.coul} strokeWidth={E} strokeDasharray={`${long} ${C - long}`} strokeDashoffset={-cumul * C} transform="rotate(-90 90 90)" tabIndex={0} className="gm-hit"
+          const el = <circle key={p.nom} cx="90" cy="90" r={R} fill="none" stroke={p.coul} strokeWidth={E} strokeDasharray={`${long} ${C - long}`} strokeDashoffset={-cumul * C} transform="rotate(-90 90 90)" tabIndex={0} className={"gm-hit" + (onSelect ? " is-clickable" : "") + (actif === p.nom ? " is-active" : "")} onClick={onSelect ? () => onSelect(p.nom) : undefined} onKeyDown={onSelect ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(p.nom); } } : undefined} role={onSelect ? "button" : undefined} aria-label={onSelect ? p.nom + " — voir le détail" : undefined}
             onPointerMove={(e) => montrer(e, <><div className="gm-tip-title">{p.nom}</div><Ligne coul={p.coul} nom={Math.round(frac * 100) + " % du total"} valeur={fmt(p.val)} /></>)} onPointerLeave={cacher}
             onFocus={(e) => montrer(e, <><div className="gm-tip-title">{p.nom}</div><Ligne coul={p.coul} nom={Math.round(frac * 100) + " % du total"} valeur={fmt(p.val)} /></>)} onBlur={cacher} />;
           cumul += frac; return el;
@@ -201,7 +201,7 @@ export function Anneau({ parts, centre, centreLib, fmt = (v) => String(v) }) {
       </svg>
       {tip}
     </div>
-    <ul className="gm-donut-legend">{parts.map((p) => <li key={p.nom}><i style={{ background: p.coul }} /><span>{p.nom}</span><b>{fmt(p.val)}</b><small>{total > 0 ? Math.round((p.val || 0) / total * 100) + " %" : "—"}</small></li>)}</ul>
+    <ul className="gm-donut-legend">{parts.map((p) => <li key={p.nom} className={(onSelect ? "is-clickable" : "") + (actif === p.nom ? " is-active" : "")} onClick={onSelect ? () => onSelect(p.nom) : undefined} title={onSelect ? "Cliquer pour voir le détail" : undefined}><i style={{ background: p.coul }} /><span>{p.nom}</span><b>{fmt(p.val)}</b><small>{total > 0 ? Math.round((p.val || 0) / total * 100) + " %" : "—"}</small></li>)}</ul>
   </div>);
 }
 
