@@ -382,3 +382,18 @@ export function kpiPareto(rows,critere,seuilA=0.8,seuilB=0.95){
  const n80=items.filter(r=>r.classe==="A").length, n95=items.filter(r=>r.classe!=="C").length;
  return {items,total,n80,n95,n100:items.length,nbA:n80,nbB:n95-n80,nbC:items.length-n95};
 }
+
+/* ---------- Charge et coûts préventifs / correctifs, avec leur décomposition ---------- */
+// Pour chaque nature (préventif = OT préventifs ; correctif = OT liés aux DI correctives) :
+//  charge  = durée d'intervention + temps logistique (h)
+//  coût    = coût humain (heures × taux horaire des intervenants) + coût matériel (pièces + outillage + consommables)
+export function kpiChargeCouts(corr,prev,pieces){
+ const vide=()=>({duree:0,logistique:0,heures:0,coutHum:0,coutMat:0,coutTotal:0});
+ const ajoute=(l,bt)=>{ if(!bt) return; const c=coutBT(bt,pieces||[]);
+  l.duree+=Number(bt.dureeIntervention)||0; l.logistique+=Number(bt.tempsLogistique)||0; l.heures=l.duree+l.logistique;
+  l.coutHum+=c.mo; l.coutMat+=c.mat; l.coutTotal+=c.total; };
+ const p=vide(), c=vide();
+ (prev||[]).forEach(b=>ajoute(p,b));
+ (corr||[]).forEach(r=>ajoute(c,r.bt));
+ return {prev:p,corr:c};
+}
