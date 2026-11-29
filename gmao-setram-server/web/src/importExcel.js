@@ -13,7 +13,7 @@
 
 import { fmpDuLien, nomFichierLien, tachesPourVisite } from './lib/fmp.js';
 import { congeAt } from './lib/jours.js';
-import { enfantsDe, trouverNoeud, normaliserEquipement } from '../../server/src/arbre-core.js';
+import { enfantsDe, trouverNoeud, normaliserEquipement, champsNoeud, nomComposeNoeud } from '../../server/src/arbre-core.js';
 import { interDuSysteme } from './lib/equipes.js';
 
 export const MAX_LIGNES = 100000;      // par feuille (même valeur par défaut que le serveur : IMPORT_MAX_LIGNES)
@@ -203,7 +203,7 @@ export const FEUILLES = [
       C('organisme', 'Organisme d\'étalonnage', 'ALGERAC'),
     ] },
   { cle: 'planning', nom: 'Planning préventif', collection: 'planning',
-    but: 'Une ligne par visite préventive d\'un équipement. Les tâches sont lues automatiquement dans la FMP du lien (ajoutez les fichiers FMP à l\'étape « FMP » de l\'import). Les intervenants sont répartis automatiquement entre les techniciens du système (modifiable ensuite dans chaque plan). Objets à utiliser : désignations ou codes séparés par « ; », quantité facultative (« multimètre x2 »).',
+    but: 'Une ligne par visite préventive d\'un équipement. Les tâches sont lues automatiquement dans la FMP du lien (ajoutez les fichiers FMP à l\'étape « FMP » de l\'import) ; sans lien FMP, le plan est créé sans tâches (à compléter ensuite). « Code GMAO » = un équipement, ou un sous-équipement / un niveau plus profond (code GMAO ou repère donné dans ce même fichier). Les intervenants sont répartis automatiquement entre les techniciens du système (modifiable ensuite dans chaque plan). Objets à utiliser : désignations ou codes séparés par « ; », quantité facultative (« multimètre x2 »).',
     cols: [
       C('eq', 'Code GMAO', 'CFO.ALG.SST.01', { req: true, alias: ['code equipement', 'equipement', 'code gmao equipement', 'repere'] }),
       C('periode', 'Type de visite', 'Mensuel', { req: true, t: 'visite', alias: ['type de la visite', 'periodicite', 'visite'] }),
@@ -213,6 +213,7 @@ export const FEUILLES = [
       C('outil', 'Outillage à utiliser', 'multimètre;dynamomètre', { alias: ['outillage a utiliser', 'outillage', 'outils'] }),
       C('date', 'Première échéance', '', { t: 'date', alias: ['date de la visite', 'prochaine echeance', 'date prevue', 'echeance'] }),
       C('inter', 'Intervenants (facultatif)', '', { alias: ['intervenants', 'equipe', 'intervenant'] }),
+      C('titre', 'Intitulé de la visite', '', { alias: ['intitule', 'titre', 'titre de la visite'] }),
     ] },
   { cle: 'controles', nom: 'Contrôles réglementaires', collection: 'controles',
     but: 'Contrôles réglementaires périodiques. Code R-01... créé automatiquement.',
@@ -504,6 +505,9 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
   ctx.equipements.forEach((e) => bumpPrefix(e.code));
 
   const parRepere = new Map();     // repère (feuille Équipements) -> code GMAO, attribué ou existant
+  const parRepereProf = new Map();  // repère de la feuille Sous-sous-équipements -> { parent: équipement, se: nœud }
+  // équipement qui porte ce code de nœud : on retire les segments de la fin jusqu'à tomber sur un équipement connu
+  const equipementDe = (code) => { let c = code; while (c.includes('.')) { if (eqIndex.has(c)) return eqIndex.get(c); c = c.replace(/\.[^.]+$/, ''); } return eqIndex.get(c) || null; };
   const parRepereSous = new Map();  // repère (feuille Sous-équipements) -> { parent: équipement, se: sous-équipement }
   // Sous-systèmes : c'est le fichier qui décide. Un sous-système absent de l'arborescence est CRÉÉ par l'import
   // (dans la même transaction que les équipements), au lieu de bloquer la ligne.
@@ -641,9 +645,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const lignes = lire(def, lecture.feuilles.sousSous); s.lignes = lecture.feuilles.sousSous.lignes.length;
     const explicites = new Set();
     const consommables = new Map();   // code du parent -> index des enfants existants avant import (reconnus par leur nom)
-    const parRepereProf = new Map();  // repère de cette feuille -> { parent: équipement, se: nœud }
     // équipement qui porte ce code de nœud : on retire les segments de la fin jusqu'à tomber sur un équipement connu
-    const equipementDe = (code) => { let c = code; while (c.includes('.')) { if (eqIndex.has(c)) return eqIndex.get(c); c = c.replace(/\.[^.]+$/, ''); } return eqIndex.get(c) || null; };
     for (const { ligne, v } of lignes) {
       // parent : repère de cette feuille ou de la feuille Sous-équipements (prioritaire), sinon code GMAO d'un nœud existant ou créé par ce fichier
       let parent = null; let se = null;
@@ -792,7 +794,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const def = defOf('planning'), s = stats('planning');
     const lignes = lire(def, lecture.feuilles.planning); s.lignes = lecture.feuilles.planning.lignes.length;
     const plans = ctx.planning || [];
-    const existants = indexer(plans, (p) => `${p.eq}|${p.periode}|${(p.fmp && p.fmp.ref) || ''}`);
+    const existants = indexer(plans, (p) => `${p.eq}${p.noeud ? '>' + p.noeud : ''}|${p.periode}|${(p.fmp && p.fmp.ref) || ''}`);
     // charge actuelle de chaque intervenant (plans assignés) : la répartition automatique équilibre les tournées
     const charge = new Map();
     plans.forEach((p) => (p.assignes || []).forEach((n) => charge.set(n, (charge.get(n) || 0) + 1)));
@@ -816,18 +818,28 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
       }
       return out;
     };
-    const vus = new Set();
+    const vus = new Set(); let sansFmp = 0;
     for (const { ligne, v } of lignes) {
-      const viaRepere = parRepere.get(norm(v.eq));
-      const eq = eqIndex.get(viaRepere || String(v.eq).toUpperCase());
-      if (!eq) { err(def.nom, ligne, 'Code GMAO', `« ${v.eq} » : équipement introuvable (ni dans l'application, ni dans la feuille Équipements)`); continue; }
+      // cible du plan : un équipement, ou un nœud de l'arborescence à n'importe quelle profondeur (repère du fichier ou code GMAO)
+      const code0 = String(v.eq).toUpperCase();
+      let eq = null; let noeud = null;
+      const rN = parRepereProf.get(norm(v.eq)) || parRepereSous.get(norm(v.eq));
+      if (rN) { eq = rN.parent; noeud = rN.se; }
+      else {
+        eq = eqIndex.get(parRepere.get(norm(v.eq)) || code0);
+        if (!eq) { const e2 = code0.includes('.') ? equipementDe(code0) : null; const r = e2 ? trouverNoeud(e2.data, code0) : null; if (r) { eq = e2; noeud = r.noeud; } }
+      }
+      if (!eq) { err(def.nom, ligne, 'Code GMAO', `« ${v.eq} » : équipement ou sous-niveau introuvable (ni dans l'application, ni dans les feuilles Équipements / Sous-équipements / Sous-sous-équipements)`); continue; }
       const d = eq.data;
-      if (!v.fmp) { err(def.nom, ligne, 'Lien FMP de la visite', 'lien vers la FMP obligatoire : les tâches de la visite y sont lues'); continue; }
-      const fmp = fmpDuLien(ctx.fmps, v.fmp);
-      if (!fmp) { err(def.nom, ligne, 'Lien FMP de la visite', `FMP « ${nomFichierLien(v.fmp) || v.fmp} » non fournie : ajoutez ce fichier à l'étape « FMP » de l'import`); continue; }
-      const taches = tachesPourVisite(fmp, v.periode);
-      const cle = `${d.code}|${v.periode}|${fmp.ref || ''}`;
-      if (vus.has(cle)) { err(def.nom, ligne, null, `visite ${v.periode.toLowerCase()} de ${d.code} avec la FMP ${fmp.ref || fmp.fichier} en double dans la feuille`); continue; }
+      let fmp = null; let taches = [];
+      if (v.fmp) {
+        fmp = fmpDuLien(ctx.fmps, v.fmp);
+        if (!fmp) { err(def.nom, ligne, 'Lien FMP de la visite', `FMP « ${nomFichierLien(v.fmp) || v.fmp} » non fournie : ajoutez ce fichier à l'étape « FMP » de l'import`); continue; }
+        taches = tachesPourVisite(fmp, v.periode);
+      } else sansFmp++;
+      const cible = noeud ? champsNoeud(d, noeud.code) : null;
+      const cle = `${d.code}${noeud ? '>' + noeud.code : ''}|${v.periode}|${(fmp && fmp.ref) || ''}`;
+      if (vus.has(cle)) { err(def.nom, ligne, null, `visite ${v.periode.toLowerCase()} de ${noeud ? noeud.code : d.code}${fmp ? ` avec la FMP ${fmp.ref || fmp.fichier}` : ''} en double dans la feuille`); continue; }
       vus.add(cle);
       // intervenants : ceux du fichier, sinon répartition automatique (technicien du système le moins chargé, hors congés)
       const date = v.date || aujourdhui;
@@ -848,11 +860,11 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         } else warn(def.nom, ligne, `aucun technicien disponible pour le système ${d.system} : plan créé sans intervenant (à affecter dans le plan)`);
       }
       const champs = {
-        taches, fmp: { ref: fmp.ref, titre: fmp.titre, lien: v.fmp, fichier: fmp.fichier },
+        taches, fmp: fmp ? { ref: fmp.ref, titre: fmp.titre, lien: v.fmp, fichier: fmp.fichier } : null,
         piecesPrevues: listeArticles(v.pieces, 'Pièce', ligne, 'Pièces à utiliser', d.unit),
         consommables: listeArticles(v.conso, 'Consommable', ligne, 'Consommables à utiliser', d.unit),
         outillage: listeArticles(v.outil, 'Outillage', ligne, 'Outillage à utiliser', d.unit),
-        intitule: fmp.titre,
+        intitule: fmp ? fmp.titre : (v.titre || ''),
       };
       const ex = prendre(existants, cle);
       if (ex) {
@@ -860,11 +872,12 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         else s.existants++;
         continue;
       }
-      const data = { code: null, unit: d.unit, sys: d.system, eq: d.code, nom: d.nom, periode: v.periode, date, dernier: '', assignes, ...champs,
+      const data = { code: null, unit: d.unit, sys: d.system, eq: d.code, nom: noeud ? nomComposeNoeud(d, noeud.code) : d.nom, ...(cible || {}), periode: v.periode, date, dernier: '', assignes, ...champs,
         exc: false, motifExc: '', horaire: 'Jour', consignation: 'Non', termine: false };
       const rec = { id: null, unit: d.unit, system: d.system, data, collection: 'planning' };
       aCoder.push(rec); sortieDe('planning').set(`nouveau:${aCoder.length}`, rec); s.nouveaux++;
     }
+    if (sansFmp) warn(def.nom, lignes.length ? lignes[0].ligne : 0, `${sansFmp} plan(s) sans lien FMP : créés sans tâches (à compléter ensuite dans chaque plan)`);
   }
 
   /* ============ PRESTATAIRES ============ */
