@@ -112,7 +112,7 @@ describe('import du planning préventif avec les tâches des FMP', () => {
     const p = preparerImport(lec, ctx({ fmps }));
     const msgs = p.erreurs.map((e) => `${e.ligne}: ${e.message}`).join(' | ');
     expect(msgs).toMatch(/2: .*FMP « FMP-inconnue.xlsx » non fournie/);
-    expect(msgs).toMatch(/3: .*« CFO.ALG.SST.77 » : équipement introuvable/);
+    expect(msgs).toMatch(/3: .*« CFO.ALG.SST.77 » : équipement ou sous-niveau introuvable/);
     expect(msgs).toMatch(/4: .*type de visite inconnu/);
     expect(p.avertissements[0].message).toMatch(/« clé à choc » introuvable/);
   });
@@ -127,5 +127,37 @@ describe('import du planning préventif avec les tâches des FMP', () => {
     const maj = preparerImport(lec, ctx({ fmps, planning: [existant] }), { onConflict: 'update' });
     expect(maj.collections.planning[0]).toMatchObject({ id: 'PREV-ALG-0005', ecrase: true });
     expect(maj.collections.planning[0].data.taches).toHaveLength(19);
+  });
+});
+
+describe('planning préventif sur un sous-niveau, sans FMP', () => {
+  const NOEUD = (code, nom, enfants = []) => ({ code, nom, fournisseurs: [], enfants });
+  const EQN = { ...EQ, sousEquip: [NOEUD('CFO.ALG.SST.01.01', 'Cellule', [NOEUD('CFO.ALG.SST.01.01.01', 'Compartiment', [NOEUD('CFO.ALG.SST.01.01.01.01', 'Relais')])])] };
+  async function classeur(feuilles) {
+    const wb = new ExcelJS.Workbook();
+    for (const [nom, lignes] of Object.entries(feuilles)) { const ws = wb.addWorksheet(nom); lignes.forEach((l) => ws.addRow(l)); }
+    return lireClasseur(ExcelJS, await wb.xlsx.writeBuffer());
+  }
+  const PL = ['Code GMAO *', 'Type de visite *', 'Première échéance', 'Intitulé de la visite'];
+  it('par code GMAO d\'un sous-équipement et d\'un niveau profond ; plan créé sans tâches avec un seul avertissement', async () => {
+    const lec = await classeur({ 'Planning préventif': [PL, ['CFO.ALG.SST.01.01', 'Mensuel', '05/12/2026', 'Visite cellule'], ['CFO.ALG.SST.01.01.01.01', 'Annuel', '', 'Visite relais']] });
+    const p = preparerImport(lec, ctx({ equipements: [EQN] }));
+    expect(p.erreurs).toEqual([]);
+    const [a, b] = p.collections.planning.map((x) => x.data);
+    expect(a).toMatchObject({ eq: 'CFO.ALG.SST.01', se: 'CFO.ALG.SST.01.01', ss: '', noeud: 'CFO.ALG.SST.01.01', periode: 'Mensuel', date: '2026-12-05', intitule: 'Visite cellule', fmp: null, taches: [] });
+    expect(b).toMatchObject({ eq: 'CFO.ALG.SST.01', se: 'CFO.ALG.SST.01.01', ss: 'CFO.ALG.SST.01.01.01', noeud: 'CFO.ALG.SST.01.01.01.01' });
+    expect(b.nom).toMatch(/Armoire IIT — .*Cellule — .*Compartiment — .*Relais/);
+    expect(p.avertissements.filter((w) => /sans lien FMP/.test(w.message))).toHaveLength(1);
+  });
+  it('par repère donné dans le même fichier, à tous les niveaux ; deux plans de même période sur deux nœuds ne sont pas des doublons', async () => {
+    const lec = await classeur({
+      'Équipements': [['Repère', 'Unité *', 'Système *', 'Sous-système *', 'Désignation *'], ['T1', 'Alger', 'CFO', 'SST', 'Transfo']],
+      'Sous-équipements': [['Équipement parent *', 'Désignation *', 'Repère'], ['T1', 'Moteur', 'S1'], ['T1', 'Cuve', 'S2']],
+      'Sous-sous-équipements': [['Parent (repère ou code GMAO) *', 'Désignation *', 'Repère'], ['S1', 'Rotor', 'A'], ['A', 'Palier', 'B']],
+      'Planning préventif': [PL, ['T1', 'Mensuel', '', ''], ['S1', 'Mensuel', '', ''], ['S2', 'Mensuel', '', ''], ['B', 'Mensuel', '', ''], ['S1', 'Mensuel', '', '']] });
+    const p = preparerImport(lec, ctx({ equipements: [] }));
+    expect(p.erreurs.map((e) => e.message)).toEqual([expect.stringMatching(/en double dans la feuille/)]);   // seule la 2e ligne « S1 » est un doublon
+    const noeuds = p.collections.planning.map((x) => x.data.noeud);
+    expect(noeuds).toHaveLength(4); expect(noeuds[3]).toMatch(/\.01\.01\.01$/);
   });
 });
