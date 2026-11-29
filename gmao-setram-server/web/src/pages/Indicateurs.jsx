@@ -7,7 +7,7 @@ import {frDate} from "../lib/dates.js";
 import {optimiserMaintenance,OPTI_SEUILS_DEFAUT} from "../lib/optimisation.js";
 import {predireMaintenance} from "../lib/predictif.js";
 import {ParametresKpi} from "./ParametresKpi.jsx";
-import {KPI_CRIT,KPI_NORME_DEFAUT,KPI_PARETO_CRITERES,KPI_SEUILS,kpiParamsFusion,kpiAmdec,kpiCalc,kpiCollect,kpiEquipements,kpiIsNew,kpiObj,kpiPareto,kpiParetoEquipements,kpiPeriode,kpiRH,kpiRating,kpiStatus,kpiStock} from "../lib/kpi.js";
+import {KPI_CRIT,KPI_NORME_DEFAUT,KPI_PARETO_CRITERES,KPI_SEUILS,kpiParamsFusion,kpiAmdec,kpiCalc,kpiChargeCouts,kpiCollect,kpiEquipements,kpiIsNew,kpiObj,kpiPareto,kpiParetoEquipements,kpiPeriode,kpiRH,kpiRating,kpiStatus,kpiStock} from "../lib/kpi.js";
 import {UNITS} from "../lib/unites.js";
 import {Btn,Card,ExportBtn,Field,Inp,Modal,Segment,SubTabs} from "../ui/base.jsx";
 import {SUIVI_COUL,SUIVI_STATUTS,suiviAppliquer,suiviCode,suiviCompter,suiviStatut} from "../lib/suivi.js";
@@ -310,7 +310,7 @@ export function IndicateursPage({unit,unitesRH,disTous,btsTous,planningTous,equi
   </Card>
   <SubTabs value={sub} onChange={setSub} items={SUBS.map(s=>[s,s])}/>
 
-  {sub==="Tableau de bord" && <GraphiquesKPI kpiOk={kpiOk} unit={unit} dis={dis} bts={bts} planning={planning} equipements={equipements} per={per} start={start} end={end} parcMode={parcMode} flt={flt} fSys={fSys} subOpts={subOpts} sysOpts={sysOpts} K={K} O={O} eqRows={eqRows} unites={unites} effPeriode={effPeriode} chargeMois={chargeMois}/>}
+  {sub==="Tableau de bord" && <GraphiquesKPI kpiOk={kpiOk} pieces={pieces} unit={unit} dis={dis} bts={bts} planning={planning} equipements={equipements} per={per} start={start} end={end} parcMode={parcMode} flt={flt} fSys={fSys} subOpts={subOpts} sysOpts={sysOpts} K={K} O={O} eqRows={eqRows} unites={unites} effPeriode={effPeriode} chargeMois={chargeMois}/>}
   {sub==="Synthèse" && <div className="space-y-4">
    <div className="flex justify-between items-center"><div className="text-xs text-slate-500">{K.nbDI} DI correctives · {K.nbBTPrev} OT préventifs sur la période{K.nbPerturb>0?" · "+K.nbPerturb+" avec perturbation d'exploitation":""}</div><ExportBtn onClick={exportSynthese}/></div>
    {kpiOk("syn:ing")&&<div><KpiTitle sub="Répartition de la charge de travail et rendement de l'équipe">Indicateurs d'ingénierie</KpiTitle>
@@ -589,7 +589,23 @@ const MOIS_LONGS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Ao
 const MOIS_COURTS=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const ymdD=(d)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const varRel=(a,b)=>(b>0&&Number.isFinite(a)&&Number.isFinite(b))?(a-b)/b:null;
-export function GraphiquesKPI({unit,dis,bts,planning,equipements,per,start,end,parcMode,flt,fSys,subOpts,sysOpts,K,O,eqRows,unites,effPeriode,chargeMois,kpiOk=()=>true}){
+
+// Anneau « préventif / correctif » dont chaque part est cliquable : un clic ouvre un second anneau avec la décomposition de la part.
+function AnneauDrill({titre,sousTitre,parts,centre,centreLib,fmt,detail,testid}){
+ const [sel,setSel]=useState(null);
+ const d=sel?detail(sel):null;
+ return <CarteGraphe titre={titre} sousTitre={sousTitre}>
+  <div data-testid={testid}>
+   <Anneau parts={parts} centre={centre} centreLib={centreLib} fmt={fmt} actif={sel} onSelect={(n)=>setSel(sel===n?null:n)}/>
+   {!sel&&<div className="gm-hint">Cliquez sur « Préventif » ou « Correctif » pour voir le détail.</div>}
+   {d&&<div className="gm-detail" data-testid={testid+"-detail"}>
+    <div className="gm-detail-head"><span>{d.titre}</span><button type="button" onClick={()=>setSel(null)}>Fermer ✕</button></div>
+    <Anneau parts={d.parts} centre={d.centre} centreLib={d.centreLib} fmt={d.fmt||fmt}/>
+   </div>}
+  </div>
+ </CarteGraphe>;
+}
+export function GraphiquesKPI({pieces,unit,dis,bts,planning,equipements,per,start,end,parcMode,flt,fSys,subOpts,sysOpts,K,O,eqRows,unites,effPeriode,chargeMois,kpiOk=()=>true}){
  const data={dis,bts,planning,equipements};
  // période précédente de même durée
  const Kprev=useMemo(()=>{const s=new Date(per.start);s.setDate(s.getDate()-per.days);const e=new Date(per.start);e.setDate(e.getDate()-1);
@@ -610,6 +626,10 @@ export function GraphiquesKPI({unit,dis,bts,planning,equipements,per,start,end,p
  const top=eqRows.filter(e=>e.k.nbPannesTot>0).slice(0,10).map(e=>({lib:e.code,sub:e.nom,val:e.k.nbPannesTot,note:"MTTR "+fH(e.k.mttr,2)+" · disponibilité "+fPct(e.k.dispo,2)}));
  const st=(o,v,has)=>{const s=kpiStatus(o,v,has);return s==="ok"?"ok":s==="warn"?"warn":s==="bad"?"bad":"";};
  const has=K.nbPannesTot>0;
+ // charge (h) et coûts (DA) préventifs / correctifs de la période, avec leur décomposition
+ const cc=useMemo(()=>{const c=kpiCollect(unit,data,per,parcMode,flt); return kpiChargeCouts(c.corr,c.prev,pieces);},[unit,dis,bts,planning,equipements,per,parcMode,flt,pieces]);
+ const cTot=cc.prev.coutTotal+cc.corr.coutTotal;
+ const nat=(n)=>n==="Préventif"?cc.prev:cc.corr;
  const cats=mois.map(m=>m.lib);
  const pctF=(d=0)=>(v)=>v.toFixed(d).replace(".",",")+" %";
  const mm=(f,ok)=>mois.map(m=>ok(m)?f(m.k):null);
@@ -649,9 +669,12 @@ export function GraphiquesKPI({unit,dis,bts,planning,equipements,per,start,end,p
    <CarteGraphe cls="is-wide" titre="Activité de maintenance — 12 derniers mois" sousTitre="Pannes (DI correctives) et OT préventifs, par mois">
     <BarresGroupees cats={cats} series={[{nom:"Pannes",coul:SERIES[0],vals:mois.map(m=>m.k.nbPannesTot)},{nom:"OT préventifs",coul:SERIES[1],vals:mois.map(m=>m.k.nbBTPrev)}]} fmt={(v)=>String(Math.round(v))}/>
    </CarteGraphe>
-   <CarteGraphe titre="Charge préventive / corrective" sousTitre="Heures d'intervention sur la période">
-    <Anneau parts={[{nom:"Préventif",val:K.hPrev,coul:SERIES[0]},{nom:"Correctif",val:K.hCorr,coul:SERIES[1]}]} centre={K.hTotal>0?fPct(K.tcp,0):"—"} centreLib="préventif" fmt={(v)=>fNum(v,1)+" h"}/>
-   </CarteGraphe>
+   <AnneauDrill testid="drill-charge" titre="Charge préventive / corrective" sousTitre="Heures d'intervention sur la période — cliquez sur une part pour le détail"
+    parts={[{nom:"Préventif",val:K.hPrev,coul:SERIES[0]},{nom:"Correctif",val:K.hCorr,coul:SERIES[1]}]} centre={K.hTotal>0?fPct(K.tcp,0):"—"} centreLib="préventif" fmt={(v)=>fNum(v,1)+" h"}
+    detail={(n)=>{const x=nat(n); return {titre:"Charge "+n.toLowerCase()+" — durée d'intervention / temps logistique",parts:[{nom:"Durée d'intervention",val:x.duree,coul:SERIES[2]},{nom:"Temps logistique",val:x.logistique,coul:"#8A94B8"}],centre:fNum(x.heures,1),centreLib:"heures"};}}/>
+   <AnneauDrill testid="drill-cout" titre="Coût préventif / correctif" sousTitre="Coût des OT sur la période (DA) — cliquez sur une part pour le détail"
+    parts={[{nom:"Préventif",val:cc.prev.coutTotal,coul:SERIES[0]},{nom:"Correctif",val:cc.corr.coutTotal,coul:SERIES[1]}]} centre={cTot>0?fPct(cc.prev.coutTotal/cTot,0):"—"} centreLib="préventif" fmt={(v)=>fDA(v)}
+    detail={(n)=>{const x=nat(n); return {titre:"Coût "+n.toLowerCase()+" — humain / matériel",parts:[{nom:"Coût humain",val:x.coutHum,coul:SERIES[2]},{nom:"Coût matériel",val:x.coutMat,coul:"#8A94B8"}],centre:Math.round(x.coutTotal).toLocaleString("fr-FR"),centreLib:"DA"};}}/>
    <CarteGraphe titre={fSys?"Pannes par sous-système":"Pannes par système"} sousTitre="Nombre de pannes sur la période">
     <BarresH items={parGroupe} nom="Pannes" fmt={(v)=>String(v)}/>
    </CarteGraphe>
