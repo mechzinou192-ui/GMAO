@@ -321,6 +321,21 @@ describe('application complète en mode site statique', () => {
     expect(tb.querySelectorAll('details.gm-viz-table').length).toBeGreaterThanOrEqual(4);
   });
 
+  it('indicateurs : anneaux charge et coût préventif / correctif, clic = détail (durée/logistique, humain/matériel)', async () => {
+    await seConnecter('Direction');
+    onglet(/Indicateurs/);
+    const tb = await screen.findByTestId('kpi-graphiques');
+    expect(tb.textContent).toContain('Coût préventif / correctif');
+    for (const [id, nom, parts] of [['drill-cout', 'Préventif', ['Coût humain', 'Coût matériel']], ['drill-cout', 'Correctif', ['Coût humain', 'Coût matériel']], ['drill-charge', 'Préventif', ["Durée d'intervention", 'Temps logistique']], ['drill-charge', 'Correctif', ["Durée d'intervention", 'Temps logistique']]]) {
+      const carte = within(screen.getByTestId(id));
+      expect(screen.queryByTestId(id + '-detail')).toBeNull();
+      fireEvent.click(carte.getAllByRole('button', { name: nom + ' — voir le détail' })[0]);
+      const detail = screen.getByTestId(id + '-detail');
+      for (const p of parts) expect(detail.textContent).toContain(p);
+      fireEvent.click(within(detail).getByText(/Fermer/));
+    }
+  });
+
   it('suppression : DI « À transmettre » supprimée côté serveur ; DI avec OT et équipement utilisé : suppression refusée avec la raison', async () => {
     const recs = apiSite._etat().records;
     const diLibre = Object.values(recs.dis).find((r) => r.unit === 'Alger' && r.data.etat === 'À Transmettre' && !Object.values(recs.bts).some((b) => b.data.di === r.id));
