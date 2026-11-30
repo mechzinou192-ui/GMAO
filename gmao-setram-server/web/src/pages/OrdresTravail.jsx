@@ -200,9 +200,9 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   setIntervenants(l=>[...l,{nom:t.nom,fonction:t.poste,temps:tempsInt,taux:t.taux}]);
   setSelInt("");setTempsInt(1);setAjoutInter(false);
  }
- const MSG_DUREE_TACHE="Durée d'intervention obligatoire (supérieure à 0) pour chaque tâche contrôlée.";
+ const MSG_DUREE_TACHE="Durée d'intervention obligatoire (supérieure à 0) pour chaque tâche OK. Une tâche Non OK peut rester à 0 (tâche non réalisée).";
  // préventif : durée saisie tâche par tâche ; la durée de l'OT est la somme des durées des tâches
- const tacheSansDuree=()=>isPrev && taches.some(t=>tRes(t) && !(Number(t.duree)>0));
+ const tacheSansDuree=()=>isPrev && taches.some(t=>tRes(t)==="OK" && !(Number(t.duree)>0));   // une tâche Non OK n'a pas été faite : durée 0 acceptée
  const dureeTaches=Math.round(taches.reduce((s,t)=>s+(Number(t.duree)||0),0)*100)/100;
  const dureeParTache=isPrev && taches.length>0;
  // intervenants : jamais deux fois le même ; en correctif, chaque intervenant en plus du premier doit être justifié
@@ -265,7 +265,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
       <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"OK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="OK"?"bg-emerald-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✓ OK</button>
       <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"NOK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="NOK"?"bg-rose-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✗ Non OK</button>
       {isPrev && <label className="flex items-center gap-1 ml-2 text-xs text-slate-400">Durée d'intervention
-       <DureeMin heures={t.duree} disabled={!!t.di} testId={"tache-duree-"+i} ariaLabel={"Durée d'intervention de la tâche "+(i+1)+" (minutes)"} invalid={!!(r&&!(Number(t.duree)>0))} onChange={h=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:h}:x))}/></label>}
+       <DureeMin heures={t.duree} disabled={!!t.di} testId={"tache-duree-"+i} ariaLabel={"Durée d'intervention de la tâche "+(i+1)+" (minutes)"} invalid={r==="OK"&&!(Number(t.duree)>0)} onChange={h=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:h}:x))}/></label>}
      </div>
     </div>
     {r==="NOK" && <div className="mt-1.5">
