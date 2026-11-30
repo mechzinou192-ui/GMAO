@@ -105,7 +105,7 @@ describe('import du planning préventif avec les tâches des FMP', () => {
     const lec = await classeurPlanning([
       ['CFO.ALG.SST.01', 'Annuelle', 'FMP-inconnue.xlsx'],
       ['CFO.ALG.SST.77', 'Mensuel', NOM_FMP],
-      ['CFO.ALG.SST.01', 'Bimensuelle', NOM_FMP],
+      ['CFO.ALG.SST.01', 'Fantaisiste', NOM_FMP],
       ['CFO.ALG.SST.01', 'Mensuelle', NOM_FMP, '', '', 'clé à choc'],
     ]);
     const fmps = indexerFMP([await lireFMP(ExcelJS, fixture(), NOM_FMP)]);
