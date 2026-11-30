@@ -1,5 +1,15 @@
 # Journal des modifications
 
+## Non publié — OT : durée par tâche (préventif) et contrôle des intervenants
+- **OT préventif** : chaque tâche a maintenant sa **durée d'intervention (h)**, saisie à côté de « OK » / « Non OK ». Elle est
+  obligatoire (> 0) pour toute tâche contrôlée, à « Terminer la saisie » comme à « Clôturer ». La durée d'intervention de l'OT est
+  la **somme** des durées des tâches (calculée, non modifiable). Affichée aussi dans l'OT clôturé.
+- **OT correctif** : dès qu'il y a plus d'un intervenant, le premier est l'intervenant principal et **chaque intervenant en plus doit
+  être justifié** (champ obligatoire pour terminer ou clôturer). La justification est affichée dans l'OT clôturé.
+- **Tous les OT** : un même intervenant ne peut pas être mis **deux fois** dans un OT (déjà grisé dans la liste, ajout refusé,
+  terminer / clôturer refusés si un doublon existe déjà).
+- Tests `ot-duree-intervenants.test.jsx` ; `server/public/` et `web/dist-demo/` recompilés.
+
 ## Non publié — arborescence à profondeur illimitée
 - **Profondeur illimitée sous l'équipement** : sous-équipement → sous-sous-équipement → niveau 6 → niveau 7 → … autant de niveaux
   que nécessaire. Chaque niveau reste **facultatif** : un nœud n'a des enfants que si l'utilisateur en crée.
