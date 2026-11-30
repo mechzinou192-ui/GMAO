@@ -282,7 +282,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
     </div>}
    </div>;})}
    {isPrev && <div className="text-xs text-slate-300 mt-2" data-testid="duree-totale-taches">Durée totale d'intervention des tâches : <b>{fmtDuree(dureeTaches)}</b></div>}
-   <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK){isPrev?" avec sa durée d'intervention":""} pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>
+   <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK){isPrev?" ; durée d'intervention obligatoire pour les tâches OK (une tâche Non OK peut rester à 0 min)":""} pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>
   </div>}
   {!isPrev && <>
   <div className="text-xs text-slate-400 mt-1 font-medium">Compte-rendu</div>
