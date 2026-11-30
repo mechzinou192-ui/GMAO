@@ -2,6 +2,7 @@
 // Aucun prix, aucun coût : seules les informations déjà saisies dans la GMAO sont pré-remplies, le reste est laissé vide.
 // Fonction pure : retourne du texte, ne touche ni à la fenêtre ni aux données.
 import {tRes} from "./preventif.js";
+import {heuresVersMin} from "./duree.js";
 
 const ESC={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
 export const esc=(v)=>String(v??"").replace(/[&<>"']/g,(c)=>ESC[c]);
@@ -39,7 +40,10 @@ const vf=(v)=>{const t=String(v??"").trim(); return t&&t!=="-"?esc(t):"";};   //
 const note=(v)=>Number(v)>0?`<b>${esc(v)}</b> / 4`:"…… / 4";
 const dateFr=(v)=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||""));return m?`${m[3]}/${m[2]}/${m[1]}`:"…… / …… / ………";};
 const heureFr=(v)=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(v||""));return m?`${m[1]} h ${m[2]}`:"…… h ……";};
-const heures=(v)=>v!=null&&v!==""&&Number(v)>0?esc(v)+" h":"……… h";
+const nbFr=(x)=>String(Math.round(x*100)/100).replace(".",",");
+// durée saisie en heures dans la GMAO, imprimée en minutes ET en heures : « 90 min (1,5 h) »
+const dureeTxt=(v)=>Number(v)>0?`${nbFr(heuresVersMin(v))} min (${nbFr(Number(v))} h)`:"";
+const heures=(v)=>Number(v)>0?esc(dureeTxt(v)):"……… min = ……… h";
 
 export function btImprimableHtml(bt,{pieces=[],equipements=[],imprimeLe=new Date(),societe="SETRAM"}={}){
  const eq=equipements.find(e=>e.code===bt.eq)||{};
@@ -47,12 +51,12 @@ export function btImprimableHtml(bt,{pieces=[],equipements=[],imprimeLe=new Date
  const prev=bt.type==="Préventive"||!!bt.plan;
  const lignesTaches=taches.length?taches.map((t,i)=>{
   const r=tRes(t);
-  return `<tr><td class="n" style="width:24px">${i+1}</td><td>${esc(t.lib)}</td><td style="width:92px;white-space:nowrap"><span class="box">${r==="OK"?"✓":""}</span>OK &nbsp;<span class="box">${r==="NOK"?"✗":""}</span>Non OK</td><td style="width:34%"><div class="cmt">${esc(t.com||"")}</div></td></tr>`;
- }).join(""):`<tr><td colspan="4">Aucune tâche définie.</td></tr>`;
+  return `<tr><td class="n" style="width:24px">${i+1}</td><td>${esc(t.lib)}</td><td style="width:92px;white-space:nowrap"><span class="box">${r==="OK"?"✓":""}</span>OK &nbsp;<span class="box">${r==="NOK"?"✗":""}</span>Non OK</td><td class="n" style="width:92px;white-space:nowrap">${Number(t.duree)>0?esc(dureeTxt(t.duree)):"…… min"}</td><td style="width:30%"><div class="cmt">${esc(t.com||"")}</div></td></tr>`;
+ }).join(""):`<tr><td colspan="5">Aucune tâche définie.</td></tr>`;
  // Intervenants : ceux déjà assignés sont pré-remplis (nom, fonction), les heures sont à écrire à la main.
  const inter=bt.intervenants||[];
  const assignes=inter.length?[]:String(bt.assigne||"").split(",").map(x=>x.trim()).filter(x=>x&&x!=="-");
- const lignesInter=inter.map(it=>`<tr class="vide"><td>${esc(it.nom)}</td><td>${esc(it.fonction||"")}</td><td class="n">${Number(it.temps)>0?esc(it.temps)+" h":""}</td><td class="n">${Number(it.logistique)>0?esc(it.logistique)+" h":""}</td></tr>`).join("")
+ const lignesInter=inter.map(it=>`<tr class="vide"><td>${esc(it.nom)}</td><td>${esc(it.fonction||"")}</td><td class="n">${esc(dureeTxt(it.temps))}</td><td class="n">${esc(dureeTxt(it.logistique))}</td></tr>`).join("")
   +assignes.map(n=>`<tr class="vide"><td>${esc(n)}</td><td></td><td></td><td></td></tr>`).join("");
  const nbInter=inter.length+assignes.length;
  const lignesInterTotal=lignesInter+vide(Math.max(2,4-nbInter),4);
@@ -82,7 +86,7 @@ ${bt.fmp?`<tr><td>FMP</td><td colspan="3">${esc(bt.fmp.ref||bt.fmp.fichier||"")}
 ${bt.consigne&&bt.consigne!=="-"?`<h2>Consigne de la maintenance</h2><div class="consigne">${esc(bt.consigne)}</div>`:""}
 
 ${prev?`<h2>Tâches à réaliser</h2>
-<table><tr><th class="n">N°</th><th>Tâche</th><th>Résultat</th><th>Observations</th></tr>${lignesTaches}</table>`:""}
+<table><tr><th class="n">N°</th><th>Tâche</th><th>Résultat</th><th class="n">Durée d'intervention</th><th>Observations</th></tr>${lignesTaches}</table>`:""}
 
 ${prev?"":`<h2>Constat</h2>
 <table class="id"><tr><td>Panne</td><td class="ecrire">${vf(bt.panne)}</td><td>Cause</td><td class="ecrire">${vf(bt.cause)}</td></tr>
