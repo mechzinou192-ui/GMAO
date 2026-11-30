@@ -13,14 +13,21 @@ export function addMonths(d,n){
  x.setDate(Math.min(jour,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));
  return x;
 }
-const MOIS_PAR_PERIODE={Mensuel:1,Trimestriel:3,Semestriel:6,Annuel:12};
-export function stepDate(d,per){
- if(per==="Hebdomadaire"){const x=new Date(d); x.setDate(x.getDate()+7); return x;}
- return addMonths(d,MOIS_PAR_PERIODE[per]||1);
-}
+// Périodicités des plans préventifs, de la plus courte à la plus longue : { jours } ou { mois } par intervalle.
+// Source unique : le formulaire, le planning, l'optimisation, l'import Excel et les FMP s'appuient tous sur cette table.
+export const PERIODES_DEF={
+ Quotidien:{jours:1}, Hebdomadaire:{jours:7}, Bimensuel:{jours:15},
+ Mensuel:{mois:1}, Bimestriel:{mois:2}, Trimestriel:{mois:3}, Quadrimestriel:{mois:4}, Semestriel:{mois:6}, Octomestriel:{mois:8},
+ Annuel:{mois:12}, Bisannuel:{mois:24}, Trisannuel:{mois:36}, Quinquennal:{mois:60}, Sexennal:{mois:72}, Décennal:{mois:120}, Duodécennal:{mois:144},
+};
+export const PERIODES_LISTE=Object.keys(PERIODES_DEF);
+// Durée approximative en jours (pour comparer / ordonner des périodicités)
+export const periodeJours=(per)=>{const d=PERIODES_DEF[per]; return d?(d.jours||d.mois*30.4375):null;};
+export function stepDate(d,per){ return occurrence(d,per,1); }
 // k-ième échéance à partir de la date de départ : calculée depuis la date de départ (et non de proche en proche)
 // pour qu'un plan démarré le 31 janvier retombe sur le 31 mars, pas sur le 28.
 export function occurrence(base,per,k){
- if(per==="Hebdomadaire"){const x=new Date(base); x.setDate(x.getDate()+7*k); return x;}
- return addMonths(base,k*(MOIS_PAR_PERIODE[per]||1));
+ const d=PERIODES_DEF[per]||PERIODES_DEF.Mensuel;
+ if(d.jours){const x=new Date(base); x.setDate(x.getDate()+d.jours*k); return x;}
+ return addMonths(base,k*d.mois);
 }

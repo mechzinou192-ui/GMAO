@@ -125,12 +125,12 @@ export function resumeParDossier(fmps) {
 // Périodicité d'une tâche FMP (« Annuelle ») ramenée aux périodicités de la GMAO (« Annuel »)
 export const periodeFmp = (s) => {
   const n = normFmp(s);
-  if (/^hebdo/.test(n)) return 'Hebdomadaire';
-  if (/^mensuel/.test(n)) return 'Mensuel';
-  if (/^trimestriel/.test(n)) return 'Trimestriel';
-  if (/^semestriel/.test(n)) return 'Semestriel';
-  if (/^annuel/.test(n)) return 'Annuel';
-  return '';
+  // « bimestriel » avant « mensuel », etc. : on teste le début du mot (masculin ou féminin)
+  const table = [['quotidien', 'Quotidien'], ['journalier', 'Quotidien'], ['hebdo', 'Hebdomadaire'], ['bimensuel', 'Bimensuel'], ['mensuel', 'Mensuel'], ['bimestriel', 'Bimestriel'],
+    ['trimestriel', 'Trimestriel'], ['quadrimestriel', 'Quadrimestriel'], ['semestriel', 'Semestriel'], ['octomestriel', 'Octomestriel'], ['annuel', 'Annuel'],
+    ['bisannuel', 'Bisannuel'], ['biennal', 'Bisannuel'], ['trisannuel', 'Trisannuel'], ['quinquennal', 'Quinquennal'], ['sexennal', 'Sexennal'], ['decennal', 'Décennal'], ['duodecennal', 'Duodécennal']];
+  const hit = table.find(([debut]) => n.startsWith(debut));
+  return hit ? hit[1] : '';
 };
 
 // Tâches d'une FMP pour une visite donnée : celles de la périodicité de la visite si la fiche en distingue plusieurs, sinon toutes.

@@ -1,13 +1,10 @@
 // Maintenance préventive : périodicités, occurrences d'un plan, génération d'un OT préventif.
-import {addMonths,fmtD,occurrence,parseD,todayStr} from "./dates.js";
-export const PERIODES=["Hebdomadaire","Mensuel","Trimestriel","Semestriel","Annuel"];
+import {PERIODES_LISTE,addMonths,fmtD,occurrence,parseD,stepDate,todayStr} from "./dates.js";
+export const PERIODES=PERIODES_LISTE;
 export function prochaineEcheance(dateStr,per){
- const add=(d)=>{const x=new Date(d);
-  if(per==="Hebdomadaire"){x.setDate(x.getDate()+7); return x;}
-  return addMonths(x,{Mensuel:1,Trimestriel:3,Semestriel:6,Annuel:12}[per]||1);};
- let n=add(dateStr);
- if(n.toISOString().slice(0,10)<todayStr()) n=add(todayStr());
- return n.toISOString().slice(0,10);
+ let n=stepDate(parseD(dateStr),per);
+ if(fmtD(n)<todayStr()) n=stepDate(parseD(todayStr()),per);   // échéance passée : on repart d'aujourd'hui
+ return fmtD(n);
 }
 // Plan « sur une période » : du debut à la fin, avec un intervalle choisi par l'utilisateur (tous les N jours / semaines / mois)
 export const isPeriodePlan=(p)=>!!(p&&p.debut&&p.fin&&p.intervalle);
@@ -36,13 +33,13 @@ export function datesPlanDansPlage(p,deb,fin){
  if(p.declenchement==="Compteur") return p.date>=deb&&p.date<=fin?[p.date]:[];   // plan compteur : date estimée unique
  if(isPeriodePlan(p)) return occurrencesPlan(p).filter(x=>x>=p.date&&x>=deb&&x<=fin);
  const base=parseD(p.date);
- for(let i=0;i<600;i++){const x=fmtD(occurrence(base,p.periode,i)); if(x>fin) break; if(x>=deb) out.push(x);}
+ for(let i=0;i<4000;i++){const x=fmtD(occurrence(base,p.periode,i)); if(x>fin) break; if(x>=deb) out.push(x);}
  return out;
 }
 export function datesFuturesPlan(f){
  if(f.declenchement==="Compteur") return f.date?[f.date]:[];
  if(!f.date||!f.periode) return [];
  const out=[]; const base=parseD(f.date); const lim=addMonths(base,12);
- for(let i=0;i<60;i++){const d=occurrence(base,f.periode,i); if(d>lim) break; out.push(fmtD(d));}
+ for(let i=0;i<400;i++){const d=occurrence(base,f.periode,i); if(d>lim) break; out.push(fmtD(d));}
  return out;
 }

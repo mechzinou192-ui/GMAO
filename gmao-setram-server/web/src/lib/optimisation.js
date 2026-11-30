@@ -6,9 +6,14 @@
 import {kpiCollect,kpiHeures,kpiMatch,kpiNorm,kpiPeriode,kpiUnitOf} from "./kpi.js";
 import {coutBT} from "./couts.js";
 import {PERIODES,isPeriodePlan,libIntervalle} from "./preventif.js";
+import {PERIODES_DEF,periodeJours} from "./dates.js";
 
 export const OPTI_SEUILS_DEFAUT={seuilPannes:3,seuilBas:0};   // « trop de pannes » à partir de 3 pannes/an · « aucune panne » = 0
-const OCC_STD={Hebdomadaire:52,Mensuel:12,Trimestriel:4,Semestriel:2,Annuel:1};
+// Occurrences par an : valeurs historiques pour les 5 périodicités d'origine, calculées pour les autres (365 ÷ jours, 12 ÷ mois)
+const OCC_BASE={Hebdomadaire:52,Mensuel:12,Trimestriel:4,Semestriel:2,Annuel:1};
+const OCC_STD=Object.fromEntries(Object.entries(PERIODES_DEF).map(([k,d])=>[k,OCC_BASE[k]??Math.round((d.jours?365/d.jours:12/d.mois)*100)/100]));
+// Échelle d'optimisation : on n'espace / ne rapproche qu'entre Hebdomadaire et Annuel (comportement d'origine)
+const ECHELLE_OPTI=["Hebdomadaire","Mensuel","Trimestriel","Semestriel","Annuel"];
 
 // Nombre d'occurrences d'un plan par an (null pour un plan déclenché par compteur)
 export function optiOccParAn(pl){
@@ -23,8 +28,10 @@ export function optiPeriodeVoisine(pl,sens){
  if(pl.declenchement==="Compteur") return {lib:sens>0?"Pas du compteur × 1,5 (espacer)":"Pas du compteur × 0,67 (rapprocher)",occ:null};
  if(isPeriodePlan(pl)){const n=Math.max(1,Number(pl.intervalle.n)||1), u=pl.intervalle.unite;
   const n2=sens>0?n*2:Math.floor(n/2); if(n2<1) return null; return {lib:libIntervalle({n:n2,unite:u}),occ:optiOccParAn({...pl,intervalle:{n:n2,unite:u}})};}
- const i=PERIODES.indexOf(pl.periode); if(i<0) return null; const j=i+(sens>0?1:-1); if(j<0||j>=PERIODES.length) return null;
- return {lib:PERIODES[j],occ:OCC_STD[PERIODES[j]]};
+ // Périodicité hors échelle (Quotidien, Bimestriel, Octomestriel…) : on prend le cran de l'échelle le plus proche dans le sens voulu
+ const jPer=periodeJours(pl.periode); if(jPer==null) return null;
+ const cible=sens>0?ECHELLE_OPTI.find(x=>periodeJours(x)>jPer+0.01):[...ECHELLE_OPTI].reverse().find(x=>periodeJours(x)<jPer-0.01);
+ return cible?{lib:cible,occ:OCC_STD[cible]}:null;
 }
 // Périodicité d'un NOUVEAU plan : au plus la moitié du temps moyen entre pannes (MTBF ≈ 365 / pannes par an)
 export function optiPeriodePourPannes(pannesAn){
