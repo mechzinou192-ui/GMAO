@@ -171,7 +171,7 @@ export function CalendrierBT({rows,bts,onDeclencher,onOpenBT}){
   }
   if(isCompteurPlan(p)){ if(p.date&&parseD(p.date)<=limit) events.push({key:p.code+"-"+p.date,date:p.date,p,bt,etat,first:true}); return; }
   const base=parseD(p.date);
-  for(let i=0;i<300;i++){
+  for(let i=0;i<800;i++){
    const d=occurrence(base,p.periode,i); if(d>limit) break;
    events.push({key:p.code+"-"+fmtD(d),date:fmtD(d),p,bt:i===0?bt:null,etat:i===0?etat:"Planifié",first:i===0});
   }
