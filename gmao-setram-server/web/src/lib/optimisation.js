@@ -5,7 +5,7 @@
 // (3) sinon MAINTENIR. Calculs purs et testés ; aucune modification des plans (propositions à valider par l'équipe).
 import {kpiCollect,kpiHeures,kpiMatch,kpiNorm,kpiPeriode,kpiUnitOf} from "./kpi.js";
 import {coutBT} from "./couts.js";
-import {PERIODES,isPeriodePlan,libIntervalle} from "./preventif.js";
+import {isPeriodePlan,libIntervalle} from "./preventif.js";
 import {PERIODES_DEF,periodeJours} from "./dates.js";
 
 export const OPTI_SEUILS_DEFAUT={seuilPannes:3,seuilBas:0};   // « trop de pannes » à partir de 3 pannes/an · « aucune panne » = 0
