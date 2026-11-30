@@ -74,7 +74,7 @@ export function BTReadOnly({bt,pieces}){
  return (<div className="space-y-3">
   {tch.length>0 && <div><div className="text-xs text-slate-500 mb-1">Tâches contrôlées ({tch.filter(t=>tRes(t)).length}/{tch.length}) — {tch.filter(t=>tRes(t)==="NOK").length} Non OK</div>
    <ProgressBar pct={avancement(bt)}/>
-   {tch.map((t,i)=>{const r=tRes(t);return <div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex items-center gap-2"><span className={r==="OK"?"text-emerald-400":r==="NOK"?"text-rose-400":"text-slate-600"}>{r==="OK"?"✓ OK":r==="NOK"?"✗ Non OK":"○"}</span><span>{t.lib}</span></div>{r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}</div>;})}</div>}
+   {tch.map((t,i)=>{const r=tRes(t);return <div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex items-center gap-2"><span className={r==="OK"?"text-emerald-400":r==="NOK"?"text-rose-400":"text-slate-600"}>{r==="OK"?"✓ OK":r==="NOK"?"✗ Non OK":"○"}</span><span>{t.lib}</span>{(bt.type==="Préventive"||bt.plan) && t.duree!==undefined && <span className="ml-auto text-slate-400">{t.duree} h</span>}</div>{r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}</div>;})}</div>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {!(bt.type==="Préventive"||bt.plan) && <><Info l="Panne">{bt.panne}</Info><Info l="Cause">{bt.cause}</Info>
    <Info l="Solution">{bt.effet}</Info><Info l="Détection / Gravité">{bt.detection}/4 — {bt.gravite}/4</Info></>}
@@ -83,7 +83,7 @@ export function BTReadOnly({bt,pieces}){
   </div>
   <div><div className="text-xs text-slate-500 mb-1">Intervenants</div>
    {(bt.intervenants||[]).length===0 ? <div className="text-xs text-slate-500">—</div> :
-    (bt.intervenants||[]).map((it,i)=><div key={i} className="text-xs flex justify-between bg-slate-900 rounded px-2 py-1 mt-1"><span>{it.nom} — {it.fonction} — {it.temps}h intervention + {Number(it.logistique)||0}h logistique × {it.taux} DA/h</span><span>{coutIntervenant(it).toLocaleString()} DA</span></div>)}
+    (bt.intervenants||[]).map((it,i)=><div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex justify-between"><span>{it.nom} — {it.fonction} — {it.temps}h intervention + {Number(it.logistique)||0}h logistique × {it.taux} DA/h</span><span>{coutIntervenant(it).toLocaleString()} DA</span></div>{it.justif && <div className="text-slate-400 mt-0.5">Justification : {it.justif}</div>}</div>)}
   </div>
   <div><div className="text-xs text-slate-500 mb-1">Matières utilisées</div>
    {["pieces","outillage","consommables"].flatMap(cat=>(bt[cat]||[]).map((it,i)=>{const pc=pieces.find(p=>p.code===it.code);
@@ -193,20 +193,36 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  function ajouterInt(){
   const t=inter.find(i=>i.nom===selInt);
   if(!t) return;
+  if(intervenants.some(x=>x.nom===t.nom)){setErr(t.nom+" est déjà intervenant de cet OT : un même intervenant ne peut pas être ajouté deux fois.");return;}
+  setErr("");
   setIntervenants(l=>[...l,{nom:t.nom,fonction:t.poste,temps:tempsInt,taux:t.taux}]);
   setSelInt("");setTempsInt(1);setAjoutInter(false);
+ }
+ const MSG_DUREE_TACHE="Durée d'intervention obligatoire (supérieure à 0) pour chaque tâche contrôlée.";
+ // préventif : durée saisie tâche par tâche ; la durée de l'OT est la somme des durées des tâches
+ const tacheSansDuree=()=>isPrev && taches.some(t=>tRes(t) && !(Number(t.duree)>0));
+ const dureeTaches=Math.round(taches.reduce((s,t)=>s+(Number(t.duree)||0),0)*100)/100;
+ const dureeParTache=isPrev && taches.length>0;
+ // intervenants : jamais deux fois le même ; en correctif, chaque intervenant en plus du premier doit être justifié
+ function controleIntervenants(){
+  const vus=new Set();
+  for(const it of intervenants){ if(vus.has(it.nom)) return it.nom+" figure deux fois dans l'OT : un même intervenant ne peut être saisi qu'une seule fois."; vus.add(it.nom); }
+  if(!isPrev){ const sans=intervenants.slice(1).filter(it=>!(it.justif||"").trim()); if(sans.length) return "Justification obligatoire pour chaque intervenant supplémentaire : "+sans.map(x=>x.nom).join(", ")+"."; }
+  return "";
  }
  const coutMO=intervenants.reduce((s,i)=>s+coutIntervenant(i),0);
  const coutLot=(lot)=>lot.reduce((s,it)=>{const pc=pieces.find(p=>p.code===it.code);return s+(pc?pc.prix*it.qte:0);},0);
  const coutMat=coutLot(piecesBT)+coutLot(outillageBT)+coutLot(consommablesBT);
- const data=()=>({...f,assignes:intervenants.length?intervenants.map(x=>x.nom):(bt.assignes||[]),taches,panne:f.panne||"-",cause:f.cause||"-",effet:f.effet||"-",intervenants,pieces:piecesBT,outillage:outillageBT,consommables:consommablesBT});
+ const data=()=>({...f,...(dureeParTache?{dureeIntervention:dureeTaches}:{}),assignes:intervenants.length?intervenants.map(x=>x.nom):(bt.assignes||[]),taches,panne:f.panne||"-",cause:f.cause||"-",effet:f.effet||"-",intervenants,pieces:piecesBT,outillage:outillageBT,consommables:consommablesBT});
  // contrôles communs à « Terminer la saisie » (technicien) et à « Clôturer » (chargé / responsable)
  function controleSaisie(){
   if(taches.length>0 && pct<100) return "Saisie incomplète : "+taches.filter(t=>tRes(t)).length+"/"+taches.length+" tâches contrôlées ("+pct+" %). Chaque tâche doit être cochée OK ou Non OK.";
   if(nokSansCom()) return "Commentaire obligatoire pour chaque tâche « Non OK ».";
   if(nokSansChoix()) return "Pour chaque tâche « Non OK », indiquez si une DI doit être créée ou non.";
+  if(tacheSansDuree()) return MSG_DUREE_TACHE;
   if(!isPrev && taches.length===0 && !f.panne.trim()) return "Renseignez la panne / le constat.";
   if(intervenants.length===0) return "Ajoutez au moins un intervenant.";
+  { const ei=controleIntervenants(); if(ei) return ei; }
   if(compteur){ const e=controleReleve(compteur,{date:todayStr(),valeur:releveCpt}); if(e) return "Relevé du compteur : "+e; }
   return "";
  }
@@ -218,10 +234,12 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   if(taches.length>0 && pct<100){setErr("Clôture impossible : "+taches.filter(t=>tRes(t)).length+"/"+taches.length+" tâches contrôlées ("+pct+" %). Chaque tâche doit être cochée OK ou Non OK.");return;}
   if(nokSansCom()){setErr("Commentaire obligatoire pour chaque tâche « Non OK ».");return;}
   if(nokSansChoix()){setErr("Pour chaque tâche « Non OK », indiquez si une DI doit être créée ou non.");return;}
+  if(tacheSansDuree()){setErr(MSG_DUREE_TACHE);return;}
   if(!isPrev && taches.length===0 && !f.panne.trim()){setErr("Renseignez la panne / le constat avant de clôturer.");return;}
   if(blocageDS){setErr("Clôture impossible : "+blocageDS);return;}
   if(dsOuvertes.length){setErr("Clôture impossible : la sortie magasin n'est pas traitée ("+dsOuvertes.map(d=>d.code+" — "+d.etat).join(", ")+").");return;}
   if(intervenants.length===0){setErr("Ajoutez au moins un intervenant avant de clôturer.");return;}
+  { const ei=controleIntervenants(); if(ei){setErr(ei);return;} }
   if(compteur){ const e=controleReleve(compteur,{date:todayStr(),valeur:releveCpt}); if(e){setErr("Relevé du compteur : "+e);return;} onCloturer({...data(),releveCompteur:releveCpt}); return; }
   onCloturer(data());
  }
@@ -244,6 +262,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
      <div className="flex gap-1 shrink-0">
       <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"OK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="OK"?"bg-emerald-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✓ OK</button>
       <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"NOK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="NOK"?"bg-rose-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✗ Non OK</button>
+      {isPrev && <label className="flex items-center gap-1 ml-2 text-xs text-slate-400">Durée d'intervention
+       <input type="number" step="0.25" min="0" disabled={!!t.di} data-testid={"tache-duree-"+i} aria-label={"Durée d'intervention de la tâche "+(i+1)+" (h)"} placeholder="h" value={t.duree??""} onChange={e=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:e.target.value===""?undefined:Number(e.target.value)}:x))} className={"w-16 bg-slate-950 border rounded px-1.5 py-1 text-sm text-center "+((r&&!(Number(t.duree)>0))?"border-amber-600":"border-slate-700")}/> h</label>}
      </div>
     </div>
     {r==="NOK" && <div className="mt-1.5">
@@ -259,7 +279,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
      </div>}
     </div>}
    </div>;})}
-   <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK) pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>
+   {isPrev && <div className="text-xs text-slate-300 mt-2" data-testid="duree-totale-taches">Durée totale d'intervention des tâches : <b>{dureeTaches} h</b></div>}
+   <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK){isPrev?" avec sa durée d'intervention":""} pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>
   </div>}
   {!isPrev && <>
   <div className="text-xs text-slate-400 mt-1 font-medium">Compte-rendu</div>
@@ -278,27 +299,31 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
    <Field label="Heure d'intervention"><Inp type="time" value={f.heureIntervention} onChange={e=>setF({...f,heureIntervention:e.target.value})} data-testid="bt-heure-interv"/></Field>
   </div>
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-   <Field label="Durée d'intervention (h)"><Inp type="number" step="0.5" value={f.dureeIntervention} onChange={e=>setF({...f,dureeIntervention:Number(e.target.value)})}/></Field>
+   <Field label={dureeParTache?"Durée d'intervention (h) — somme des tâches":"Durée d'intervention (h)"}><Inp type="number" step="0.5" value={dureeParTache?dureeTaches:f.dureeIntervention} disabled={dureeParTache} className={dureeParTache?"opacity-60":""} onChange={e=>setF({...f,dureeIntervention:Number(e.target.value)})}/></Field>
    <Field label="Temps logistique (h)"><Inp type="number" step="0.5" value={f.tempsLogistique} onChange={e=>setF({...f,tempsLogistique:Number(e.target.value)})}/></Field>
   </div>
 
   <div className="text-xs text-slate-400 mt-3 font-medium">Intervenants assignés — saisissez la durée d'intervention et temps logistique de chacun (h)</div>
   {intervenants.length>0 && <div className="text-[11px] text-slate-500 flex justify-end gap-2 pr-32 mt-1"><span className="w-16 text-center">Interv.</span><span className="w-16 text-center">Logist.</span></div>}
   {intervenants.length===0 && <div className="text-xs text-slate-500 mt-1">Aucun intervenant assigné à cet OT.</div>}
-  {intervenants.map((it,idx)=><div key={idx} className="text-xs flex justify-between items-center gap-2 bg-slate-900 rounded px-2 py-1.5 mt-1">
+  {intervenants.map((it,idx)=><div key={idx} className="bg-slate-900 rounded px-2 py-1.5 mt-1"><div className="text-xs flex justify-between items-center gap-2">
    <span className="flex-1">{it.nom} — {it.fonction} <span className="text-slate-500">({it.taux} DA/h)</span></span>
    <input type="number" step="0.5" min="0" aria-label={"Durée d'intervention de "+it.nom+" (h)"} title="Durée d'intervention (h)" value={it.temps} onChange={e=>setIntervenants(l=>l.map((x,j)=>j===idx?{...x,temps:Number(e.target.value)}:x))} className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-sm text-center"/>
    <input type="number" step="0.5" min="0" aria-label={"Temps logistique de "+it.nom+" (h)"} title="Temps logistique (h)" value={it.logistique||0} onChange={e=>setIntervenants(l=>l.map((x,j)=>j===idx?{...x,logistique:Number(e.target.value)}:x))} className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-sm text-center"/>
    <span className="text-slate-500">h</span>
    <span className="w-20 text-right">{coutIntervenant(it).toLocaleString()} DA</span>
    <button className="text-slate-500 hover:text-rose-400" onClick={()=>setIntervenants(l=>l.filter((_,i)=>i!==idx))} title="Retirer cet intervenant">{I.x}</button>
+   </div>
+   {!isPrev && intervenants.length>1 && (idx===0
+    ? <div className="text-[11px] text-slate-500 mt-1">Intervenant principal</div>
+    : <input value={it.justif||""} data-testid={"justif-interv-"+idx} aria-label={"Justification de la présence de "+it.nom} onChange={e=>setIntervenants(l=>l.map((x,j)=>j===idx?{...x,justif:e.target.value}:x))} placeholder={"Justification obligatoire : pourquoi "+it.nom+" intervient en plus ?"} className={"w-full mt-1 bg-slate-950 border rounded px-2 py-1 text-xs text-slate-100 "+((it.justif||"").trim()?"border-slate-700":"border-amber-600")}/>)}
   </div>)}
   {!ajoutInter && <button type="button" onClick={()=>setAjoutInter(true)} className="text-xs text-sky-400 hover:underline mt-2">+ Ajouter / modifier un intervenant</button>}
   {ajoutInter && <>
-  {(bt.assignes||[]).filter(n=>!intervenants.some(x=>x.nom===n)).length>0 && <div className="flex flex-wrap gap-1 mt-2 items-center"><span className="text-xs text-slate-500">Prévus :</span>{(bt.assignes||[]).filter(n=>!intervenants.some(x=>x.nom===n)).map(n=><button type="button" key={n} className="text-xs text-sky-400 border border-slate-700 rounded px-2 py-1 hover:bg-slate-700" onClick={()=>{const t=inter.find(i=>i.nom===n);if(t)setIntervenants(l=>[...l,{nom:t.nom,fonction:t.poste,temps:1,taux:t.taux}]);setAjoutInter(false);}}>+ {n}</button>)}</div>}
+  {(bt.assignes||[]).filter(n=>!intervenants.some(x=>x.nom===n)).length>0 && <div className="flex flex-wrap gap-1 mt-2 items-center"><span className="text-xs text-slate-500">Prévus :</span>{(bt.assignes||[]).filter(n=>!intervenants.some(x=>x.nom===n)).map(n=><button type="button" key={n} className="text-xs text-sky-400 border border-slate-700 rounded px-2 py-1 hover:bg-slate-700" onClick={()=>{const t=inter.find(i=>i.nom===n);if(t&&!intervenants.some(x=>x.nom===t.nom))setIntervenants(l=>[...l,{nom:t.nom,fonction:t.poste,temps:1,taux:t.taux}]);setAjoutInter(false);}}>+ {n}</button>)}</div>}
   {sysBT && interSys.length<interEq.length && <div className="text-[11px] text-slate-500 mt-2">Liste limitée aux intervenants du système {sysBT}.</div>}
   <div className="flex gap-1 mt-2">
-   <select value={selInt} onChange={e=>setSelInt(e.target.value)} className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">— Choisir un intervenant —</option>{interSys.map(i=>{const cg=congeAt(i,todayStr());return <option key={i.mat} value={i.nom} disabled={!!cg}>{i.nom} — {i.poste}{cg?" (en congé "+libConge(cg)+")":""}</option>;})}</select>
+   <select value={selInt} onChange={e=>setSelInt(e.target.value)} className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">— Choisir un intervenant —</option>{interSys.map(i=>{const cg=congeAt(i,todayStr());return <option key={i.mat} value={i.nom} disabled={!!cg||intervenants.some(x=>x.nom===i.nom)}>{i.nom} — {i.poste}{cg?" (en congé "+libConge(cg)+")":""}{intervenants.some(x=>x.nom===i.nom)?" (déjà dans l'OT)":""}</option>;})}</select>
    <input type="number" step="0.5" value={tempsInt} onChange={e=>setTempsInt(Number(e.target.value))} className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm" placeholder="h"/>
    <Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={ajouterInt}>+ Ajouter</Btn>
   </div>
