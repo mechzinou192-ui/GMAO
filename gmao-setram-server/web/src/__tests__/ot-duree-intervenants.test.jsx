@@ -38,6 +38,20 @@ describe('OT préventif — durée d\'intervention par tâche', () => {
     expect(d.dureeIntervention).toBe(1.5);
     expect(d.taches.map((t) => t.duree)).toEqual([1, 0.5]);
   });
+  it('une tâche Non OK peut avoir une durée de 0 (non réalisée) ; une tâche OK sans durée reste refusée', () => {
+    const { onTerminer } = monter(prev);
+    fireEvent.click(screen.getAllByText('✓ OK')[0]);
+    fireEvent.click(screen.getAllByText('✗ Non OK')[1]);
+    fireEvent.change(screen.getByPlaceholderText(/Commentaire obligatoire/), { target: { value: 'Pièce manquante' } });
+    fireEvent.click(screen.getByText('Ne pas créer de DI'));
+    fireEvent.click(screen.getByText('Terminer la saisie'));
+    expect(screen.getByText(/Durée d'intervention obligatoire/)).toBeTruthy();   // tâche 1 (OK) sans durée
+    expect(onTerminer).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId('tache-duree-0'), { target: { value: '45' } });   // tâche 2 (Non OK) reste à 0
+    fireEvent.click(screen.getByText('Terminer la saisie'));
+    expect(onTerminer).toHaveBeenCalledTimes(1);
+    expect(onTerminer.mock.calls[0][0].dureeIntervention).toBe(0.75);
+  });
 });
 
 describe('OT correctif — intervenants', () => {
