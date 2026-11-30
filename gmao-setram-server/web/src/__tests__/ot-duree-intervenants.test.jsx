@@ -19,8 +19,8 @@ describe('OT préventif — durée d\'intervention par tâche', () => {
 
   it('chaque tâche a son champ durée, la durée de l\'OT est la somme', () => {
     monter(prev);
-    fireEvent.change(screen.getByTestId('tache-duree-0'), { target: { value: '1.5' } });
-    fireEvent.change(screen.getByTestId('tache-duree-1'), { target: { value: '0.5' } });
+    fireEvent.change(screen.getByTestId('tache-duree-0'), { target: { value: '90' } });
+    fireEvent.change(screen.getByTestId('tache-duree-1'), { target: { value: '30' } });
     expect(screen.getByTestId('duree-totale-taches').textContent).toContain('2 h');
   });
 
@@ -30,8 +30,8 @@ describe('OT préventif — durée d\'intervention par tâche', () => {
     fireEvent.click(screen.getByText('Terminer la saisie'));
     expect(screen.getByText(/Durée d'intervention obligatoire/)).toBeTruthy();
     expect(onTerminer).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByTestId('tache-duree-0'), { target: { value: '1' } });
-    fireEvent.change(screen.getByTestId('tache-duree-1'), { target: { value: '0.5' } });
+    fireEvent.change(screen.getByTestId('tache-duree-0'), { target: { value: '60' } });
+    fireEvent.change(screen.getByTestId('tache-duree-1'), { target: { value: '30' } });
     fireEvent.click(screen.getByText('Terminer la saisie'));
     expect(onTerminer).toHaveBeenCalledTimes(1);
     const d = onTerminer.mock.calls[0][0];

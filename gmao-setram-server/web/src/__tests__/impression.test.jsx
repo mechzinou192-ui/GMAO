@@ -75,4 +75,11 @@ describe('ouverture de la fenêtre d\'impression', () => {
     const msgs = []; window.addEventListener('gmao:error', (e) => msgs.push(e.detail), { once: true });
     expect(imprimerHtml('x')).toBe(false); expect(msgs[0]).toContain('pop-up');
   });
+  it('fiche préventive : colonne « Durée d\'intervention » de chaque tâche, placée avant les observations, en minutes et en heures', () => {
+    const h = btImprimableHtml({ code: 'OT-P', etat: 'En cours', type: 'Préventive', plan: 'PREV-1', eq: 'X',
+      taches: [{ lib: 'Graissage', duree: 1.5 }, { lib: 'Contrôle' }] }, { pieces: [], equipements: [] });
+    expect(h.indexOf('Durée d\'intervention</th><th>Observations')).toBeGreaterThan(-1);
+    expect(h).toContain('90 min (1,5 h)');      // durée déjà saisie
+    expect(h).toContain('…… min');              // à écrire à la main sinon
+  });
 });
