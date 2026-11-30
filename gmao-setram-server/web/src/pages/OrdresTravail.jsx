@@ -13,6 +13,8 @@ import {congeAt,libConge,nonOuvre} from "../lib/jours.js";
 import {avancement,tRes} from "../lib/preventif.js";
 import {Badge,Btn,Card,EquipSelect,ExportBtn,Field,HoraireConsignation,Info,Inp,KPI,LienFMP,MateriauxSection,MultiInter,ProgressBar,typeLabel,ETATS_MANUELS,StatutManuel} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {DureeMin} from "../ui/DureeMin.jsx";
+import {fmtDureeCourt,fmtDuree} from "../lib/duree.js";
 
 /* ===== Page 2 : Ordres de Travail (générés par la Maintenance, remplis puis clôturés par un autre intervenant) ===== */
 export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNouveauBT,onOpenBT}){
@@ -74,16 +76,16 @@ export function BTReadOnly({bt,pieces}){
  return (<div className="space-y-3">
   {tch.length>0 && <div><div className="text-xs text-slate-500 mb-1">Tâches contrôlées ({tch.filter(t=>tRes(t)).length}/{tch.length}) — {tch.filter(t=>tRes(t)==="NOK").length} Non OK</div>
    <ProgressBar pct={avancement(bt)}/>
-   {tch.map((t,i)=>{const r=tRes(t);return <div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex items-center gap-2"><span className={r==="OK"?"text-emerald-400":r==="NOK"?"text-rose-400":"text-slate-600"}>{r==="OK"?"✓ OK":r==="NOK"?"✗ Non OK":"○"}</span><span>{t.lib}</span>{(bt.type==="Préventive"||bt.plan) && t.duree!==undefined && <span className="ml-auto text-slate-400">{t.duree} h</span>}</div>{r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}</div>;})}</div>}
+   {tch.map((t,i)=>{const r=tRes(t);return <div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex items-center gap-2"><span className={r==="OK"?"text-emerald-400":r==="NOK"?"text-rose-400":"text-slate-600"}>{r==="OK"?"✓ OK":r==="NOK"?"✗ Non OK":"○"}</span><span>{t.lib}</span>{(bt.type==="Préventive"||bt.plan) && t.duree!==undefined && <span className="ml-auto text-slate-400">{fmtDureeCourt(t.duree)}</span>}</div>{r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}</div>;})}</div>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {!(bt.type==="Préventive"||bt.plan) && <><Info l="Panne">{bt.panne}</Info><Info l="Cause">{bt.cause}</Info>
    <Info l="Solution">{bt.effet}</Info><Info l="Détection / Gravité">{bt.detection}/4 — {bt.gravite}/4</Info></>}
    {bt.dateIntervention && <Info l="Date d'intervention">{frDate(bt.dateIntervention)}</Info>}{bt.heureIntervention && <Info l="Heure d'intervention">{bt.heureIntervention}</Info>}
-   <Info l="Durée d'intervention">{bt.dureeIntervention} h</Info><Info l="Temps logistique">{bt.tempsLogistique} h</Info>
+   <Info l="Durée d'intervention">{fmtDuree(bt.dureeIntervention)}</Info><Info l="Temps logistique">{fmtDuree(bt.tempsLogistique)}</Info>
   </div>
   <div><div className="text-xs text-slate-500 mb-1">Intervenants</div>
    {(bt.intervenants||[]).length===0 ? <div className="text-xs text-slate-500">—</div> :
-    (bt.intervenants||[]).map((it,i)=><div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex justify-between"><span>{it.nom} — {it.fonction} — {it.temps}h intervention + {Number(it.logistique)||0}h logistique × {it.taux} DA/h</span><span>{coutIntervenant(it).toLocaleString()} DA</span></div>{it.justif && <div className="text-slate-400 mt-0.5">Justification : {it.justif}</div>}</div>)}
+    (bt.intervenants||[]).map((it,i)=><div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex justify-between"><span>{it.nom} — {it.fonction} — {fmtDureeCourt(it.temps)} intervention + {fmtDureeCourt(Number(it.logistique)||0)} logistique × {it.taux} DA/h</span><span>{coutIntervenant(it).toLocaleString()} DA</span></div>{it.justif && <div className="text-slate-400 mt-0.5">Justification : {it.justif}</div>}</div>)}
   </div>
   <div><div className="text-xs text-slate-500 mb-1">Matières utilisées</div>
    {["pieces","outillage","consommables"].flatMap(cat=>(bt[cat]||[]).map((it,i)=>{const pc=pieces.find(p=>p.code===it.code);
@@ -263,7 +265,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
       <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"OK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="OK"?"bg-emerald-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✓ OK</button>
       <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"NOK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="NOK"?"bg-rose-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✗ Non OK</button>
       {isPrev && <label className="flex items-center gap-1 ml-2 text-xs text-slate-400">Durée d'intervention
-       <input type="number" step="0.25" min="0" disabled={!!t.di} data-testid={"tache-duree-"+i} aria-label={"Durée d'intervention de la tâche "+(i+1)+" (h)"} placeholder="h" value={t.duree??""} onChange={e=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:e.target.value===""?undefined:Number(e.target.value)}:x))} className={"w-16 bg-slate-950 border rounded px-1.5 py-1 text-sm text-center "+((r&&!(Number(t.duree)>0))?"border-amber-600":"border-slate-700")}/> h</label>}
+       <DureeMin heures={t.duree} disabled={!!t.di} testId={"tache-duree-"+i} ariaLabel={"Durée d'intervention de la tâche "+(i+1)+" (minutes)"} invalid={!!(r&&!(Number(t.duree)>0))} onChange={h=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:h}:x))}/></label>}
      </div>
     </div>
     {r==="NOK" && <div className="mt-1.5">
@@ -279,7 +281,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
      </div>}
     </div>}
    </div>;})}
-   {isPrev && <div className="text-xs text-slate-300 mt-2" data-testid="duree-totale-taches">Durée totale d'intervention des tâches : <b>{dureeTaches} h</b></div>}
+   {isPrev && <div className="text-xs text-slate-300 mt-2" data-testid="duree-totale-taches">Durée totale d'intervention des tâches : <b>{fmtDuree(dureeTaches)}</b></div>}
    <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK){isPrev?" avec sa durée d'intervention":""} pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>
   </div>}
   {!isPrev && <>
@@ -299,18 +301,17 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
    <Field label="Heure d'intervention"><Inp type="time" value={f.heureIntervention} onChange={e=>setF({...f,heureIntervention:e.target.value})} data-testid="bt-heure-interv"/></Field>
   </div>
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-   <Field label={dureeParTache?"Durée d'intervention (h) — somme des tâches":"Durée d'intervention (h)"}><Inp type="number" step="0.5" value={dureeParTache?dureeTaches:f.dureeIntervention} disabled={dureeParTache} className={dureeParTache?"opacity-60":""} onChange={e=>setF({...f,dureeIntervention:Number(e.target.value)})}/></Field>
-   <Field label="Temps logistique (h)"><Inp type="number" step="0.5" value={f.tempsLogistique} onChange={e=>setF({...f,tempsLogistique:Number(e.target.value)})}/></Field>
+   <Field label={dureeParTache?"Durée d'intervention (min) — somme des tâches":"Durée d'intervention (min)"}><div className="mt-1"><DureeMin heures={dureeParTache?dureeTaches:f.dureeIntervention} disabled={dureeParTache} className={dureeParTache?"opacity-60":""} testId="bt-duree-interv" ariaLabel="Durée d'intervention (minutes)" onChange={h=>setF({...f,dureeIntervention:h||0})}/></div></Field>
+   <Field label="Temps logistique (min)"><div className="mt-1"><DureeMin heures={f.tempsLogistique} testId="bt-temps-logistique" ariaLabel="Temps logistique (minutes)" onChange={h=>setF({...f,tempsLogistique:h||0})}/></div></Field>
   </div>
 
-  <div className="text-xs text-slate-400 mt-3 font-medium">Intervenants assignés — saisissez la durée d'intervention et temps logistique de chacun (h)</div>
-  {intervenants.length>0 && <div className="text-[11px] text-slate-500 flex justify-end gap-2 pr-32 mt-1"><span className="w-16 text-center">Interv.</span><span className="w-16 text-center">Logist.</span></div>}
+  <div className="text-xs text-slate-400 mt-3 font-medium">Intervenants assignés — saisissez la durée d'intervention et le temps logistique de chacun en MINUTES (conversion en heures automatique)</div>
+  {intervenants.length>0 && <div className="text-[11px] text-slate-500 flex justify-end gap-2 pr-32 mt-1"><span className="w-24 text-center">Interv. (min)</span><span className="w-24 text-center">Logist. (min)</span></div>}
   {intervenants.length===0 && <div className="text-xs text-slate-500 mt-1">Aucun intervenant assigné à cet OT.</div>}
   {intervenants.map((it,idx)=><div key={idx} className="bg-slate-900 rounded px-2 py-1.5 mt-1"><div className="text-xs flex justify-between items-center gap-2">
    <span className="flex-1">{it.nom} — {it.fonction} <span className="text-slate-500">({it.taux} DA/h)</span></span>
-   <input type="number" step="0.5" min="0" aria-label={"Durée d'intervention de "+it.nom+" (h)"} title="Durée d'intervention (h)" value={it.temps} onChange={e=>setIntervenants(l=>l.map((x,j)=>j===idx?{...x,temps:Number(e.target.value)}:x))} className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-sm text-center"/>
-   <input type="number" step="0.5" min="0" aria-label={"Temps logistique de "+it.nom+" (h)"} title="Temps logistique (h)" value={it.logistique||0} onChange={e=>setIntervenants(l=>l.map((x,j)=>j===idx?{...x,logistique:Number(e.target.value)}:x))} className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-sm text-center"/>
-   <span className="text-slate-500">h</span>
+   <DureeMin heures={it.temps} ariaLabel={"Durée d'intervention de "+it.nom+" (minutes)"} title="Durée d'intervention (minutes)" onChange={h=>setIntervenants(l=>l.map((x,k)=>k===idx?{...x,temps:h||0}:x))}/>
+   <DureeMin heures={it.logistique||0} ariaLabel={"Temps logistique de "+it.nom+" (minutes)"} title="Temps logistique (minutes)" onChange={h=>setIntervenants(l=>l.map((x,k)=>k===idx?{...x,logistique:h||0}:x))}/>
    <span className="w-20 text-right">{coutIntervenant(it).toLocaleString()} DA</span>
    <button className="text-slate-500 hover:text-rose-400" onClick={()=>setIntervenants(l=>l.filter((_,i)=>i!==idx))} title="Retirer cet intervenant">{I.x}</button>
    </div>
@@ -324,7 +325,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   {sysBT && interSys.length<interEq.length && <div className="text-[11px] text-slate-500 mt-2">Liste limitée aux intervenants du système {sysBT}.</div>}
   <div className="flex gap-1 mt-2">
    <select value={selInt} onChange={e=>setSelInt(e.target.value)} className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">— Choisir un intervenant —</option>{interSys.map(i=>{const cg=congeAt(i,todayStr());return <option key={i.mat} value={i.nom} disabled={!!cg||intervenants.some(x=>x.nom===i.nom)}>{i.nom} — {i.poste}{cg?" (en congé "+libConge(cg)+")":""}{intervenants.some(x=>x.nom===i.nom)?" (déjà dans l'OT)":""}</option>;})}</select>
-   <input type="number" step="0.5" value={tempsInt} onChange={e=>setTempsInt(Number(e.target.value))} className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm" placeholder="h"/>
+   <DureeMin heures={tempsInt} ariaLabel="Durée d'intervention du nouvel intervenant (minutes)" onChange={h=>setTempsInt(h||0)}/>
    <Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={ajouterInt}>+ Ajouter</Btn>
   </div>
   </>}
