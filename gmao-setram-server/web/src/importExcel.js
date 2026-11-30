@@ -11,7 +11,8 @@
  * Un fichier rechargé deux fois ne crée jamais de doublons : ce qui existe déjà est reconnu.
  */
 
-import { fmpDuLien, nomFichierLien, tachesPourVisite } from './lib/fmp.js';
+import { fmpDuLien, nomFichierLien, periodeFmp, tachesPourVisite } from './lib/fmp.js';
+import { PERIODES_LISTE } from './lib/dates.js';
 import { congeAt } from './lib/jours.js';
 import { enfantsDe, trouverNoeud, normaliserEquipement, champsNoeud, nomComposeNoeud } from '../../server/src/arbre-core.js';
 import { interDuSysteme } from './lib/equipes.js';
@@ -227,12 +228,12 @@ export const FEUILLES = [
 ];
 
 export const PERIODICITES = ['Mensuelle', 'Trimestrielle', 'Semestrielle', 'Annuelle', 'Biennale'];
-export const VISITES = ['Hebdomadaire', 'Mensuel', 'Trimestriel', 'Semestriel', 'Annuel'];
+export const VISITES = PERIODES_LISTE;
 // « Mensuelle », « mensuel », « Visite annuelle », « M »… -> périodicité de la GMAO
 function lireVisite(v) {
   const n = norm(lireTexte(v)).replace(/^visite\s+/, '');
   const abr = { h: 'Hebdomadaire', m: 'Mensuel', t: 'Trimestriel', s: 'Semestriel', a: 'Annuel' };
-  const hit = VISITES.find((p) => n.startsWith(norm(p).slice(0, 6))) || abr[n];
+  const hit = periodeFmp(n) || abr[n];   // accepte masculin / féminin (« Bimestrielle », « Décennale »…)
   if (!hit) throw new Error(`« ${v} » : type de visite inconnu (choix : ${VISITES.join(', ')})`);
   return hit;
 }
