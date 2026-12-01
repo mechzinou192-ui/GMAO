@@ -27,7 +27,7 @@ export const buildBTPrev=(pl,code,dateGeneration)=>({code,di:null,plan:pl.code,e
 // Nature d'un OT : préventif (issu d'un plan ou de type « Préventive ») ou correctif (issu d'une DI ou hors DI correctif)
 export const estOTPreventif=(b)=>!!b&&(b.type==="Préventive"||!!b.plan);
 export const tRes=(t)=>t.res||(t.fait?"OK":null);
-export const avancement=(b)=>{const t=b.taches||[];return t.length?Math.round(t.filter(x=>tRes(x)).length/t.length*100):null;};
+export const avancement=(b)=>{const t=b.taches||[];return t.length?Math.round(t.filter(x=>tRes(x)==="OK").length/t.length*100):null;};
 export function datesPlanDansPlage(p,deb,fin){
  const out=[]; if(p.termine||!p.date) return out;
  if(p.declenchement==="Compteur") return p.date>=deb&&p.date<=fin?[p.date]:[];   // plan compteur : date estimée unique
