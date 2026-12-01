@@ -5,7 +5,7 @@ import PiecesJointes from "../PiecesJointes.jsx";
 import {exporterXlsx} from "../excel.js";
 import {imprimerHtml} from "../imprimer.js";
 import {controleReleve,dernier,fmtNb} from "../lib/compteurs.js";
-import {coutBT,coutIntervenant} from "../lib/couts.js";
+import {coutBT,coutIntervenant,coutOutillageUnitaire} from "../lib/couts.js";
 import {frDate,todayStr} from "../lib/dates.js";
 import {interDuSysteme,interPourSys,systemeDe} from "../lib/equipes.js";
 import {btImprimableHtml} from "../lib/impression.js";
@@ -89,7 +89,7 @@ export function BTReadOnly({bt,pieces}){
   </div>
   <div><div className="text-xs text-slate-500 mb-1">Matières utilisées</div>
    {["pieces","outillage","consommables"].flatMap(cat=>(bt[cat]||[]).map((it,i)=>{const pc=pieces.find(p=>p.code===it.code);
-    return <div key={cat+i} className="text-xs flex justify-between bg-slate-900 rounded px-2 py-1 mt-1"><span>{lotLabel[cat]} {it.code} — {pc?.nom} × {it.qte}</span><span>{(pc?pc.prix*it.qte:0).toLocaleString()} DA</span></div>;}))}
+    return <div key={cat+i} className="text-xs flex justify-between bg-slate-900 rounded px-2 py-1 mt-1"><span>{lotLabel[cat]} {it.code} — {pc?.nom} × {it.qte}</span><span>{(Math.round((pc?(cat==="outillage"?coutOutillageUnitaire(pc.prix):pc.prix)*it.qte:0)*100)/100).toLocaleString()} DA{cat==="outillage"?" (prix ÷ 1095)":""}</span></div>;}))}
    {["pieces","outillage","consommables"].every(c=>(bt[c]||[]).length===0) && <div className="text-xs text-slate-500">—</div>}
   </div>
   <div className="text-right text-sm text-slate-300">Coût MO: {c.mo.toLocaleString()} DA — Coût Matières: {c.mat.toLocaleString()} DA — <b>Total: {c.total.toLocaleString()} DA</b></div>
@@ -183,7 +183,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  const [tempsInt,setTempsInt]=useState(1);
  const [err,setErr]=useState("");
  const [taches,setTaches]=useState(bt.taches||[]);
- const pct=taches.length?Math.round(taches.filter(t=>tRes(t)).length/taches.length*100):100;
+ const pct=taches.length?Math.round(taches.filter(t=>tRes(t)).length/taches.length*100):100;   // % contrôlé : sert à autoriser la saisie / clôture (toutes les tâches doivent être cochées)
+ const pctOK=taches.length?Math.round(taches.filter(t=>tRes(t)==="OK").length/taches.length*100):100;   // % réalisé : seules les tâches OK comptent
  const nokSansCom=()=>taches.some(t=>tRes(t)==="NOK" && !(t.com||"").trim());
  const nbNok=taches.filter(t=>tRes(t)==="NOK" && !t.di && t.creerDI===true).length;
  const nokSansChoix=()=>taches.some(t=>tRes(t)==="NOK" && !t.di && typeof t.creerDI!=="boolean");
@@ -214,7 +215,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  }
  const coutMO=intervenants.reduce((s,i)=>s+coutIntervenant(i),0);
  const coutLot=(lot)=>lot.reduce((s,it)=>{const pc=pieces.find(p=>p.code===it.code);return s+(pc?pc.prix*it.qte:0);},0);
- const coutMat=coutLot(piecesBT)+coutLot(outillageBT)+coutLot(consommablesBT);
+ const coutOutil=(lot)=>lot.reduce((s,it)=>{const pc=pieces.find(p=>p.code===it.code);return s+(pc?coutOutillageUnitaire(pc.prix)*it.qte:0);},0);   // outillage : prix ÷ 1095 par OT
+ const coutMat=coutLot(piecesBT)+coutOutil(outillageBT)+coutLot(consommablesBT);
  const data=()=>({...f,...(dureeParTache?{dureeIntervention:dureeTaches}:{}),assignes:intervenants.length?intervenants.map(x=>x.nom):(bt.assignes||[]),taches,panne:f.panne||"-",cause:f.cause||"-",effet:f.effet||"-",intervenants,pieces:piecesBT,outillage:outillageBT,consommables:consommablesBT});
  // contrôles communs à « Terminer la saisie » (technicien) et à « Clôturer » (chargé / responsable)
  function controleSaisie(){
@@ -256,8 +258,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   </div>;})()}
   {attente && <div className="text-xs text-rose-300 bg-rose-900/30 border border-rose-700 rounded-lg px-3 py-2 mb-2" data-testid="ot-attente-piece">{blocageDS?"Clôture bloquée : "+blocageDS:"OT en attente de pièce : la clôture est bloquée jusqu'au traitement de la sortie magasin"+(dsOuvertes.length?" ("+dsOuvertes.map(d=>d.code+" — "+d.etat).join(", ")+")":"")+"."}</div>}
   {taches.length>0 && <div className="mb-3 bg-slate-900/60 border border-slate-700 rounded-lg p-3">
-   <div className="flex justify-between text-xs text-slate-300 mb-1"><span className="font-medium">Tâches à contrôler — {taches.filter(t=>tRes(t)).length}/{taches.length}</span><span>{pct} % contrôlé</span></div>
-   <ProgressBar pct={pct}/>
+   <div className="flex justify-between text-xs text-slate-300 mb-1"><span className="font-medium">Tâches à contrôler — {taches.filter(t=>tRes(t)).length}/{taches.length}</span><span>{pctOK} % réalisé (tâches OK)</span></div>
+   <ProgressBar pct={pctOK}/>
    {taches.map((t,i)=>{const r=tRes(t);return <div key={i} className={"rounded-lg px-2 py-1.5 mt-1 border "+(r==="NOK"?"bg-rose-950/40 border-rose-800":r==="OK"?"bg-emerald-950/30 border-emerald-900":"bg-slate-900 border-slate-800")}>
     <div className="flex items-center justify-between gap-2 flex-wrap">
      <span className="text-sm">{i+1}. {t.lib}</span>
