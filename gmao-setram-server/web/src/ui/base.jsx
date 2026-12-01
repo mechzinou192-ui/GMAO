@@ -1,5 +1,6 @@
 // Composants d'interface communs (badges, cartes, boutons, fenêtres, champs, sélecteurs d'intervenants…).
 import React,{useState} from "react";
+import {coutOutillageUnitaire} from "../lib/couts.js";
 import {frDate} from "../lib/dates.js";
 import {interDuSysteme} from "../lib/equipes.js";
 import {congeAt,libConge,nonOuvre} from "../lib/jours.js";
@@ -90,11 +91,11 @@ export function MateriauxSection({label,categorie,pieces,list,setList}){
  return (<div>
   <div className="text-xs text-slate-400 mt-3 font-medium">{label} (prix hérité de la fiche magasin) — modifiable</div>
   {list.length===0 && <div className="text-xs text-slate-500 mt-1">Aucun{categorie==="Pièce"?"e":""} {categorie.toLowerCase()} pour le moment.</div>}
-  {list.map((it,idx)=>{const pc=pieces.find(p=>p.code===it.code);return <div key={idx} className="text-xs flex justify-between bg-slate-900 rounded px-2 py-1 mt-1"><span>{it.code} — {pc?.nom} × {it.qte}</span><span className="flex items-center gap-2">{(pc?pc.prix*it.qte:0).toLocaleString()} DA<button type="button" className="text-slate-500 hover:text-rose-400" onClick={()=>setList(l=>l.filter((_,i)=>i!==idx))}>{I.x}</button></span></div>;})}
+  {list.map((it,idx)=>{const pc=pieces.find(p=>p.code===it.code);return <div key={idx} className="text-xs flex justify-between bg-slate-900 rounded px-2 py-1 mt-1"><span>{it.code} — {pc?.nom} × {it.qte}</span><span className="flex items-center gap-2">{(Math.round((pc?(categorie==="Outillage"?coutOutillageUnitaire(pc.prix):pc.prix)*it.qte:0)*100)/100).toLocaleString()} DA{categorie==="Outillage"?" (prix ÷ 1095)":""}<button type="button" className="text-slate-500 hover:text-rose-400" onClick={()=>setList(l=>l.filter((_,i)=>i!==idx))}>{I.x}</button></span></div>;})}
   {options.length===0 ? <div className="text-xs text-slate-600 mt-1">Aucun article de catégorie "{categorie}" dans le magasin.</div> : <>
   {!ouvert && <button type="button" onClick={()=>setOuvert(true)} className="text-xs text-sky-400 hover:underline mt-2">+ Ajouter / modifier {categorie==="Pièce"?"une pièce":categorie==="Outillage"?"un outillage":"un consommable"}</button>}
   {ouvert && <div className="flex gap-1 mt-2">
-   <select value={sel} onChange={e=>setSel(e.target.value)} className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">— Choisir —</option>{options.map(p=><option key={p.code} value={p.code}>{p.code} — {p.nom} (PU {p.prix} DA)</option>)}</select>
+   <select value={sel} onChange={e=>setSel(e.target.value)} className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">— Choisir —</option>{options.map(p=><option key={p.code} value={p.code}>{p.code} — {p.nom} (PU {p.prix} DA{categorie==="Outillage"?" → "+(Math.round(coutOutillageUnitaire(p.prix)*100)/100).toLocaleString()+" DA / OT":""})</option>)}</select>
    <input type="number" min="1" value={qte} onChange={e=>setQte(Number(e.target.value))} className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"/>
    <Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={ajouter}>+ Ajouter</Btn>
   </div>}
