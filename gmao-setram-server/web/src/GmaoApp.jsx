@@ -7,7 +7,7 @@ import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
 import {CDC_ETATS,CONTRAT_SEUIL_MOIS,HAB_SEUIL_MOIS,contratInfo,habListe} from "./lib/echeances.js";
 import {FERIES_DEFAUT,congeAt,libConge} from "./lib/jours.js";
 import {kpiEqInfo,kpiUnitOf} from "./lib/kpi.js";
-import {buildBTPrev,datesPlanDansPlage,estOTPreventif,isPeriodePlan,occurrencesPlan,prochaineEcheance,tRes} from "./lib/preventif.js";
+import {absorberALaCloture,planAbsorbant,buildBTPrev,datesPlanDansPlage,estOTPreventif,isPeriodePlan,occurrencesPlan,prochaineEcheance,tRes} from "./lib/preventif.js";
 import {cibleDepuisAdresse} from "./lib/qr.js";
 import {SYSTEMS_SEED,TREE_STRUCT_SEED} from "./lib/referentiels-defaut.js";
 import {UNITS,UNIT_ABBR} from "./lib/unites.js";
@@ -370,6 +370,8 @@ export function GmaoApp({session,onLogout}){
  // Déclenchement manuel d'un plan : génère un OT préventif « En cours » avec la liste des tâches du plan
 async function declencherPlan(pl){
   if(bts.some(b=>b.plan===pl.code && b.etat!=="Clôturé")) return;
+  const abs=planAbsorbant(pl,planning);
+  if(abs){ setNotice(pl.code+" ("+pl.periode+") est incluse dans la visite "+abs.code+" ("+abs.periode+") prévue le même mois sur cet équipement : pas d'OT séparé (ce serait un doublon)."); setTimeout(()=>setNotice(null),9000); return; }
   const nums=await numeros("bts",{unit:pl.unit||unit,variant:"prev"}); if(!nums) return;
   const code=nums[0];
   const dateGeneration=new Date().toISOString().slice(0,16).replace("T"," ");
@@ -380,7 +382,7 @@ async function declencherPlan(pl){
  // Déclenche en une fois toutes les visites prévues (sur la plage choisie) qui n'ont pas déjà un OT ouvert
  async function declencherLot(codesPlan){
   const dateGeneration=new Date().toISOString().slice(0,16).replace("T"," ");
-  const eligibles=codesPlan.filter(c=>!bts.some(b=>b.plan===c && b.etat!=="Clôturé"));
+  const eligibles=codesPlan.filter(c=>!bts.some(b=>b.plan===c && b.etat!=="Clôturé") && !planAbsorbant(planning.find(x=>x.code===c),planning));   // une visite incluse dans une plus grande n'a pas d'OT séparé
   if(eligibles.length){
    // un numéro d'OT préventif par plan, réservé auprès du serveur (par unité)
    const parUnite={};
@@ -393,7 +395,7 @@ async function declencherPlan(pl){
    const nouveaux=eligibles.map(c=>buildBTPrev(planning.find(x=>x.code===c),attribues[c],dateGeneration));
    setBts(bs=>[...nouveaux,...bs]);
   }
-  setPlanning(l=>l.map(x=>codesPlan.includes(x.code)?{...x,dernier:todayStr()}:x));
+  setPlanning(l=>l.map(x=>eligibles.includes(x.code)?{...x,dernier:todayStr()}:x));
  }
 
 const [notice,setNotice]=useState(null);
@@ -510,7 +512,7 @@ const [notice,setNotice]=useState(null);
    if(c && data && data.releveCompteur!==undefined && String(data.releveCompteur).trim()!==""){ const c2=ajouterReleve(c,{date:todayStr(),valeur:data.releveCompteur,par:user}); saveCompteur(c2); cumulCpt=dernier(c2).cumul; }
    else if(c && dernier(c)) cumulCpt=dernier(c).cumul;
   }
-  if(bt && bt.plan) setPlanning(l=>l.map(x=>{
+  if(bt && bt.plan) setPlanning(l=>absorberALaCloture(l.map(x=>{
    if(x.code!==bt.plan) return x;
    if(isCompteurPlan(x)) return {...x,valeurDernier:cumulCpt??x.valeurDernier,dernier:todayStr()};
    if(isPeriodePlan(x)){
@@ -518,7 +520,7 @@ const [notice,setNotice]=useState(null);
     return nxt?{...x,date:nxt,dernier:todayStr()}:{...x,dernier:todayStr(),termine:true};
    }
    return {...x,date:prochaineEcheance(x.date,x.periode),dernier:todayStr()};
-  }));
+  }),bt.plan,plx&&plx.date,todayStr(),bts.filter(b=>b.plan&&b.etat!=="Clôturé"&&b.code!==code).map(b=>b.plan)));   // les visites plus courtes englobées passent à leur échéance suivante
   setBtDetail(null);
  }
 
