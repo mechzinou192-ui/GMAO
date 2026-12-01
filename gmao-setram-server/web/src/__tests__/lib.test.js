@@ -391,3 +391,49 @@ describe('outillage amorti sur 3 ans (prix ÷ 1095 par OT) et avancement = tâch
   });
 });
 
+import { planAbsorbant, absorberALaCloture } from '../lib/preventif.js';
+describe('visites englobantes : la plus grande contient les plus petites (pas de doublon)', () => {
+  const mk = (code, periode, date) => ({ code, eq: 'EQ1', unit: 'ALG', periode, date, taches: ['t'] });
+  it('mensuelle + annuelle le même mois : la mensuelle est incluse dans l\'annuelle ; les autres mois non', () => {
+    const plans = [mk('M', 'Mensuel', '2026-03-05'), mk('A', 'Annuel', '2026-03-25')];
+    expect(planAbsorbant(plans[0], plans).code).toBe('A');
+    expect(planAbsorbant(plans[0], plans, '2026-04-05')).toBeNull();
+    expect(planAbsorbant(plans[1], plans)).toBeNull();
+    expect(planAbsorbant({ ...plans[0], eq: 'EQ2' }, plans)).toBeNull();   // autre équipement : aucun lien
+  });
+  it('2026 quinquennale → 2027 annuelle → 2028 bisannuelle (jamais de doublon)', () => {
+    let plans = [mk('Q', 'Quinquennal', '2026-03-15'), mk('B', 'Bisannuel', '2026-03-12'), mk('A', 'Annuel', '2026-03-10')];
+    expect(planAbsorbant(plans[1], plans).code).toBe('Q');
+    expect(planAbsorbant(plans[2], plans).code).toBe('Q');
+    plans = absorberALaCloture(plans, 'Q', '2026-03-15', '2026-03-20');   // clôture de la quinquennale
+    const d = (c) => plans.find((x) => x.code === c).date;
+    expect(d('A')).toBe('2027-03-10'); expect(d('B')).toBe('2028-03-12');
+    expect(planAbsorbant(plans.find((x) => x.code === 'A'), plans)).toBeNull();   // 2027 : annuelle seule
+    plans = plans.map((x) => x.code === 'A' ? { ...x, date: '2028-03-10' } : x);   // 2028 : l'annuelle tombe avec la bisannuelle
+    expect(planAbsorbant(plans.find((x) => x.code === 'A'), plans).code).toBe('B');
+    plans = absorberALaCloture(plans, 'B', '2028-03-12', '2028-03-14');
+    expect(plans.find((x) => x.code === 'A').date).toBe('2029-03-10');
+  });
+});
+
+describe('quinquennale + trisannuelle : la petite repart de zéro après la grande', () => {
+  it('2026 Q, 2029 T, 2031 Q, 2034 T, 2036 Q … (jamais une trisannuelle 1 an après une quinquennale)', () => {
+    const mk = (code, periode, date) => ({ code, eq: 'E', unit: 'U', periode, date, taches: ['t'] });
+    let plans = [mk('Q', 'Quinquennal', '2026-03-15'), mk('T', 'Trisannuel', '2026-03-10')];
+    const out = [];
+    for (let k = 0; k < 7; k++) {
+      const p = plans.filter((x) => !planAbsorbant(x, plans)).sort((a, b) => a.date.localeCompare(b.date))[0];
+      out.push(p.date.slice(0, 4) + p.code);
+      const avant = p.date, an = Number(avant.slice(0, 4)) + (p.code === 'Q' ? 5 : 3);
+      plans = plans.map((x) => x.code === p.code ? { ...x, date: an + avant.slice(4) } : x);
+      plans = absorberALaCloture(plans, p.code, avant, avant);
+    }
+    expect(out).toEqual(['2026Q', '2029T', '2031Q', '2034T', '2036Q', '2039T', '2041Q']);
+  });
+  it('un plan plus court dont l\'OT est déjà ouvert n\'est pas décalé', () => {
+    const plans = [{ code: 'Q', eq: 'E', unit: 'U', periode: 'Annuel', date: '2026-03-15' }, { code: 'M', eq: 'E', unit: 'U', periode: 'Mensuel', date: '2026-03-05' }];
+    expect(absorberALaCloture(plans, 'Q', '2026-03-15', '2026-03-15', ['M']).find((x) => x.code === 'M').date).toBe('2026-03-05');
+    expect(absorberALaCloture(plans, 'Q', '2026-03-15', '2026-03-15', []).find((x) => x.code === 'M').date).toBe('2026-04-05');
+  });
+});
+
