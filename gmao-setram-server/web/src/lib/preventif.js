@@ -1,5 +1,5 @@
 // Maintenance préventive : périodicités, occurrences d'un plan, génération d'un OT préventif.
-import {PERIODES_LISTE,addMonths,fmtD,occurrence,parseD,stepDate,todayStr} from "./dates.js";
+import {PERIODES_DEF,PERIODES_LISTE,addMonths,fmtD,occurrence,parseD,periodeJours,stepDate,todayStr} from "./dates.js";
 export const PERIODES=PERIODES_LISTE;
 export function prochaineEcheance(dateStr,per){
  let n=stepDate(parseD(dateStr),per);
@@ -42,4 +42,42 @@ export function datesFuturesPlan(f){
  const out=[]; const base=parseD(f.date); const lim=addMonths(base,12);
  for(let i=0;i<400;i++){const d=occurrence(base,f.periode,i); if(d>lim) break; out.push(fmtD(d));}
  return out;
+}
+
+// ===== Visites englobantes : la visite la plus grande contient les tâches des plus petites =====
+// Sur un même équipement, si une visite plus longue (ex. quinquennale) tombe dans le même mois qu'une plus courte
+// (ex. annuelle, bisannuelle, mensuelle), la plus courte n'est PAS déclenchée séparément (sinon doublon) :
+// la grande visite la remplace, puis la plus courte reprend son cycle normal (2026 quinquennale → 2027 annuelle → 2028 bisannuelle).
+const moisDe=(d)=>String(d||"").slice(0,7);
+const estPeriodique=(p)=>!!p&&!p.termine&&!!p.date&&!!p.periode&&p.declenchement!=="Compteur"&&!isPeriodePlan(p);
+// Plan plus long du même équipement qui a une échéance dans le mois de `date` (par défaut l'échéance du plan q) : le plus long d'abord, sinon null.
+export function planAbsorbant(q,planning,date){
+ const d=date||(q&&q.date); if(!estPeriodique(q)||!d) return null;
+ const m=moisDe(d), jq=periodeJours(q.periode); let best=null, jb=-1;
+ for(const p of planning||[]){
+  if(p.code===q.code||p.eq!==q.eq||p.unit!==q.unit||!estPeriodique(p)) continue;
+  const jp=periodeJours(p.periode); if(!(jp>jq)||jp<=jb) continue;
+  if(datesPlanDansPlage(p,m+"-01",m+"-31").length){best=p;jb=jp;}
+ }
+ return best;
+}
+// À la clôture de l'OT d'une grande visite (plan `codePlan`, échéance prévue `dateAvant`, réalisée le plus tard à `aujourdhui`) :
+// tous les plans plus courts du même équipement sont considérés comme faits (leurs tâches étaient dans la grande visite) et REPARTENT
+// DE ZÉRO : leur prochaine échéance = date de la grande visite + leur propre périodicité (même jour du mois). Ex. trisannuelle 2029,
+// quinquennale 2031 → la trisannuelle repart de 2031 et revient en 2034 (et non 2032). Un plan dont l'OT est déjà ouvert n'est pas touché.
+export function absorberALaCloture(planning,codePlan,dateAvant,aujourdhui,ouverts){
+ const P=(planning||[]).find(x=>x.code===codePlan);
+ if(!P||!dateAvant||!P.periode||P.declenchement==="Compteur"||isPeriodePlan(P)) return planning;
+ const jP=periodeJours(P.periode), ref=String(aujourdhui||"")>dateAvant?aujourdhui:dateAvant, enCours=new Set(ouverts||[]);
+ return planning.map(q=>{
+  if(q.code===P.code||q.eq!==P.eq||q.unit!==P.unit||!estPeriodique(q)||!(periodeJours(q.periode)<jP)||enCours.has(q.code)) return q;
+  const def=PERIODES_DEF[q.periode]; let nxt;
+  if(def&&def.jours) nxt=fmtD(occurrence(parseD(ref),q.periode,1));
+  else{
+   const t=addMonths(new Date(Number(ref.slice(0,4)),Number(ref.slice(5,7))-1,1),(def||{mois:1}).mois);
+   const jour=Math.min(Number(q.date.slice(8,10))||1,new Date(t.getFullYear(),t.getMonth()+1,0).getDate());
+   nxt=fmtD(new Date(t.getFullYear(),t.getMonth(),jour));
+  }
+  return {...q,date:q.date>nxt?q.date:nxt,dernier:aujourdhui};   // un plan qui n'a pas encore démarré (échéance plus lointaine) garde sa date
+ });
 }
