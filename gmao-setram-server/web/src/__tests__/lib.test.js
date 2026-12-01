@@ -182,9 +182,9 @@ describe('rattachement aux systèmes', () => {
 
 describe('coût d\'un ordre de travail', () => {
   it('main-d\'œuvre + pièces + outillage + consommables ; article inconnu = 0', () => {
-    const pieces = [{ code: 'P-001', prix: 100 }, { code: 'O-001', prix: 5000 }, { code: 'C-001', prix: 10 }];
+    const pieces = [{ code: 'P-001', prix: 100 }, { code: 'O-001', prix: 5475 }, { code: 'C-001', prix: 10 }];
     const bt = { intervenants: [{ temps: 2, taux: 1000 }, { temps: 1.5, taux: 2000 }], pieces: [{ code: 'P-001', qte: 3 }, { code: 'P-999', qte: 9 }], outillage: [{ code: 'O-001', qte: 1 }], consommables: [{ code: 'C-001', qte: 4 }] };
-    expect(coutBT(bt, pieces)).toEqual({ mo: 5000, mat: 5340, total: 10340 });
+    expect(coutBT(bt, pieces)).toEqual({ mo: 5000, mat: 300 + 5 + 40, total: 5345 });
     expect(coutBT({}, pieces)).toEqual({ mo: 0, mat: 0, total: 0 });
     // main-d'œuvre = (durée d'intervention + temps logistique) × taux, par intervenant
     expect(coutBT({ intervenants: [{ temps: 2, logistique: 1.5, taux: 1000 }, { temps: 1, taux: 800 }] }, pieces).mo).toBe(4300);
@@ -375,3 +375,19 @@ describe('KPI — criticité AMDEC et stratégie', () => {
     expect(sansSaisie.find((x) => x.key === 'CFO.ALG.SST.02').gDefaut).toBe(true);   // aucune gravité saisie : repli sur la durée d'arrêt
   });
 });
+
+import { coutOutillageUnitaire, coutOutillageFn } from '../lib/couts.js';
+describe('outillage amorti sur 3 ans (prix ÷ 1095 par OT) et avancement = tâches OK', () => {
+  it('coût d\'un outillage dans un OT = prix ÷ 1095 × quantité ; pièces et consommables inchangés', () => {
+    expect(coutOutillageUnitaire(109500)).toBe(100);
+    const pieces = [{ code: 'O1', prix: 109500 }, { code: 'P1', prix: 1000 }, { code: 'C1', prix: 50 }];
+    expect(coutOutillageFn(pieces, [{ code: 'O1', qte: 2 }])).toBe(200);
+    const bt = { outillage: [{ code: 'O1', qte: 1 }], pieces: [{ code: 'P1', qte: 2 }], consommables: [{ code: 'C1', qte: 4 }] };
+    expect(coutBT(bt, pieces)).toEqual({ mo: 0, mat: 100 + 2000 + 200, total: 2300 });
+  });
+  it('avancement : 3 OK + 1 Non OK sur 4 tâches = 75 %', () => {
+    expect(avancement({ taches: [{ res: 'OK' }, { res: 'OK' }, { res: 'OK' }, { res: 'NOK' }] })).toBe(75);
+    expect(avancement({ taches: [{ res: 'NOK' }, { res: 'NOK' }] })).toBe(0);
+  });
+});
+
