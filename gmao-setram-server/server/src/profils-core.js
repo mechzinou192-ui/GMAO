@@ -265,6 +265,11 @@ export function controleProfil(user, collection, cur, next) {
     return null;
   }
 
+  if (collection === 'bts' && cur && next) {
+    const e = controleTaches(cur, next);
+    if (e) return e;
+    if (regularisations(cur, next) > 0 && !p.cloture) return 'Votre profil ne permet pas de régulariser une tâche (réservé à ceux qui clôturent les OT).';
+  }
   if (collection === 'bts' && (p.saisieSeule || p.creerOT === false)) {
     if (!cur) return `Profil ${nom} : la création d'un OT est faite par le chargé ou le responsable du système.`;
     if (!next) return `Profil ${nom} : suppression d'OT non autorisée.`;
@@ -275,8 +280,35 @@ export function controleProfil(user, collection, cur, next) {
     return null;
   }
 
-  if (collection === 'bts' && next?.etat === 'Clôturé' && cur?.etat !== 'Clôturé' && !p.cloture) return 'Votre profil ne permet pas de clôturer un OT.';
+  if (collection === 'bts' && next?.etat === 'Clôturé' && cur?.etat !== 'Clôturé') {
+    if (!p.cloture) return 'Votre profil ne permet pas de clôturer un OT.';
+    const nb = (next.taches || []).filter((t) => resEff(t) === 'NOK').length;
+    if (nb) return `Clôture impossible : ${nb} tâche(s) « Non OK ». Une tâche Non OK bloque la clôture tant qu'elle n'est pas régularisée (problème réglé, avec justification).`;
+  }
   if (collection === 'bts' && p.valideOT) { const e = controleValidationOT(cur, next); if (e) return e; }
+  return null;
+}
+
+// Tâches d'un OT. Une tâche « Non OK » ne repasse « OK » que par une RÉGULARISATION : t.regul = {com, par, le}, avec une 2e
+// justification obligatoire ; le résultat et le commentaire d'origine sont conservés. Réservée aux profils qui clôturent les OT.
+// Un OT clôturé ne change plus, sauf par une régularisation.
+const resTache = (t) => t?.res || (t?.fait ? 'OK' : null);
+const resEff = (t) => (t?.regul && String(t.regul.com || '').trim() ? 'OK' : resTache(t));
+const regularisations = (cur, next) => (next.taches || []).filter((t, i) => t?.regul && !cur.taches?.[i]?.regul).length;
+export function controleTaches(cur, next) {
+  const a = cur.taches || [], b = next.taches || [];
+  if (cur.etat === 'Clôturé' && a.length !== b.length) return 'Un OT clôturé ne peut plus être modifié (seules les tâches « Non OK » peuvent être régularisées).';
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (memes(a[i], b[i])) continue;
+    if (b[i]?.regul && !a[i]?.regul) {
+      const { regul, ...reste } = b[i];
+      if (resTache(a[i]) !== 'NOK' || !memes(sans(a[i], ['regul']), reste)) return 'Seule la régularisation d\'une tâche « Non OK » est possible (résultat et commentaire d\'origine conservés).';
+      if (!String(regul.com || '').trim()) return 'Justification obligatoire pour régulariser une tâche.';
+      continue;
+    }
+    if (resEff(a[i]) === 'NOK' && resEff(b[i]) !== 'NOK') return 'Une tâche « Non OK » ne repasse « OK » que par une régularisation avec justification.';
+    if (cur.etat === 'Clôturé') return 'Seule la régularisation d\'une tâche « Non OK » est possible sur un OT clôturé.';
+  }
   return null;
 }
 
