@@ -26,7 +26,10 @@ export const buildBTPrev=(pl,code,dateGeneration)=>({code,di:null,plan:pl.code,e
  taches:pl.taches.map(t=>({lib:t,res:null,com:""})),detection:0,gravite:0,dureeIntervention:0,tempsLogistique:0,panne:"-",cause:"-",effet:"-",intervenants:[],pieces:[],outillage:(pl.outillage||[]).map(x=>({...x})),consommables:(pl.consommables||[]).map(x=>({...x})),...(pl.fmp?{fmp:{...pl.fmp}}:{}),...(pl.piecesPrevues&&pl.piecesPrevues.length?{piecesPrevues:pl.piecesPrevues.map(x=>({...x}))}:{}),etat:"En cours"});
 // Nature d'un OT : préventif (issu d'un plan ou de type « Préventive ») ou correctif (issu d'une DI ou hors DI correctif)
 export const estOTPreventif=(b)=>!!b&&(b.type==="Préventive"||!!b.plan);
-export const tRes=(t)=>t.res||(t.fait?"OK":null);
+// Régularisation : une tâche « Non OK » dont le problème a été réglé repasse « OK » avec une 2e justification
+// (la justification d'origine est conservée dans t.com ; la régularisation dans t.regul = {com, par, le}).
+export const tRegul=(t)=>t&&t.regul&&String(t.regul.com||"").trim()?t.regul:null;
+export const tRes=(t)=>tRegul(t)?"OK":(t.res||(t.fait?"OK":null));
 export const avancement=(b)=>{const t=b.taches||[];return t.length?Math.round(t.filter(x=>tRes(x)==="OK").length/t.length*100):null;};
 export function datesPlanDansPlage(p,deb,fin){
  const out=[]; if(p.termine||!p.date) return out;

@@ -1,6 +1,7 @@
 // Indicateurs de performance (KPI) : MTTR, MTBF, disponibilité, RH, stock, AMDEC... Calculs purs, testés.
 import {UNIT_ABBR} from "./unites.js";
 import {coutBT} from "./couts.js";
+import {tRes} from "./preventif.js";
 export const KPI_UNIT_CODE={"Alger":"ALG","Oran":"ORN","Constantine":"CST","Sidi Bel Abbès":"SBA","Ouargla":"ORG","Sétif":"STF","Mostaganem":"MGM"};
 export const KPI_NEW_UNITS=["SBA","ORG","STF","MGM"]; // « nouvelles » unités : cibles plus exigeantes (comme getOBJ de l'ancienne appli)
 export const kpiIsNew=(unit)=>KPI_NEW_UNITS.includes(KPI_UNIT_CODE[unit]);
@@ -163,10 +164,16 @@ export function kpiCalc(corr,prev,per,nbEquip){
  const hCorr=corr.reduce((s,r)=>s+kpiHeures(r.bt),0);
  const hTotal=hPrev+hCorr;
  const tcp=hTotal>0?hPrev/hTotal:0, tcc=hTotal>0?hCorr/hTotal:0;
- // TMP : OT préventifs clôturés / OT préventifs (hors annulés)
+ // TMP : tâches préventives effectuées / tâches préventives générées (hors OT annulés)
  const prevActifs=prev.filter(b=>b.etat!=="Annulé");
  const btClosed=prevActifs.filter(b=>b.etat==="Clôturé").length, btDenom=prevActifs.length;
- const tmp=btDenom>0?btClosed/btDenom:0;
+ // Par nombre de TÂCHES effectuées (« OK », y compris régularisées) ÷ tâches des OT préventifs générés (hors annulés).
+ // Un OT sans liste de tâches compte pour une tâche, effectuée s'il est clôturé.
+ let tachesOK=0, tachesTot=0;
+ prevActifs.forEach(b=>{const t=b.taches||[]; if(t.length){tachesTot+=t.length; tachesOK+=t.filter(x=>tRes(x)==="OK").length;} else {tachesTot+=1; if(b.etat==="Clôturé") tachesOK+=1;}});
+ const tmp=tachesTot>0?tachesOK/tachesTot:0;
+ // TMP par état d'OT : OT préventifs « Clôturé » ÷ OT préventifs générés (hors annulés)
+ const tmpOT=btDenom>0?btClosed/btDenom:0;
  // TMC : DI correctives traitées / (traitées + transmises + à transmettre) ; annulées exclues
  const pannesRep=corr.filter(r=>kpiIsDone(r.di));
  const pannesTot=corr.filter(r=>kpiIsDone(r.di)||kpiIsOpen(r.di));
@@ -206,8 +213,8 @@ export function kpiCalc(corr,prev,per,nbEquip){
  const tauxRecurrence=nbPannesTot>0?nbRecurrentes/nbPannesTot:0;
  // Perturbations d'exploitation (information propre à cette GMAO)
  const nbPerturb=corr.filter(r=>r.di.perturb).length;
- return {tcp,tcc,tmp,tmc,mttr,mtbf,dispo,tauxPanne,tauxRep,lambdaTheo,tauxInterv,tauxRecurrence,recurrents,nbRecurrentes,
-  hPrev,hCorr,hTotal,btClosed,btDenom,diDone:nbPannesRep,diDenom:nbPannesTot,nbPannesRep,nbPannesTot,indispoH,tbf,hoursFlotte,nbEquip,
+ return {tcp,tcc,tmp,tmpOT,tmc,mttr,mtbf,dispo,tauxPanne,tauxRep,lambdaTheo,tauxInterv,tauxRecurrence,recurrents,nbRecurrentes,
+  hPrev,hCorr,hTotal,btClosed,btDenom,tmpOT,tachesOK,tachesTot,diDone:nbPannesRep,diDenom:nbPannesTot,nbPannesRep,nbPannesTot,indispoH,tbf,hoursFlotte,nbEquip,
   nbSansFin,nbNegatif,nbAberrant,nbPerturb,nbDI:corr.length,nbBTPrev:prev.length};
 }
 
