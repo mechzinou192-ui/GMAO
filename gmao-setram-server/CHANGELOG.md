@@ -1,5 +1,19 @@
 # Journal des modifications
 
+## Non publié — TMP par tâches, régularisation des tâches « Non OK »
+- **TMP par nombre de tâches** : tâches préventives effectuées (OK) ÷ tâches des OT préventifs générés (hors annulés).
+  Un OT sans liste de tâches compte pour une tâche (effectuée s'il est clôturé). Écran Indicateurs, export et définition mis à jour.
+- **Une tâche « Non OK » bloque la clôture de l'OT** (interface et serveur) : message « Clôture impossible : N tâche(s) Non OK ».
+  Le technicien peut toujours enregistrer ses constats et terminer sa saisie ; l'OT reste « À clôturer » tant qu'il reste un Non OK.
+- **Régularisation d'une tâche « Non OK »** (OT en cours, ou OT déjà clôturé) : quand le problème est réglé (DI liée « Traitée », ou
+  tâche sans DI), le chargé / responsable du système repasse la tâche en OK avec une 2e justification obligatoire. Elle s'affiche en
+  vert (« OK (régularisé) ») avec les deux justifications (initiale + régularisation, auteur, date) et compte comme effectuée dans le
+  TMP. Une tâche Non OK enregistrée ne peut plus être basculée en OK autrement (serveur compris). Réservé aux profils qui clôturent.
+  Une tâche régularisée n'exige pas de durée d'intervention (elle n'a pas été faite).
+- **Indicateurs — deux TMP côte à côte** : « TMP — par tâches » (ci-dessus) et « TMP — par état d'OT » (OT préventifs clôturés ÷ OT préventifs
+  générés, hors annulés). Les deux figurent dans la synthèse, l'export et les définitions.
+- Tests `regularisation.test.jsx` (+ cas ajoutés à `lib.test.js` et `actionsProfils.test.jsx`) ; `server/public/` et `web/dist-demo/` recompilés.
+
 ## Non publié — OT : durée par tâche (préventif) et contrôle des intervenants
 - **OT préventif** : chaque tâche a maintenant sa **durée d'intervention (h)**, saisie à côté de « OK » / « Non OK ». Elle est
   obligatoire (> 0) pour toute tâche contrôlée, à « Terminer la saisie » comme à « Clôturer ». La durée d'intervention de l'OT est
