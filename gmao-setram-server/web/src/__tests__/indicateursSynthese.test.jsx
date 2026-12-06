@@ -30,7 +30,7 @@ describe('Indicateurs : Synthèse et Tableau de bord', () => {
     const ing = blocs[0].parentElement.parentElement.textContent, real = blocs[1].parentElement.parentElement.textContent;
     for (const t of ['TCP — charge préventive', 'TCC — charge corrective', 'Taux d\'efficience']) expect(ing).toContain(t);
     expect(ing).toContain('80,0 %');   // 8 h GMAO ÷ 10 h RAM
-    for (const t of ['TMP — maintenance préventive', 'TMC — maintenance corrective', 'Disponibilité', 'λ = 1/MTBF', 'μ = 1/MTTR', 'MTBF', 'MTTR']) expect(real).toContain(t);
+    for (const t of ['TMP — par tâches', 'TMP — par état d\'OT', 'TMC — maintenance corrective', 'Disponibilité', 'λ = 1/MTBF', 'μ = 1/MTTR', 'MTBF', 'MTTR']) expect(real).toContain(t);
     expect(real).not.toContain('TCP');
   });
   it('Tableau de bord : les 10 indicateurs de la Synthèse en tête, chacun avec sa courbe d’évolution', () => {

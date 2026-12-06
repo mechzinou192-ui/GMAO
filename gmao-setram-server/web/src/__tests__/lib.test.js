@@ -263,6 +263,33 @@ describe('KPI — collecte du périmètre', () => {
   it('filtre par système', () => { expect(K.kpiCollect('Alger', DATA, PER, 'x', { sys: 'MR' }).corr).toEqual([]); });
 });
 
+describe('TMP — par nombre de tâches effectuées', () => {
+  const tp = (etat, taches) => ({ etat, taches, dureeIntervention: 1, tempsLogistique: 0 });
+  it('tâches OK ÷ tâches prévues ; OT annulé exclu ; OT sans liste = 1 tâche ; Non OK régularisé = effectué', () => {
+    const prev = [
+      tp('En cours', [{ res: 'OK' }, { res: 'OK' }, { res: null }, { res: 'NOK', com: 'x' }]),                                  // 2 / 4
+      tp('Clôturé', [{ res: 'OK' }, { res: 'NOK', com: 'x', regul: { com: 'réglé', par: 'A', le: '2026-12-01 10:00' } }]),     // 2 / 2
+      tp('Clôturé', undefined),                                                                                                   // 1 / 1
+      tp('Annulé', [{ res: 'OK' }]),                                                                                              // exclu
+    ];
+    const k = K.kpiCalc([], prev, PER, 1);
+    expect(k.tachesOK).toBe(5); expect(k.tachesTot).toBe(7);
+    expect(k.tmp).toBeCloseTo(5 / 7, 10);
+  });
+  it('TMP par état d\'OT : OT préventifs clôturés ÷ OT préventifs générés (hors annulés), à côté du TMP par tâches', () => {
+    const prev = [tp('Clôturé', [{ res: 'OK' }]), tp('En cours', [{ res: 'OK' }, { res: null }]), tp('Clôturé', undefined), tp('Annulé', [{ res: 'OK' }])];
+    const k = K.kpiCalc([], prev, PER, 1);
+    expect(k.btClosed).toBe(2); expect(k.btDenom).toBe(3);
+    expect(k.tmpOT).toBeCloseTo(2 / 3, 10);
+    expect(k.tmp).toBeCloseTo(3 / 4, 10);               // par tâches : 1 + 1 + 1 effectuées sur 1 + 2 + 1
+    expect(K.kpiCalc([], [], PER, 1).tmpOT).toBe(0);
+  });
+  it('une tâche Non OK non régularisée ne compte pas ; régularisation sans justification non plus', () => {
+    const k = K.kpiCalc([], [tp('Clôturé', [{ res: 'NOK', com: 'x', regul: { com: ' ' } }, { res: 'OK' }])], PER, 1);
+    expect(k.tmp).toBe(0.5);
+  });
+});
+
 describe('KPI — calcul principal (valeurs vérifiées à la main)', () => {
   const { corr, prev, nbEquip } = K.kpiCollect('Alger', DATA, PER, 'x', null);
   const k = K.kpiCalc(corr, prev, PER, nbEquip);

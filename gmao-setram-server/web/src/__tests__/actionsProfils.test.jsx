@@ -56,3 +56,58 @@ describe('droits créer / modifier / supprimer par module, décidés par le supe
     expect(liste).toEqual([{ nom: 'Chargé système', surcharge: true, actions: { 2: ['creer', 'modifier'] } }]);
   });
 });
+
+
+describe('OT clôturé : régularisation d\'une tâche « Non OK » (2e justification)', () => {
+  const tech = { role: 'Technicien' };
+  const cloture = { code: 'OT1', etat: 'Clôturé', taches: [{ lib: 'Graisser', res: 'OK' }, { lib: 'Serrer', res: 'NOK', com: 'vis cassée', di: 'DI1' }] };
+  const regul = (com = 'vis remplacée (DI1 traitée)') => ({ ...cloture, taches: [cloture.taches[0], { ...cloture.taches[1], regul: { com, par: 'Karim', le: '2026-12-04 10:00' } }] });
+
+  it('un chargé peut régulariser une tâche Non OK avec une justification', () => {
+    expect(controleProfil(chargé, 'bts', cloture, regul())).toBeNull();
+  });
+  it('justification obligatoire', () => {
+    expect(controleProfil(chargé, 'bts', cloture, regul('  '))).toMatch(/Justification obligatoire/);
+  });
+  it('on ne régularise pas une tâche déjà OK, ni on ne change autre chose', () => {
+    const surOK = { ...cloture, taches: [{ ...cloture.taches[0], regul: { com: 'x' } }, cloture.taches[1]] };
+    expect(controleProfil(chargé, 'bts', cloture, surOK)).toMatch(/Non OK/);
+    const trafique = { ...regul(), taches: [cloture.taches[0], { ...regul().taches[1], com: 'autre commentaire' }] };
+    expect(controleProfil(chargé, 'bts', cloture, trafique)).toMatch(/Seule la régularisation/);
+    expect(controleProfil(chargé, 'bts', cloture, { ...cloture, taches: [cloture.taches[0]] })).toMatch(/ne peut plus être modifié/);
+  });
+  it('le technicien ne peut pas modifier un OT clôturé', () => {
+    expect(controleProfil(tech, 'bts', cloture, regul())).toMatch(/ne permet pas de régulariser/);
+    expect(controleProfil(tech, 'bts', cloture, { ...cloture, etat: 'Clôturé', x: 1 })).toMatch(/clôturé ne peut plus être modifié/);
+  });
+});
+
+describe('une tâche « Non OK » bloque la clôture ; elle se régularise avant (OT en cours)', () => {
+  const tech = { role: 'Technicien' };
+  const enCours = { code: 'OT2', etat: 'À clôturer', taches: [{ lib: 'Graisser', res: 'OK' }, { lib: 'Serrer', res: 'NOK', com: 'vis cassée', creerDI: false }] };
+  const regulee = { ...enCours, taches: [enCours.taches[0], { ...enCours.taches[1], regul: { com: 'vis remplacée', par: 'Karim', le: '2026-12-04 10:00' } }] };
+
+  it('clôture refusée tant qu\'il reste une tâche Non OK', () => {
+    expect(controleProfil(chargé, 'bts', enCours, { ...enCours, etat: 'Clôturé' })).toMatch(/Clôture impossible : 1 tâche\(s\) « Non OK »/);
+  });
+  it('clôture permise une fois la tâche régularisée (même sans DI), ou si tout est OK', () => {
+    expect(controleProfil(chargé, 'bts', enCours, { ...regulee, etat: 'Clôturé' })).toBeNull();
+    const sansNok = { ...enCours, taches: [{ lib: 'Graisser', res: 'OK' }, { lib: 'Serrer', res: null }] };      // aucun Non OK enregistré
+    const toutOK = { ...sansNok, taches: sansNok.taches.map((t) => ({ ...t, res: 'OK' })) };
+    expect(controleProfil(chargé, 'bts', sansNok, { ...toutOK, etat: 'Clôturé' })).toBeNull();
+  });
+  it('une tâche Non OK enregistrée ne repasse pas OK sans régularisation (ni en la décochant)', () => {
+    const flip = { ...enCours, taches: [enCours.taches[0], { ...enCours.taches[1], res: 'OK' }] };
+    expect(controleProfil(chargé, 'bts', enCours, flip)).toMatch(/par une régularisation avec justification/);
+    const decoche = { ...enCours, taches: [enCours.taches[0], { ...enCours.taches[1], res: null }] };
+    expect(controleProfil(chargé, 'bts', enCours, decoche)).toMatch(/par une régularisation/);
+  });
+  it('régularisation d\'un OT en cours : le chargé oui (justification obligatoire), le technicien non', () => {
+    expect(controleProfil(chargé, 'bts', enCours, regulee)).toBeNull();
+    expect(controleProfil(chargé, 'bts', enCours, { ...regulee, taches: [enCours.taches[0], { ...regulee.taches[1], regul: { com: ' ' } }] })).toMatch(/Justification obligatoire/);
+    expect(controleProfil(tech, 'bts', enCours, regulee)).toMatch(/ne permet pas de régulariser/);
+  });
+  it('le technicien peut toujours enregistrer ses constats Non OK et terminer sa saisie', () => {
+    expect(controleProfil(tech, 'bts', { ...enCours, etat: 'En cours', taches: [{ lib: 'Graisser', res: null }, { lib: 'Serrer', res: null }] }, { ...enCours, etat: 'À clôturer' })).toBeNull();
+  });
+});
