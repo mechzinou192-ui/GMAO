@@ -491,6 +491,12 @@ const [notice,setNotice]=useState(null);
   setBts(bs=>bs.map(b=>b.code===code?{...b,...data}:b));
   setBtDetail(null);
  }
+ // Une tâche « Non OK » dont le problème est réglé repasse « OK » avec une 2e justification (OT en cours ou clôturé ; le serveur contrôle le profil)
+ function regulariserTache(code,i,com){
+  const regul={com,par:user,le:new Date().toISOString().slice(0,16).replace("T"," ")};
+  setBts(bs=>bs.map(b=>b.code===code?{...b,taches:(b.taches||[]).map((t,j)=>j===i&&tRes(t)==="NOK"?{...t,regul}:t)}:b));
+  return regul;
+ }
  // Technicien : « Terminer la saisie » -> OT « À clôturer » ; le serveur prévient le chargé et le responsable du système
  function terminerSaisie(code,data){
   setBts(bs=>bs.map(b=>b.code===code?{...b,...(data||{}),etat:"À clôturer",saisieTerminee:{par:user,le:new Date().toISOString().slice(0,16).replace("T"," ")}}:b));
@@ -839,7 +845,7 @@ const [notice,setNotice]=useState(null);
   {btDetail && (()=>{const b=bts.find(x=>x.code===btDetail); if(!b) return null;
    const plb=b.plan?planning.find(p=>p.code===b.plan):null; const cptB=plb&&isCompteurPlan(plb)?cptDe(plb)||null:null;
    return <Modal wide title={"Ordre de Travail — "+b.code} onClose={()=>setBtDetail(null)}>
-    <BTDetail key={b.code} bt={b} dsOuvertes={dsOuvertesDe(b.code)} compteur={cptB} pieces={piecesDe(uniteDeOT(b.code))} inter={interAll} equipements={equipements} onSave={(data)=>unSeul(saveBT)(b.code,data)} onCloturer={(data)=>unSeul(cloturerBT)(b.code,data)} onTerminer={(data)=>unSeul(terminerSaisie)(b.code,data)} peutCloturer={capCloture}
+    <BTDetail key={b.code} bt={b} dsOuvertes={dsOuvertesDe(b.code)} compteur={cptB} pieces={piecesDe(uniteDeOT(b.code))} inter={interAll} equipements={equipements} onSave={(data)=>unSeul(saveBT)(b.code,data)} onCloturer={(data)=>unSeul(cloturerBT)(b.code,data)} onTerminer={(data)=>unSeul(terminerSaisie)(b.code,data)} peutCloturer={capCloture} peutRegulariser={capCloture} etatDI={(c)=>dis.find(d=>d.code===c)?.etat} onRegulariser={(i,com)=>regulariserTache(b.code,i,com)}
      onStatut={sa?(e,m)=>setBts(l=>l.map(x=>x.code===b.code?avecStatut(x,e,user,m):x)):undefined}
      dsDeLOT={dss.filter(d=>d.bt===b.code)}
      onCreateDS={(items)=>{const reste=piecesRestantAdemander(items,dss.filter(d=>d.bt===b.code));setBtDetail(null);setDsModal({prefill:{eq:b.eq,nom:b.nom,lignes:(reste.length?reste:items).map(x=>({piece:x.code,qte:x.qte})),bt:b.code}});}}/>
