@@ -214,7 +214,7 @@ export function kpiCalc(corr,prev,per,nbEquip){
  // Perturbations d'exploitation (information propre à cette GMAO)
  const nbPerturb=corr.filter(r=>r.di.perturb).length;
  return {tcp,tcc,tmp,tmpOT,tmc,mttr,mtbf,dispo,tauxPanne,tauxRep,lambdaTheo,tauxInterv,tauxRecurrence,recurrents,nbRecurrentes,
-  hPrev,hCorr,hTotal,btClosed,btDenom,tmpOT,tachesOK,tachesTot,diDone:nbPannesRep,diDenom:nbPannesTot,nbPannesRep,nbPannesTot,indispoH,tbf,hoursFlotte,nbEquip,
+  hPrev,hCorr,hTotal,btClosed,btDenom,tachesOK,tachesTot,diDone:nbPannesRep,diDenom:nbPannesTot,nbPannesRep,nbPannesTot,indispoH,tbf,hoursFlotte,nbEquip,
   nbSansFin,nbNegatif,nbAberrant,nbPerturb,nbDI:corr.length,nbBTPrev:prev.length};
 }
 
