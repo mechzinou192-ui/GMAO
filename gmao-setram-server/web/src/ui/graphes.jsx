@@ -112,21 +112,21 @@ export function BarresGroupees({ cats, series, fmt = (v) => String(v), hauteur =
 }
 
 /* ---------- Courbe (une série, valeurs manquantes = rupture), ligne de cible facultative ---------- */
-export function Courbe({ cats, vals, nom, coul = SERIES[0], fmt = (v) => String(v), cible, cibleLib, min, max, hauteur = 220 }) {
+export function Courbe({ cats, vals, nom, coul = SERIES[0], fmt = (v) => String(v), cible, cibleLib, min, max, hauteur = 220, autres = [] }) {
   const [ref, L] = useLargeur();
   const [montrer, cacher, tip] = useInfobulle(ref);
   const [survol, setSurvol] = useState(null);
   const m = { g: 44, d: 12, h: 12, b: 26 };
   const W = Math.max(260, L), H = hauteur, iw = W - m.g - m.d, ih = H - m.h - m.b;
-  const definies = vals.filter((v) => v !== null && v !== undefined && Number.isFinite(v));
+  const toutes = [{ nom, coul, vals }, ...autres.map((a, k) => ({ nom: a.nom, coul: a.coul || SERIES[(k + 1) % SERIES.length], vals: a.vals }))];
+  const definies = toutes.flatMap((t) => t.vals).filter((v) => v !== null && v !== undefined && Number.isFinite(v));
   const lo = min !== undefined ? min : 0;
   const ech = echelle(lo, max !== undefined ? max : Math.max(cible || 0, ...definies, lo + 1e-6));
   const hi = max !== undefined ? max : ech.hi;
   const pasX = cats.length > 1 ? iw / (cats.length - 1) : 0;
   const x = (i) => m.g + (cats.length > 1 ? i * pasX : iw / 2);
   const y = (v) => m.h + ih - ((v - lo) / ((hi - lo) || 1)) * ih;
-  let d = "", ouvert = false;
-  vals.forEach((v, i) => { if (v === null || v === undefined || !Number.isFinite(v)) { ouvert = false; return; } d += (ouvert ? "L" : "M") + x(i).toFixed(1) + "," + y(Math.max(lo, Math.min(hi, v))).toFixed(1); ouvert = true; });
+  const trace = (vs) => { let d = "", ouvert = false; vs.forEach((v, i) => { if (v === null || v === undefined || !Number.isFinite(v)) { ouvert = false; return; } d += (ouvert ? "L" : "M") + x(i).toFixed(1) + "," + y(Math.max(lo, Math.min(hi, v))).toFixed(1); ouvert = true; }); return d; };
   const graduations = max !== undefined ? echelle(lo, max).g.filter((v) => v <= max + 1e-9) : ech.g;
   const pasEtiq = Math.ceil(cats.length / Math.max(1, Math.floor(iw / 44)));
   return (<div>
@@ -137,12 +137,14 @@ export function Courbe({ cats, vals, nom, coul = SERIES[0], fmt = (v) => String(
         {cible !== undefined && cible >= lo && cible <= hi && <g><line x1={m.g} x2={W - m.d} y1={y(cible)} y2={y(cible)} stroke={DISCRET} strokeDasharray="4 4" />
           <text x={W - m.d} y={y(cible) - 5} textAnchor="end" className="gm-axis gm-axis-strong">{cibleLib || "Cible " + fmt(cible)}</text></g>}
         {survol !== null && <line x1={x(survol)} x2={x(survol)} y1={m.h} y2={m.h + ih} stroke={AXE} />}
-        <path d={d} fill="none" stroke={coul} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        {vals.map((v, i) => (v === null || v === undefined || !Number.isFinite(v)) ? null :
-          <circle key={i} cx={x(i)} cy={y(Math.max(lo, Math.min(hi, v)))} r={survol === i ? 5 : 4} fill={coul} stroke="#fff" strokeWidth="2" />)}
+        {toutes.map((t) => <g key={t.nom}>
+          <path d={trace(t.vals)} fill="none" stroke={t.coul} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          {t.vals.map((v, i) => (v === null || v === undefined || !Number.isFinite(v)) ? null :
+            <circle key={i} cx={x(i)} cy={y(Math.max(lo, Math.min(hi, v)))} r={survol === i ? 5 : 4} fill={t.coul} stroke="#fff" strokeWidth="2" />)}
+        </g>)}
         {cats.map((c, i) => {
-          const v = vals[i]; const ok = v !== null && v !== undefined && Number.isFinite(v);
-          const contenu = <><div className="gm-tip-title">{c}</div><Ligne coul={coul} nom={nom} valeur={ok ? fmt(v) : "pas de donnée"} />{cible !== undefined && <div className="gm-tip-note">{cibleLib || "Cible " + fmt(cible)}</div>}</>;
+         
+          const contenu = <><div className="gm-tip-title">{c}</div>{toutes.map((t) => { const vv = t.vals[i]; const okv = vv !== null && vv !== undefined && Number.isFinite(vv); return <Ligne key={t.nom} coul={t.coul} nom={t.nom} valeur={okv ? fmt(vv) : "pas de donnée"} />; })}{cible !== undefined && <div className="gm-tip-note">{cibleLib || "Cible " + fmt(cible)}</div>}</>;
           const x0 = cats.length > 1 ? x(i) - pasX / 2 : m.g;
           return <g key={c} tabIndex={0} className="gm-hit" onPointerMove={(e) => { setSurvol(i); montrer(e, contenu); }} onPointerLeave={() => { setSurvol(null); cacher(); }} onFocus={(e) => { setSurvol(i); montrer(e, contenu); }} onBlur={() => { setSurvol(null); cacher(); }}>
             <rect x={x0} y={m.h} width={cats.length > 1 ? pasX : iw} height={ih} fill="transparent" />
@@ -152,7 +154,8 @@ export function Courbe({ cats, vals, nom, coul = SERIES[0], fmt = (v) => String(
       </svg>
       {tip}
     </div>
-    <TableDonnees entetes={["", nom]} lignes={cats.map((c, i) => [c, vals[i] === null || vals[i] === undefined ? "—" : fmt(vals[i])])} />
+    <Legende series={toutes} />
+    <TableDonnees entetes={["", ...toutes.map((t) => t.nom)]} lignes={cats.map((c, i) => [c, ...toutes.map((t) => (t.vals[i] === null || t.vals[i] === undefined ? "—" : fmt(t.vals[i])))])} />
   </div>);
 }
 
