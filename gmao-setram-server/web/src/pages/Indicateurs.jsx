@@ -643,7 +643,8 @@ export function GraphiquesKPI({pieces,unit,dis,bts,planning,equipements,per,star
   {id:"eff",lib:"Taux d'efficience",val:effPeriode&&effPeriode.eff!==null?fPct(effPeriode.eff):"—",st:effPeriode&&effPeriode.eff!==null?kpiStatus(O.efficience,effPeriode.eff,true):"na",cible:O.efficience.label,vals:effMois.map(v=>v===null?null:v*100),fmt:pctF(0),min:0,cv:100,note:"Unité entière · mois dont la charge RAM est saisie"},
  ];
  const evoReal=[
-  {id:"tmp",lib:"TMP — maintenance préventive",val:K.nbBTPrev>0?fPct(K.tmp):"—",st:kpiStatus(O.tmp,K.tmp,K.nbBTPrev>0),cible:O.tmp.label,vals:mm(k=>k.tmp*100,m=>m.k.nbBTPrev>0),fmt:pctF(0),min:0,max:100,cv:100},
+  {id:"tmp",lib:"TMP — par tâches",val:K.nbBTPrev>0?fPct(K.tmp):"—",st:kpiStatus(O.tmp,K.tmp,K.nbBTPrev>0),cible:O.tmp.label,vals:mm(k=>k.tmp*100,m=>m.k.nbBTPrev>0),fmt:pctF(0),min:0,max:100,cv:100},
+  {id:"tmpOT",lib:"TMP — par état d'OT",val:K.nbBTPrev>0?fPct(K.tmpOT):"—",st:kpiStatus(O.tmp,K.tmpOT,K.nbBTPrev>0),cible:O.tmp.label,vals:mm(k=>k.tmpOT*100,m=>m.k.nbBTPrev>0),fmt:pctF(0),min:0,max:100,cv:100,note:"OT préventifs clôturés ÷ générés"},
   {id:"tmc",lib:"TMC — maintenance corrective",val:has?fPct(K.tmc):"—",st:kpiStatus(O.tmc,K.tmc,has),cible:O.tmc.label,vals:mm(k=>k.tmc*100,m=>m.k.nbPannesTot>0),fmt:pctF(0),min:0,max:100,cv:O.tmc.val*100},
   {id:"dispo",lib:"Disponibilité",val:fPct(K.dispo,2),st:kpiStatus(O.dispo,K.dispo,true),cible:O.dispo.label,vals:mm(k=>k.dispo*100,m=>m.actif),fmt:pctF(1),min:Math.max(0,Math.floor(Math.min(O.dispo.val*100,...mois.filter(m=>m.actif).map(m=>m.k.dispo*100))/5)*5-5),max:100,cv:O.dispo.val*100},
   {id:"lambda",lib:"λ = 1/MTBF",val:has?fSci(K.tauxPanne):"—",st:kpiStatus(O.tauxPanne,K.tauxPanne,has),cible:O.tauxPanne.label,vals:mois.map(m=>m.k.nbPannesTot>0?m.k.tauxPanne*sciUnit:null),fmt:(v)=>fNum(v,1),min:0,cv:O.tauxPanne.val*sciUnit,cibleLib:"Cible "+O.tauxPanne.label,unite:"×10⁻⁴ /h"},
