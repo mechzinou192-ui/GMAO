@@ -37,9 +37,9 @@ describe('Indicateurs : Synthèse et Tableau de bord', () => {
     afficher();
     const ing = screen.getByTestId('kpi-evo-ing'), real = screen.getByTestId('kpi-evo-real');
     expect(ing.querySelectorAll('section.gm-chart').length).toBe(3);
-    expect(real.querySelectorAll('section.gm-chart').length).toBe(7);
+    expect(real.querySelectorAll('section.gm-chart').length).toBe(8);
     expect(within(ing).getAllByRole('img').length).toBe(3);
-    expect(within(real).getAllByRole('img').length).toBe(7);
+    expect(within(real).getAllByRole('img').length).toBe(8);
     // le tableau de bord commence par ces deux blocs
     expect(screen.getByTestId('kpi-graphiques').firstElementChild).toBe(ing);
   });
