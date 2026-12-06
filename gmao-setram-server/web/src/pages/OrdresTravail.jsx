@@ -10,7 +10,7 @@ import {frDate,todayStr} from "../lib/dates.js";
 import {interDuSysteme,interPourSys,systemeDe} from "../lib/equipes.js";
 import {btImprimableHtml} from "../lib/impression.js";
 import {congeAt,libConge,nonOuvre} from "../lib/jours.js";
-import {avancement,tRes} from "../lib/preventif.js";
+import {avancement,tRes,tRegul} from "../lib/preventif.js";
 import {Badge,Btn,Card,EquipSelect,ExportBtn,Field,HoraireConsignation,Info,Inp,KPI,LienFMP,MateriauxSection,MultiInter,ProgressBar,typeLabel,ETATS_MANUELS,StatutManuel} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {DureeMin} from "../ui/DureeMin.jsx";
@@ -69,14 +69,29 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
 }
 
 /* Lecture seule d'un OT clôturé */
-export function BTReadOnly({bt,pieces}){
+// Une tâche « Non OK » dont le problème est réglé : « Régulariser » = repasser en OK avec une 2e justification (affichée en vert)
+function RegulTache({t,i,etatDI,peutRegulariser,onRegulariser}){
+ const [ouvert,setOuvert]=useState(false); const [com,setCom]=useState("");
+ const etat=t.di&&etatDI?etatDI(t.di):null;
+ const reglee=!t.di||etat==="Traité";
+ if(!peutRegulariser||!onRegulariser) return null;
+ if(!reglee) return <div className="text-amber-400 mt-1 pl-1" data-testid={"regul-attente-"+i}>Régularisation possible une fois la DI {t.di} traitée (état actuel : {etat||"inconnu"}).</div>;
+ if(!ouvert) return <button onClick={()=>setOuvert(true)} className="mt-1 px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-emerald-50" data-testid={"regul-ouvrir-"+i}>Régulariser (problème réglé)</button>;
+ return <div className="mt-1 space-y-1"><textarea value={com} onChange={e=>setCom(e.target.value)} aria-label="Justification de la régularisation" placeholder="Justification : comment le problème a été réglé" className="w-full bg-slate-800 border border-slate-600 rounded p-1 text-xs"/>
+  <div className="flex gap-2"><button disabled={!com.trim()} onClick={()=>onRegulariser(i,com.trim())} className="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-emerald-50" data-testid={"regul-valider-"+i}>Passer la tâche en OK</button>
+  <button onClick={()=>{setOuvert(false);setCom("");}} className="px-2 py-1 rounded bg-slate-700 text-slate-200">Annuler</button></div></div>;
+}
+export function BTReadOnly({bt,pieces,etatDI,peutRegulariser=false,onRegulariser}){
  const c=coutBT(bt,pieces);
  const tch=bt.taches||[];
  const lotLabel={pieces:"Pièce",outillage:"Outillage",consommables:"Consommable"};
  return (<div className="space-y-3">
   {tch.length>0 && <div><div className="text-xs text-slate-500 mb-1">Tâches contrôlées ({tch.filter(t=>tRes(t)).length}/{tch.length}) — {tch.filter(t=>tRes(t)==="NOK").length} Non OK</div>
    <ProgressBar pct={avancement(bt)}/>
-   {tch.map((t,i)=>{const r=tRes(t);return <div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex items-center gap-2"><span className={r==="OK"?"text-emerald-400":r==="NOK"?"text-rose-400":"text-slate-600"}>{r==="OK"?"✓ OK":r==="NOK"?"✗ Non OK":"○"}</span><span>{t.lib}</span>{(bt.type==="Préventive"||bt.plan) && t.duree!==undefined && <span className="ml-auto text-slate-400">{fmtDureeCourt(t.duree)}</span>}</div>{r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}</div>;})}</div>}
+   {tch.map((t,i)=>{const r=tRes(t); const rg=tRegul(t); return <div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex items-center gap-2"><span className={r==="OK"?"text-emerald-400":r==="NOK"?"text-rose-400":"text-slate-600"}>{rg?"✓ OK (régularisé)":r==="OK"?"✓ OK":r==="NOK"?"✗ Non OK":"○"}</span><span>{t.lib}</span>{(bt.type==="Préventive"||bt.plan) && t.duree!==undefined && <span className="ml-auto text-slate-400">{fmtDureeCourt(t.duree)}</span>}</div>
+    {rg && <div className="mt-0.5 pl-1 text-emerald-300" data-testid={"regul-"+i}><div className="text-slate-400">Justification initiale (Non OK) : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI : {t.di}</span> : null}</div><div>Régularisation : {rg.com} — {rg.par||"—"}{rg.le?" le "+String(rg.le).slice(0,16).replace("T"," "):""}</div></div>}
+    {r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}
+    {r==="NOK" && <RegulTache t={t} i={i} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}</div>;})}</div>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {!(bt.type==="Préventive"||bt.plan) && <><Info l="Panne">{bt.panne}</Info><Info l="Cause">{bt.cause}</Info>
    <Info l="Solution">{bt.effet}</Info><Info l="Détection / Gravité">{bt.detection}/4 — {bt.gravite}/4</Info></>}
@@ -105,7 +120,7 @@ export function BandeauValidation({v}){
  </div>;
 }
 
-export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut}){
+export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser}){
  const clos=bt.etat==="Clôturé";
  return (<div>
   <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mb-3">
@@ -130,7 +145,7 @@ export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equi
    <b>Saisie terminée</b>{bt.saisieTerminee?" par "+bt.saisieTerminee.par+" le "+String(bt.saisieTerminee.le||"").slice(0,16).replace("T"," "):""} — {peutCloturer?"à contrôler puis clôturer.":"en attente de clôture par le chargé ou le responsable du système."}
   </div>}
   {bt.consigne && bt.consigne!=="-" && <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 mb-2"><span className="text-slate-500">Consigne de la Maintenance : </span>{bt.consigne}</div>}
-  {clos ? <BTReadOnly bt={bt} pieces={pieces}/> : <BTFillForm bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS}/>}
+  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
   <PiecesJointes collection="bts" recordId={bt.code}/>
  </div>);
 }
@@ -167,7 +182,7 @@ export function BTCreateForm({di,inter,equipements,pieces,onSubmit}){
 }
 
 /* Étape 2 — Saisie par l'intervenant puis clôture */
-export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS}){
+export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser}){
  const [releveCpt,setReleveCpt]=useState(bt.releveCompteur!==undefined?String(bt.releveCompteur):"");
  const sysBT=systemeDe(bt.eq,bt.nom,equipements);
  const interEq=interPourSys(inter,sysBT);
@@ -188,7 +203,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  const nokSansCom=()=>taches.some(t=>tRes(t)==="NOK" && !(t.com||"").trim());
  const nbNok=taches.filter(t=>tRes(t)==="NOK" && !t.di && t.creerDI===true).length;
  const nokSansChoix=()=>taches.some(t=>tRes(t)==="NOK" && !t.di && typeof t.creerDI!=="boolean");
- const setRes=(i,v)=>setTaches(l=>l.map((x,j)=>j===i?{...x,res:v,com:v==="OK"?"":x.com,creerDI:v==="OK"?undefined:x.creerDI}:x));
+ const setRes=(i,v)=>setTaches(l=>l.map((x,j)=>j===i?{...x,res:v,regul:undefined,com:v==="OK"?"":x.com,creerDI:v==="OK"?undefined:x.creerDI}:x));
  const blocageDS=motifBlocageCloture(piecesBT,pieces,dsDeLOT);
  const attente=bt.etat==="En attente pièce"||dsOuvertes.length>0||!!blocageDS;
  const isPrev=bt.type==="Préventive"||!!bt.plan;
@@ -203,7 +218,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  }
  const MSG_DUREE_TACHE="Durée d'intervention obligatoire (supérieure à 0) pour chaque tâche OK. Une tâche Non OK peut rester à 0 (tâche non réalisée).";
  // préventif : durée saisie tâche par tâche ; la durée de l'OT est la somme des durées des tâches
- const tacheSansDuree=()=>isPrev && taches.some(t=>tRes(t)==="OK" && !(Number(t.duree)>0));   // une tâche Non OK n'a pas été faite : durée 0 acceptée
+ const tacheSansDuree=()=>isPrev && taches.some(t=>tRes(t)==="OK" && !tRegul(t) && !(Number(t.duree)>0));   // une tâche Non OK n'a pas été faite : durée 0 acceptée
  const dureeTaches=Math.round(taches.reduce((s,t)=>s+(Number(t.duree)||0),0)*100)/100;
  const dureeParTache=isPrev && taches.length>0;
  // intervenants : jamais deux fois le même ; en correctif, chaque intervenant en plus du premier doit être justifié
@@ -236,6 +251,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  }
  function cloturer(){
   if(taches.length>0 && pct<100){setErr("Clôture impossible : "+taches.filter(t=>tRes(t)).length+"/"+taches.length+" tâches contrôlées ("+pct+" %). Chaque tâche doit être cochée OK ou Non OK.");return;}
+  const nbNokBloquant=taches.filter(t=>tRes(t)==="NOK").length;
+  if(nbNokBloquant>0){setErr("Clôture impossible : "+nbNokBloquant+" tâche(s) « Non OK ». Une tâche Non OK bloque la clôture : régularisez-la (problème réglé, avec justification) ou attendez le traitement de la DI.");return;}
   if(nokSansCom()){setErr("Commentaire obligatoire pour chaque tâche « Non OK ».");return;}
   if(nokSansChoix()){setErr("Pour chaque tâche « Non OK », indiquez si une DI doit être créée ou non.");return;}
   if(tacheSansDuree()){setErr(MSG_DUREE_TACHE);return;}
@@ -260,14 +277,15 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   {taches.length>0 && <div className="mb-3 bg-slate-900/60 border border-slate-700 rounded-lg p-3">
    <div className="flex justify-between text-xs text-slate-300 mb-1"><span className="font-medium">Tâches à contrôler — {taches.filter(t=>tRes(t)).length}/{taches.length}</span><span>{pctOK} % réalisé (tâches OK)</span></div>
    <ProgressBar pct={pctOK}/>
-   {taches.map((t,i)=>{const r=tRes(t);return <div key={i} className={"rounded-lg px-2 py-1.5 mt-1 border "+(r==="NOK"?"bg-rose-950/40 border-rose-800":r==="OK"?"bg-emerald-950/30 border-emerald-900":"bg-slate-900 border-slate-800")}>
+   {taches.some(t=>tRes(t)==="NOK") && <div className="text-xs rounded-lg border border-amber-700 bg-amber-950/30 text-amber-200 px-3 py-2 mt-1" data-testid="nok-bloque-cloture">Une tâche « Non OK » bloque la clôture de l'OT. Elle doit être régularisée (problème réglé, avec une justification) avant de clôturer.</div>}
+   {taches.map((t,i)=>{const r=tRes(t); const rg=tRegul(t); const nokEnregistre=tRes(bt.taches?.[i]||{})==="NOK"; return <div key={i} className={"rounded-lg px-2 py-1.5 mt-1 border "+(r==="NOK"?"bg-rose-950/40 border-rose-800":r==="OK"?"bg-emerald-950/30 border-emerald-900":"bg-slate-900 border-slate-800")}>
     <div className="flex items-center justify-between gap-2 flex-wrap">
      <span className="text-sm">{i+1}. {t.lib}</span>
      <div className="flex gap-1 shrink-0">
-      <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"OK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="OK"?"bg-emerald-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✓ OK</button>
-      <button type="button" disabled={!!t.di} onClick={()=>setRes(i,"NOK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="NOK"?"bg-rose-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✗ Non OK</button>
+      <button type="button" disabled={!!t.di||nokEnregistre} onClick={()=>setRes(i,"OK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="OK"?"bg-emerald-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✓ OK</button>
+      <button type="button" disabled={!!t.di||nokEnregistre} onClick={()=>setRes(i,"NOK")} className={"px-3 py-1 rounded-lg text-xs font-medium "+(r==="NOK"?"bg-rose-600 text-white":"bg-slate-700 text-slate-300 hover:bg-slate-600")}>✗ Non OK</button>
       {isPrev && <label className="flex items-center gap-1 ml-2 text-xs text-slate-400">Durée d'intervention
-       <DureeMin heures={t.duree} disabled={!!t.di} testId={"tache-duree-"+i} ariaLabel={"Durée d'intervention de la tâche "+(i+1)+" (minutes)"} invalid={r==="OK"&&!(Number(t.duree)>0)} onChange={h=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:h}:x))}/></label>}
+       <DureeMin heures={t.duree} disabled={!!t.di} testId={"tache-duree-"+i} ariaLabel={"Durée d'intervention de la tâche "+(i+1)+" (minutes)"} invalid={r==="OK"&&!rg&&!(Number(t.duree)>0)} onChange={h=>setTaches(l=>l.map((x,j)=>j===i?{...x,duree:h}:x))}/></label>}
      </div>
     </div>
     {r==="NOK" && <div className="mt-1.5">
@@ -282,6 +300,8 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
       {t.creerDI===false && <div className="text-xs text-slate-500 mt-1">Aucune DI ne sera créée : le commentaire ci-dessus garde la raison.</div>}
      </div>}
     </div>}
+    {rg && <div className="mt-1 pl-1 text-xs text-emerald-300" data-testid={"regul-"+i}><div className="text-slate-400">Justification initiale (Non OK) : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI : {t.di}</span> : null}</div><div>Régularisation : {rg.com}{rg.par?" — "+rg.par:""}{rg.le?" le "+String(rg.le).slice(0,16).replace("T"," "):""}</div></div>}
+    {nokEnregistre && !rg && <RegulTache t={t} i={i} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser?((k,com)=>{const rr=onRegulariser(k,com); if(rr) setTaches(l=>l.map((x,j)=>j===k?{...x,regul:rr}:x));}):null}/>}
    </div>;})}
    {isPrev && <div className="text-xs text-slate-300 mt-2" data-testid="duree-totale-taches">Durée totale d'intervention des tâches : <b>{fmtDuree(dureeTaches)}</b></div>}
    <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK){isPrev?" ; durée d'intervention obligatoire pour les tâches OK (une tâche Non OK peut rester à 0 min)":""} pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>

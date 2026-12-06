@@ -47,7 +47,8 @@ export const KPI_REFERENTIEL=[
  ["Réalisation","μ — Taux de réparation (1/MTTR)","1 ÷ MTTR","≥ 4×10⁻¹ /h (nouvelles) · ≥ 2,5×10⁻¹ /h (anciennes)","Idem MTTR","—"],
  ["Ingénierie","TCP — Taux de charge préventive","Heures préventives ÷ (heures préventives + correctives), heures = durée d'intervention + temps logistique","> 80 % (nouvelles) · > 70 % (anciennes)","OT préventifs (plan) / OT correctifs (DI)","Les OT préventifs sont datés par leur date de génération (à défaut clôture, ou date du plan)."],
  ["Ingénierie","TCC — Taux de charge corrective","Heures correctives ÷ (heures préventives + correctives)","< 20 % (nouvelles) · < 30 % (anciennes)","Idem TCP","—"],
- ["Réalisation","TMP — Taux de maintenance préventive","OT préventifs clôturés ÷ OT préventifs générés (hors annulés)","100 %","OT préventifs : état « Clôturé » / « En cours » / « En attente pièce »","Seuls les OT déjà générés comptent (comme dans l'ancienne appli)."],
+ ["Réalisation","TMP — par tâches","Tâches préventives effectuées (OK) ÷ tâches des OT préventifs générés (hors annulés)","100 %","OT préventifs : état « Clôturé » / « En cours » / « En attente pièce »","Seuls les OT déjà générés comptent. Une tâche « Non OK » régularisée (problème réglé, justification ajoutée) compte comme effectuée. Un OT sans liste de tâches compte pour une tâche."],
+ ["Réalisation","TMP — par état d'OT","OT préventifs clôturés ÷ OT préventifs générés (hors annulés)","100 %","OT préventifs : état « Clôturé » / « En cours » / « En attente pièce »","Seuls les OT déjà générés comptent. Complète le TMP par tâches : un OT compte pour 1, qu'il ait peu ou beaucoup de tâches."],
  ["Réalisation","TMC — Taux de maintenance corrective","DI correctives traitées ÷ (traitées + transmises + à transmettre)","> 90 % (nouvelles) · > 85 % (anciennes)","DI : état « Traité » / « Transmis » / « À Transmettre »","Le cas « travaux divers » n'existe plus dans cette GMAO."],
  ["Taux","Taux de panne théorique","Heures correctives ÷ temps théorique du parc","Bon < 0,5 % · alerte 0,5–1 % · critique ≥ 1 %","OT correctifs","—"],
  ["Taux","Taux d'intervention (indisponibilité)","Indisponibilité cumulée ÷ temps théorique du parc","Bon < 1 % · alerte 1–5 % · critique ≥ 5 %","DI + OT","—"],
@@ -216,7 +217,8 @@ export function IndicateursPage({unit,unitesRH,disTous,btsTous,planningTous,equi
    ["Ingénierie","TCP — charge préventive",fPct(K.tcp),O.tcp.label,statTxt(kpiStatus(O.tcp,K.tcp,hasH))],
    ["Ingénierie","TCC — charge corrective",fPct(K.tcc),O.tcc.label,statTxt(kpiStatus(O.tcc,K.tcc,hasH))],
    ["Ingénierie","Taux d'efficience",effPeriode.eff===null?"—":fPct(effPeriode.eff),O.efficience.label,effPeriode.eff===null?"—":statTxt(kpiStatus(O.efficience,effPeriode.eff,true))],
-   ["Réalisation","TMP — maintenance préventive",fPct(K.tmp),O.tmp.label,statTxt(kpiStatus(O.tmp,K.tmp,hasPrev))],
+   ["Réalisation","TMP — par tâches",fPct(K.tmp),O.tmp.label,statTxt(kpiStatus(O.tmp,K.tmp,hasPrev))],
+   ["Réalisation","TMP — par état d'OT (clôturés / générés)",fPct(K.tmpOT),O.tmp.label,statTxt(kpiStatus(O.tmp,K.tmpOT,hasPrev))],
    ["Réalisation","TMC — maintenance corrective",fPct(K.tmc),O.tmc.label,statTxt(kpiStatus(O.tmc,K.tmc,hasCorr))],
    ["Réalisation","Disponibilité",fPct(K.dispo,2),O.dispo.label,statTxt(kpiStatus(O.dispo,K.dispo,true))],
    ["Réalisation","λ = 1/MTBF (/h)",fSci(K.tauxPanne),O.tauxPanne.label,statTxt(kpiStatus(O.tauxPanne,K.tauxPanne,hasCorr))],
@@ -321,7 +323,8 @@ export function IndicateursPage({unit,unitesRH,disTous,btsTous,planningTous,equi
     </div></div>}
    {kpiOk("syn:real")&&<div><KpiTitle sub="Avancement des interventions et fiabilité du parc (MTBF / MTTR / disponibilité / λ / μ)">Indicateurs de réalisation</KpiTitle>
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-     <KpiCard label="TMP — maintenance préventive" value={hasPrev?fPct(K.tmp):"—"} st={kpiStatus(O.tmp,K.tmp,hasPrev)} cible={O.tmp.label} sub={K.btClosed+" OT clôturé(s) / "+K.btDenom}/>
+     <KpiCard label="TMP — par tâches" value={hasPrev?fPct(K.tmp):"—"} st={kpiStatus(O.tmp,K.tmp,hasPrev)} cible={O.tmp.label} sub={K.tachesOK+" tâche(s) effectuée(s) / "+K.tachesTot}/>
+     <KpiCard label="TMP — par état d'OT" value={hasPrev?fPct(K.tmpOT):"—"} st={kpiStatus(O.tmp,K.tmpOT,hasPrev)} cible={O.tmp.label} sub={K.btClosed+" OT clôturé(s) / "+K.btDenom+" OT préventif(s) généré(s)"}/>
      <KpiCard label="TMC — maintenance corrective" value={hasCorr?fPct(K.tmc):"—"} st={kpiStatus(O.tmc,K.tmc,hasCorr)} cible={O.tmc.label} sub={K.diDone+" DI traitée(s) / "+K.diDenom}/>
      <KpiCard label="Disponibilité" value={fPct(K.dispo,2)} st={kpiStatus(O.dispo,K.dispo,true)} cible={O.dispo.label} sub={"TBF "+fH(K.tbf,0)+" / "+fH(K.hoursFlotte,0)}/>
      <KpiCard label="λ = 1/MTBF" value={hasCorr?fSci(K.tauxPanne):"—"} st={kpiStatus(O.tauxPanne,K.tauxPanne,hasCorr)} cible={O.tauxPanne.label} sub="taux de panne"/>
@@ -663,7 +666,7 @@ export function GraphiquesKPI({pieces,unit,dis,bts,planning,equipements,per,star
    <TuileChiffre lib="MTBF" valeur={has?fH(K.mtbf,1):"—"} variation={has?varRel(K.mtbf,Kprev.mtbf):null} note="Temps moyen entre pannes"/>
    <TuileChiffre lib="MTTR" valeur={has?fH(K.mttr,2):"—"} variation={has?varRel(K.mttr,Kprev.mttr):null} sens="baisse-bonne" note="Temps moyen de réparation"/>
    <TuileChiffre lib="Pannes" valeur={String(K.nbPannesTot)} variation={varRel(K.nbPannesTot,Kprev.nbPannesTot)} sens="baisse-bonne" note={K.nbPerturb+" avec perturbation"}/>
-   <TuileChiffre lib="Réalisation préventif (TMP)" valeur={K.nbBTPrev?fPct(K.tmp,0):"—"} variation={K.nbBTPrev?varRel(K.tmp,Kprev.tmp):null} statut={st(O.tmp,K.tmp,K.nbBTPrev>0)} note={K.btClosed+" / "+K.btDenom+" OT clôturés"}/>
+   <TuileChiffre lib="Réalisation préventif (TMP)" valeur={K.nbBTPrev?fPct(K.tmp,0):"—"} variation={K.nbBTPrev?varRel(K.tmp,Kprev.tmp):null} statut={st(O.tmp,K.tmp,K.nbBTPrev>0)} note={K.tachesOK+" / "+K.tachesTot+" tâches effectuées"}/>
   </div>
   <div className="gm-charts">
    <CarteGraphe cls="is-wide" titre="Activité de maintenance — 12 derniers mois" sousTitre="Pannes (DI correctives) et OT préventifs, par mois">
