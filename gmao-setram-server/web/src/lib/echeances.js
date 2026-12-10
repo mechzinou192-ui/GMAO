@@ -1,4 +1,4 @@
-// Échéances : habilitations, contrats prestataires, péremption des appareils de mesure.
+// Échéances : habilitations, contrats prestataires, date de contrôle des appareils de mesure.
 export const HAB_SEUIL_MOIS=2; // seuil orange : il reste 2 mois (ou moins) avant la date de fin
 export function habFin(dateStr,months){
  const m=String(dateStr||"").match(/^(\d{4})-(\d{2})-(\d{2})/); if(!m) return "";
@@ -36,7 +36,7 @@ export function habListe(inter){
 
 export function expStatus(dateStr){
  const exp=new Date(dateStr); const now=new Date(); const days=Math.round((exp-now)/86400000);
- if(days<0) return {c:"Périmé",cl:"bg-rose-600 text-rose-50"};
+ if(days<0) return {c:"Contrôle expiré",cl:"bg-rose-600 text-rose-50"};
  if(days<60) return {c:"Expire bientôt ("+days+"j)",cl:"bg-amber-600 text-amber-50"};
  return {c:"Valide ("+days+"j)",cl:"bg-emerald-600 text-emerald-50"};
 }
