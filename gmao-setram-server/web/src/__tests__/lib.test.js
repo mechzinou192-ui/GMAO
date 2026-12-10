@@ -101,7 +101,7 @@ describe('contrats prestataires', () => {
 
 describe('péremption des appareils de mesure', () => {
   it('périmé / bientôt / valide', () => {
-    expect(expStatus('2026-09-01').c).toBe('Périmé');
+    expect(expStatus('2026-09-01').c).toBe('Contrôle expiré');
     expect(expStatus('2026-10-30').c).toMatch(/^Expire bientôt/);
     expect(expStatus('2027-03-01').c).toMatch(/^Valide/);
   });

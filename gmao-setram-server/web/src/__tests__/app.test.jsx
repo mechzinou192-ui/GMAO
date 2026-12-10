@@ -6,6 +6,7 @@ vi.mock('../api.js', () => ({
     me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(),
     list: vi.fn(async () => ({ items: [], serverTime: '2026-10-04T10:00:00Z' })),
     save: vi.fn(async () => ({ version: 1 })), remove: vi.fn(), bulkImport: vi.fn(async () => ({ imported: 0 })),
+    syntheseControles: vi.fn(async () => ({ indicateur: { global: { total: 0, taux: null, dansLesDelais: 0, enRetard: 0, nonRealise: 0, retardMoyenJours: 0 }, controles: { total: 0, taux: null, dansLesDelais: 0, enRetard: 0, nonRealise: 0 }, mesures: { total: 0, taux: null, dansLesDelais: 0, enRetard: 0, nonRealise: 0 } }, nonRealises: [], sansDate: 0 })),
     users: vi.fn(async () => ({ users: [] })), createUser: vi.fn(), updateUser: vi.fn(), deleteUser: vi.fn(),
   },
 }));
