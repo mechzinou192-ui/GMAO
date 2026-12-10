@@ -1,6 +1,7 @@
 // Administration : comptes, droits d'accès, import de données.
 import React,{useState,useEffect,useRef} from "react";
 import ImportDonnees from "../ImportDonnees.jsx";
+import ImportUtilisateurs from "../ImportUtilisateurs.jsx";
 import {api} from "../api.js";
 import {KPI_ALL,KPI_BLOCS,KPI_VUES,VOLETS} from "../constantes.js";
 import {UNITS} from "../lib/unites.js";
@@ -17,8 +18,19 @@ export function AdminPage({systemsList,me,importRefs,superAdmin=true,unitesAdmin
   <div className="mb-4"><SubTabs value={vue} onChange={setVue} items={[["acces","Comptes et droits d'accès"],["profils","Profils (organigramme)"],["import","Import de données (Excel)"],["zero","Repartir de zéro"]]}/></div>
   {vue==="profils" && <EditeurProfils profilsPerso={profilsPerso} setProfilsPerso={setProfilsPerso}/>}
   {vue==="acces" && <AdminAcces systemsList={systemsList} me={me}/>}
-  {vue==="import" && <ImportDonnees refs={importRefs}/>}
+  {vue==="import" && <CentreImport importRefs={importRefs} systemsList={systemsList}/>}
   {vue==="zero" && <RepartirDeZero systemsList={systemsList}/>}   {/* l'onglet Administration n'est ouvert qu'au super administrateur ; le serveur le revérifie */}
+ </div>);
+}
+
+// Un import par type de données : chacun a son propre modèle Excel (les comptes, les intervenants avec leurs habilitations,
+// les appareils de mesure et les contrôles réglementaires sont séparés du grand import).
+const IMPORTS_ADMIN=[["utilisateurs","Utilisateurs"],["intervenants","Intervenants et habilitations"],["mesures","Appareils de mesure"],["controles","Contrôles réglementaires"],["general","Données générales (équipements, magasin, planning…)"]];
+export function CentreImport({importRefs,systemsList}){
+ const [type,setType]=useState("general");
+ return (<div>
+  <div className="mb-3"><SubTabs value={type} onChange={setType} items={IMPORTS_ADMIN}/></div>
+  {type==="utilisateurs"?<ImportUtilisateurs units={(importRefs&&importRefs.units)||UNITS} systemsList={systemsList}/>:<ImportDonnees key={type} type={type} refs={importRefs}/>}
  </div>);
 }
 
