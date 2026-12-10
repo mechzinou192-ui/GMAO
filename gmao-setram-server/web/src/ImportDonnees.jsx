@@ -23,10 +23,10 @@ const NOMS = { systemes: 'systèmes', arborescence: 'sous-systèmes', planning: 
 // ref : { units, unitAbbr, roles, cdcEtats, orgDom, systemsList, treeStruct, equipements, pieces, intervenants, prestataires, organismes, mesures, controles }
 // Texte d'introduction de chaque import (voir IMPORTS dans importExcel.js)
 const INTRO = {
-  general: <>Équipements et leurs sous-niveaux, planning préventif (avec les tâches de vos FMP), articles du magasin, prestataires et organismes, en un seul fichier à plusieurs feuilles.</>,
+  general: <>Équipements et leurs sous-niveaux, planning préventif (avec les tâches de vos FMP) et articles du magasin, en un seul fichier à plusieurs feuilles. Les prestataires, les organismes, les appareils de mesure et les contrôles ont leurs propres imports.</>,
   intervenants: <>Les intervenants <b>et leurs habilitations dans une seule feuille</b> : une ligne par habilitation (répétez le matricule pour une 2<sup>e</sup>, 3<sup>e</sup> habilitation). La colonne <b>Unité</b> rattache chaque intervenant à son unité.</>,
-  mesures: <>Les appareils de mesure, dans une seule feuille. La colonne <b>Unité</b> rattache chaque appareil à son unité.</>,
-  controles: <>Les contrôles réglementaires, dans une seule feuille. La colonne <b>Unité</b> rattache chaque contrôle à son unité.</>,
+  materiaux: <>Les <b>organismes</b>, les <b>appareils de mesure</b> et les <b>contrôles réglementaires</b> dans un seul fichier : une feuille chacun. La colonne <b>Unité</b> de chaque ligne l'envoie dans son unité.</>,
+  prestataires: <>Les prestataires externes, dans leur propre fichier (une seule feuille). La colonne <b>Unité</b> rattache chaque prestataire à son unité.</>,
 };
 
 export default function ImportDonnees({ refs, type = 'general' }) {

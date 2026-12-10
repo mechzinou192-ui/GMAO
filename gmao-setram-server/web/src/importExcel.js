@@ -169,8 +169,9 @@ export const FEUILLES = [
       C('validite', 'Validité (mois)', '12', { t: 'int', min: 1, alias: ['validite', 'validite mois'] }),
     ] },
   { cle: 'prestataires', nom: 'Prestataires', collection: 'prestataires',
-    but: 'Prestataires externes. Référence EXT-01, EXT-02... créée automatiquement.',
+    but: 'Prestataires externes, rattachés à leur unité. Référence EXT-01, EXT-02... créée automatiquement.',
     cols: [
+      C('unite', 'Unité', 'Alger', { req: true, t: 'unite', alias: ['unite operationnelle', 'operational unit', 'unit', 'uo'] }),
       C('nom', 'Prestataire', 'SOTEMA Services', { req: true }),
       C('ref', 'Référence', 'laisser vide pour une création'),
       C('poste', 'Domaine / spécialité', 'Prestataire — Matériel roulant'),
@@ -183,8 +184,9 @@ export const FEUILLES = [
       C('systemes', 'Systèmes (codes séparés par ;)', 'MR; ELM'),
     ] },
   { cle: 'organismes', nom: 'Organismes', collection: 'organismes',
-    but: 'Organismes de contrôle réglementaire et d\'étalonnage. Code ORG-01... créé automatiquement.',
+    but: 'Organismes de contrôle réglementaire et d\'étalonnage, rattachés à leur unité. Code ORG-01... créé automatiquement.',
     cols: [
+      C('unite', 'Unité', 'Alger', { req: true, t: 'unite', alias: ['unite operationnelle', 'operational unit', 'unit', 'uo'] }),
       C('nom', 'Organisme', 'VERITAS', { req: true }),
       C('code', 'Code', 'laisser vide pour une création'),
       C('domaines', 'Domaines (séparés par ;)', 'Contrôle réglementaire; Étalonnage'),
@@ -227,16 +229,18 @@ export const FEUILLES = [
 ];
 
 /* Imports séparés (Administration → Import de données) : chaque type a son propre fichier Excel.
- *   general      : arborescence, magasin, planning préventif, prestataires, organismes (plusieurs feuilles)
+ *   general      : arborescence, magasin, planning préventif (plusieurs feuilles)
  *   intervenants : intervenants ET habilitations, une seule feuille
- *   mesures      : appareils de mesure, une seule feuille
- *   controles    : contrôles réglementaires, une seule feuille
+ *   materiaux    : organismes + appareils de mesure + contrôles réglementaires, dans UN seul fichier (une feuille chacun)
+ *   prestataires : prestataires externes, une seule feuille, dans leur propre fichier
+ * Intervenants, organismes, appareils, contrôles et prestataires portent une colonne « Unité » : chaque élément va dans son unité.
  * (les comptes utilisateurs ont leur propre import : importUtilisateurs.js) */
 export const IMPORTS = {
-  general: { titre: 'Données générales', feuilles: ['equipements', 'sous', 'sousSous', 'pieces', 'planning', 'prestataires', 'organismes'], fichier: 'Modele_import_GMAO_SETRAM.xlsx' },
+  general: { titre: 'Données générales', feuilles: ['equipements', 'sous', 'sousSous', 'pieces', 'planning'], fichier: 'Modele_import_GMAO_SETRAM.xlsx' },
   intervenants: { titre: 'Intervenants et habilitations', feuilles: ['intervenantsHabs'], uneFeuille: true, fichier: 'Modele_import_intervenants_habilitations.xlsx' },
-  mesures: { titre: 'Appareils de mesure', feuilles: ['mesures'], uneFeuille: true, fichier: 'Modele_import_appareils_de_mesure.xlsx' },
-  controles: { titre: 'Contrôles réglementaires', feuilles: ['controles'], uneFeuille: true, fichier: 'Modele_import_controles_reglementaires.xlsx' },
+  materiaux: { titre: 'Appareils de mesure, contrôles réglementaires et organismes', feuilles: ['organismes', 'mesures', 'controles'], fichier: 'Modele_import_mesures_controles_organismes.xlsx',
+    intro: 'Les organismes, les appareils de mesure et les contrôles réglementaires sont regroupés dans ce fichier : une feuille chacun. Chaque ligne porte sa colonne « Unité » et part dans cette unité. Les organismes sont créés en premier : vous pouvez les utiliser directement dans les feuilles Appareils de mesure et Contrôles réglementaires.' },
+  prestataires: { titre: 'Prestataires', feuilles: ['prestataires'], uneFeuille: true, fichier: 'Modele_import_prestataires.xlsx' },
 };
 export const feuillesDe = (type = 'general') => (IMPORTS[type] || IMPORTS.general).feuilles.map((cle) => FEUILLES.find((f) => f.cle === cle));
 // type d'import qui contient une feuille de ce nom (pour orienter l'utilisateur qui se trompe de fichier)
@@ -318,7 +322,7 @@ function genererModeleSimple(ExcelJS, ctx, f) {
 
 export function genererModele(ExcelJS, ctx, type = 'general') {
   if (IMPORTS[type]?.uneFeuille) return genererModeleSimple(ExcelJS, ctx, feuillesDe(type)[0]);
-  const feuilles = feuillesDe('general');
+  const feuilles = feuillesDe(type);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'GMAO SETRAM'; wb.created = new Date();
   const navy = NAVY;
@@ -330,8 +334,9 @@ export function genererModele(ExcelJS, ctx, type = 'general') {
     r.eachCell((c) => { c.alignment = { vertical: 'top', wrapText: true }; if (o.bold) c.font = { bold: true, color: { argb: o.color } }; if (o.fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } }; });
     return r;
   };
-  lisez.mergeCells('A1:E1'); lisez.getCell('A1').value = 'GMAO SETRAM — Modèle d\'import de données'; lisez.getCell('A1').font = { size: 16, bold: true, color: { argb: navy } };
+  lisez.mergeCells('A1:E1'); lisez.getCell('A1').value = `GMAO SETRAM — Modèle d'import : ${(IMPORTS[type] || IMPORTS.general).titre}`; lisez.getCell('A1').font = { size: 16, bold: true, color: { argb: navy } };
   [
+    ...((IMPORTS[type] || {}).intro ? ['', (IMPORTS[type] || {}).intro] : []),
     '',
     'Comment faire :',
     '1. Remplissez les feuilles dont vous avez besoin (les autres peuvent rester vides ou être supprimées). Une ligne = un élément. Ne changez pas les en-têtes de la ligne 1.',
@@ -345,7 +350,8 @@ export function genererModele(ExcelJS, ctx, type = 'general') {
     '• Pour modifier des éléments déjà présents, choisissez « Mettre à jour » à l\'import (seules les cellules renseignées sont modifiées). Par défaut, les éléments existants sont laissés tels quels.',
     '• Le stock d\'un article n\'est pris en compte qu\'à sa création : ensuite, il évolue par les achats, sorties et retours (historique des mouvements).',
     '• Vérifiez les unités, systèmes et sous-systèmes autorisés dans la feuille « Référentiels ».',
-    '• Les comptes utilisateurs, les intervenants (avec leurs habilitations), les appareils de mesure et les contrôles réglementaires ont chacun leur propre import et leur propre modèle (Administration → Import de données).',
+    '• Les comptes utilisateurs, les intervenants (avec leurs habilitations), les prestataires, ainsi que les appareils de mesure + contrôles réglementaires + organismes ont chacun leur propre import et leur propre modèle (Administration → Import de données).',
+    '• La colonne « Unité » (quand elle existe) place chaque ligne dans son unité : renseignez-la pour chaque ligne.',
     '',
   ].forEach((t, i) => { const r = lisez.addRow([t]); lisez.mergeCells(`A${r.number}:E${r.number}`); r.getCell(1).alignment = { wrapText: true, vertical: 'top' }; if (t.endsWith(':')) r.getCell(1).font = { bold: true, color: { argb: navy } }; r.height = t.length > 120 ? 32 : 16; void i; });
 
@@ -534,12 +540,12 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
 
   /* ============ ORGANISMES (avant mesures et contrôles) ============ */
   const orgs = [...ctx.organismes.map((o) => ({ ...clone(o), _existant: true }))];
-  const orgNoms = () => new Set(orgs.map((o) => norm(o.nom)));
+  const orgConnu = (nom, unite) => orgs.some((o) => norm(o.nom) === norm(nom) && (!o.unit || o.unit === unite));   // organisme de l'unité (ou ancien organisme sans unité)
   if (present('organismes')) {
     const def = defOf('organismes'), s = stats('organismes');
     const lignes = lire(def, lecture.feuilles.organismes); s.lignes = lecture.feuilles.organismes.lignes.length;
     const parCode = new Map(orgs.map((o) => [norm(o.code), o]));
-    const parNom = indexer(orgs, (o) => norm(o.nom));
+    const parNom = indexer(orgs, (o) => `${o.unit || ''}|${norm(o.nom)}`);      // reconnu dans son unité (ou ancien organisme sans unité)
     let max = Math.max(0, ...orgs.map((o) => dernierNumero(o.code)));
     const codesFichier = new Set(lignes.map((l) => norm(l.v.code)).filter(Boolean));
     codesFichier.forEach((c) => { max = Math.max(max, dernierNumero(c)); });
@@ -554,17 +560,20 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         if (domaines && !domaines.length) domaines = undefined;
         if (domaines === null) continue;
       }
-      const cleDoublon = norm(v.code) || `nom:${norm(v.nom)}`;
+      const cleDoublon = norm(v.code) || `nom:${v.unite}|${norm(v.nom)}`;
       if (vus.has(cleDoublon)) { err(def.nom, ligne, null, `« ${v.code || v.nom} » apparaît plusieurs fois dans la feuille`); continue; }
       vus.add(cleDoublon);
-      let ex = v.code ? parCode.get(norm(v.code)) : prendre(parNom, norm(v.nom));
+      let ex = v.code ? parCode.get(norm(v.code)) : (prendre(parNom, `${v.unite}|${norm(v.nom)}`) || prendre(parNom, `|${norm(v.nom)}`));
       if (v.code && !ex && !/^ORG-\d+$/i.test(v.code)) { err(def.nom, ligne, 'Code', `« ${v.code} » ne ressemble pas à un code d'organisme (ORG-01) et n'existe pas : laissez vide pour une création`); continue; }
-      const champs = { nom: v.nom, ...(domaines ? { domaines } : {}), ...(v.contact ? { contact: v.contact } : {}), ...(v.tel ? { tel: v.tel } : {}), ...(v.email ? { email: v.email } : {}) };
+      const champs = { unit: v.unite, nom: v.nom, ...(domaines ? { domaines } : {}), ...(v.contact ? { contact: v.contact } : {}), ...(v.tel ? { tel: v.tel } : {}), ...(v.email ? { email: v.email } : {}) };
       if (ex) {
-        if (maj) { const data = { ...ex, ...champs }; delete data._existant; Object.assign(ex, champs); ecrire('organismes', ex.code, { id: ex.code, unit: '', system: null, data, ecrase: true }); s.modifies++; } else s.existants++;
+        if (maj) { const data = { ...ex, ...champs }; delete data._existant; Object.assign(ex, champs); ecrire('organismes', ex.code, { id: ex.code, unit: '', system: null, data, ecrase: true }); s.modifies++; } else {
+          s.existants++;
+          if (ex.unit !== v.unite) warn(def.nom, ligne, `${ex.code} ${ex.unit ? `est rattaché à ${ex.unit}` : 'existe sans unité'} : unité inchangée (choisissez « Ajouter et mettre à jour » pour le rattacher à ${v.unite})`);
+        }
       } else {
         const code = v.code ? String(v.code).toUpperCase() : `ORG-${pad2(++max)}`;
-        const data = { code, nom: v.nom, domaines: domaines || [...ctx.orgDom], contact: v.contact || '', tel: v.tel || '', email: v.email || '' };
+        const data = { code, unit: v.unite, nom: v.nom, domaines: domaines || [...ctx.orgDom], contact: v.contact || '', tel: v.tel || '', email: v.email || '' };
         orgs.push({ ...data }); parCode.set(norm(code), data);
         ecrire('organismes', code, { id: code, unit: '', system: null, data }); s.nouveaux++;
       }
@@ -972,12 +981,12 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const def = defOf('prestataires'), s = stats('prestataires');
     const lignes = lire(def, lecture.feuilles.prestataires); s.lignes = lecture.feuilles.prestataires.lignes.length;
     const parRef = new Map(ctx.prestataires.map((p) => [norm(p.mat), p]));
-    const parNom = indexer(ctx.prestataires, (p) => norm(p.nom));
+    const parNom = indexer(ctx.prestataires, (p) => `${p.unit || ''}|${norm(p.nom)}`);      // reconnu dans son unité (ou ancien prestataire sans unité)
     let max = Math.max(0, ...ctx.prestataires.map((p) => dernierNumero(p.mat)), ...lignes.map((l) => dernierNumero(l.v.ref || '')));
     const vus = new Set();
     const systemesAutorises = ctx.systemsList.filter(([c]) => c !== 'MESURE' && c !== 'CTRL');
     for (const { ligne, v } of lignes) {
-      const cle = v.ref ? `ref:${norm(v.ref)}` : `nom:${norm(v.nom)}`;
+      const cle = v.ref ? `ref:${norm(v.ref)}` : `nom:${v.unite}|${norm(v.nom)}`;
       if (vus.has(cle)) { err(def.nom, ligne, null, `« ${v.ref || v.nom} » apparaît plusieurs fois dans la feuille`); continue; }
       vus.add(cle);
       let systemes;
@@ -992,18 +1001,21 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         if (!bon) continue;
       }
       if (v.debut && v.fin && v.fin < v.debut) { err(def.nom, ligne, 'Fin du contrat', 'doit être postérieure au début du contrat'); continue; }
-      const ex = v.ref ? parRef.get(norm(v.ref)) : prendre(parNom, norm(v.nom));
+      const ex = v.ref ? parRef.get(norm(v.ref)) : (prendre(parNom, `${v.unite}|${norm(v.nom)}`) || prendre(parNom, `|${norm(v.nom)}`));
       if (v.ref && !ex && !/^EXT-\d+$/i.test(v.ref)) { err(def.nom, ligne, 'Référence', `« ${v.ref} » n'existe pas : laissez vide pour une création`); continue; }
-      const champs = { nom: v.nom, ...(v.poste ? { poste: v.poste } : {}), ...(v.contrat ? { contrat: v.contrat } : {}), ...(v.contact ? { contact: v.contact } : {}),
+      const champs = { unit: v.unite, nom: v.nom, ...(v.poste ? { poste: v.poste } : {}), ...(v.contrat ? { contrat: v.contrat } : {}), ...(v.contact ? { contact: v.contact } : {}),
         ...(v.tel ? { tel: v.tel } : {}), ...(v.email ? { email: v.email } : {}), ...(v.taux !== undefined ? { taux: v.taux } : {}), ...(v.debut ? { dateDebut: v.debut } : {}),
         ...(v.fin ? { dateFin: v.fin } : {}), ...(v.cdc ? { cdc: v.cdc } : {}), ...(systemes && systemes.length ? { systemes } : {}) };
       if (ex) {
-        if (maj) { ecrire('prestataires', ex.mat, { id: ex.mat, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else s.existants++;
+        if (maj) { ecrire('prestataires', ex.mat, { id: ex.mat, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else {
+          s.existants++;
+          if (ex.unit !== v.unite) warn(def.nom, ligne, `${ex.mat} ${ex.unit ? `est rattaché à ${ex.unit}` : 'existe sans unité'} : unité inchangée (choisissez « Ajouter et mettre à jour » pour le rattacher à ${v.unite})`);
+        }
       } else {
         if (v.taux === undefined) { err(def.nom, ligne, 'Taux horaire (DA/h)', 'valeur obligatoire pour un nouveau prestataire'); continue; }
         if (!systemes || !systemes.length) { err(def.nom, ligne, 'Systèmes (codes séparés par ;)', 'au moins un système est obligatoire pour un nouveau prestataire'); continue; }
         const mat = v.ref ? v.ref.toUpperCase() : `EXT-${pad2(++max)}`;
-        const data = { nom: v.nom, mat, poste: v.poste || 'Prestataire externe', role: 'Prestataire', externe: true, systemes, taux: v.taux, contrat: v.contrat || '',
+        const data = { unit: v.unite, nom: v.nom, mat, poste: v.poste || 'Prestataire externe', role: 'Prestataire', externe: true, systemes, taux: v.taux, contrat: v.contrat || '',
           dateDebut: v.debut || '', dateFin: v.fin || '', cdc: v.cdc || 'À préparer', contact: v.contact || '', tel: v.tel || '', email: v.email || '', habs: [], conges: [] };
         ecrire('prestataires', mat, { id: mat, unit: '', system: null, data }); s.nouveaux++;
       }
@@ -1020,7 +1032,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const explicites = new Set();
     for (const { ligne, v } of lignes) {
       if (v.etalonnage && v.peremption && v.peremption < v.etalonnage) { err(def.nom, ligne, 'Date du prochain étalonnage', 'doit être postérieure à la date d\'étalonnage'); continue; }
-      if (v.organisme && !orgNoms().has(norm(v.organisme))) warn(def.nom, ligne, `organisme « ${v.organisme} » inconnu : enregistré tel quel (ajoutez-le dans la feuille Organismes pour le retrouver dans les listes)`);
+      if (v.organisme && !orgConnu(v.organisme, v.unite)) warn(def.nom, ligne, `organisme « ${v.organisme} » inconnu dans l'unité ${v.unite} : enregistré tel quel (ajoutez-le dans la feuille Organismes pour le retrouver dans les listes)`);
       let ex = null;
       if (v.code) {
         if (explicites.has(norm(v.code))) { err(def.nom, ligne, 'Code', `« ${v.code} » apparaît plusieurs fois dans la feuille`); continue; }
@@ -1050,7 +1062,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     let max = Math.max(0, ...ctx.controles.map((c) => dernierNumero(c.code)), ...lignes.map((l) => dernierNumero(l.v.code || '')));
     const explicites = new Set();
     for (const { ligne, v } of lignes) {
-      if (v.organisme && !orgNoms().has(norm(v.organisme))) warn(def.nom, ligne, `organisme « ${v.organisme} » inconnu : enregistré tel quel`);
+      if (v.organisme && !orgConnu(v.organisme, v.unite)) warn(def.nom, ligne, `organisme « ${v.organisme} » inconnu dans l'unité ${v.unite} : enregistré tel quel`);
       let ex = null;
       if (v.code) {
         if (explicites.has(norm(v.code))) { err(def.nom, ligne, 'Code', `« ${v.code} » apparaît plusieurs fois dans la feuille`); continue; }

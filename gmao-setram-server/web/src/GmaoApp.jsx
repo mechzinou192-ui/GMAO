@@ -242,12 +242,12 @@ export function GmaoApp({session,onLogout}){
  }
 
  function saveOrg(payload){
-  setOrganismes(list=>list.some(o=>o.code===payload.code)?list.map(o=>o.code===payload.code?{...o,...payload}:o):[...list,payload]);
+  setOrganismes(list=>list.some(o=>o.code===payload.code)?list.map(o=>o.code===payload.code?{...o,...payload}:o):[...list,{...payload,unit}]);   // organisme rattaché à l'unité affichée
   setOrgModal(null);
  }
  function savePresta(f){
-  if(f.mode==="edit") setPrestataires(l=>l.map(x=>x.mat===f.data.mat?f.data:x));
-  else setPrestataires(l=>[...l,f.data]);
+  if(f.mode==="edit") setPrestataires(l=>l.map(x=>x.mat===f.data.mat?{...x,...f.data}:x));   // garde l'unité de rattachement
+  else setPrestataires(l=>[...l,{...f.data,unit}]);                                            // prestataire rattaché à l'unité affichée
   setPrestaModal(null);
  }
 
@@ -284,7 +284,8 @@ export function GmaoApp({session,onLogout}){
  const [interModal,setInterModal]=useState(null);
  const [inter,setInter,sInt]=useSynced("intervenants");
  const interUnite=inter.filter(i=>!i.unit||i.unit===unit);   // intervenants rattachés à l'unité affichée (+ anciens sans unité)
- const interAll=[...interUnite,...prestataires]; // internes + prestataires externes (ces derniers ne sont proposés que sur leurs équipements)
+ const prestaUnite=prestataires.filter(i=>!i.unit||i.unit===unit);   // prestataires rattachés à l'unité affichée (+ anciens sans unité)
+ const interAll=[...interUnite,...prestaUnite]; // internes + prestataires externes (ces derniers ne sont proposés que sur leurs équipements)
 
  // DS créée par le Technicien/Chargé depuis un OT (ou seule) ; état initial "Transmis au Magasinier"
  // sauf rupture de stock -> "En attente pièce" (et l'OT lié passe alors aussi "En attente pièce")
@@ -663,7 +664,7 @@ const [notice,setNotice]=useState(null);
  const sysAll=sa||grant.systems.includes("*")||systemsList.every(([c])=>grant.systems.includes(c));
  const interOk=(p)=>sysAll||(p.externe?(p.systemes||[]).some(sysOk):grant.systems.some(c=>posteCouvre(p.poste,c)));
  const rattacheUnite=(x)=>!x.unit||x.unit===unit;   // intervenants, appareils de mesure, contrôles : ceux de l'unité affichée (+ anciens sans unité)
- const visInter=inter.filter(p=>interOk(p)&&rattacheUnite(p)), visPresta=prestataires.filter(interOk);
+ const visInter=inter.filter(p=>interOk(p)&&rattacheUnite(p)), visPresta=prestataires.filter(p=>interOk(p)&&rattacheUnite(p));
  const critStock = piecesU.filter(p=>p.stock<p.min);   // alerte : magasin de l'unité affichée
  const ctAl=visPresta.map(contratInfo).filter(c=>c.alerte); const ctRouge=ctAl.filter(c=>c.niveau==="rouge").length, ctOrange=ctAl.length-ctRouge;
  const habAl=habListe(visInter); const habRouge=habAl.filter(x=>x.niveau==="rouge").length, habOrange=habAl.filter(x=>x.niveau==="orange").length;
@@ -790,7 +791,7 @@ const [notice,setNotice]=useState(null);
      onEditSystem={sa?(code,nom)=>setSystemModal({mode:"edit",code,nom}):undefined}
      onAddSubSystem={!arboModif?undefined:(systemCode)=>setSubSystemModal({mode:"add",systemCode,code:"",nom:""})}
      onEditSubSystem={!arboModif?undefined:(systemCode,code,nom)=>setSubSystemModal({mode:"edit",systemCode,code,nom})}
-     mesureList={mesureList.filter(rattacheUnite)} ctrlList={ctrlList.filter(rattacheUnite)} onAddCtrl={()=>setCtrlModal({mode:"add"})} onEditCtrl={(c)=>setCtrlModal({mode:"edit",item:c})} organismes={organismes} onAddOrg={()=>setOrgModal({mode:"add"})} onEditOrg={(o)=>setOrgModal({mode:"edit",item:o})}
+     mesureList={mesureList.filter(rattacheUnite)} ctrlList={ctrlList.filter(rattacheUnite)} onAddCtrl={()=>setCtrlModal({mode:"add"})} onEditCtrl={(c)=>setCtrlModal({mode:"edit",item:c})} organismes={organismes.filter(rattacheUnite)} onAddOrg={()=>setOrgModal({mode:"add"})} onEditOrg={(o)=>setOrgModal({mode:"edit",item:o})}
          onAddMesure={()=>setMesureModal({mode:"add"})}
      onEditMesure={(item)=>setMesureModal({mode:"edit",item})}
      onSupprimerMesure={(item)=>setMesureModal({mode:"edit",item,supprimer:true})} onSupprimerCtrl={(item)=>setCtrlModal({mode:"edit",item,supprimer:true})} onSupprimerOrg={(item)=>setOrgModal({mode:"edit",item,supprimer:true})}/>}
@@ -884,7 +885,7 @@ const [notice,setNotice]=useState(null);
     </div>
     <div className="border-t border-slate-700 pt-2 text-xs text-slate-300">
      <div className="text-slate-400 font-medium mb-1">Prestataire(s) externe(s) intervenant sur le système {ed.system}</div>
-     {(()=>{const l=prestataires.filter(x=>(x.systemes||[]).includes(ed.system)); return l.length===0?<div className="text-slate-600">Aucun prestataire externe sur le système {ed.system}.</div>:l.map(x=><div key={x.mat} className="py-0.5">◦ {x.nom}{x.tel?" — "+x.tel:""}</div>);})()}
+     {(()=>{const l=prestaUnite.filter(x=>(x.systemes||[]).includes(ed.system)); return l.length===0?<div className="text-slate-600">Aucun prestataire externe sur le système {ed.system}.</div>:l.map(x=><div key={x.mat} className="py-0.5">◦ {x.nom}{x.tel?" — "+x.tel:""}</div>);})()}
     </div>
     <div className="border-t border-slate-700 pt-2 text-xs text-slate-300">
      <div className="flex items-center justify-between mb-1"><span className="text-slate-400 font-medium">Sous-équipements ({sousL.length})</span>
@@ -990,13 +991,13 @@ const [notice,setNotice]=useState(null);
   </Modal>}
 
   {ctrlModal && <Modal title={ctrlModal.mode==="edit"?"Modifier le contrôle — "+ctrlModal.item.code:"Ajouter un équipement au contrôle réglementaire"} onClose={()=>setCtrlModal(null)}>
-   <CtrlForm modal={ctrlModal} list={ctrlList} organismes={organismes} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} onSubmit={saveCtrl}/>
+   <CtrlForm modal={ctrlModal} list={ctrlList} organismes={organismes.filter(rattacheUnite)} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} onSubmit={saveCtrl}/>
    {ctrlModal.mode==="edit" && <HistoriqueControle collection="controles" item={ctrlModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("controles")}/>}
    {ctrlModal.mode==="edit" && <ZoneSuppression ouverte={!!ctrlModal.supprimer} quoi={"le contrôle "+ctrlModal.item.code} bloque={null} onSupprimer={()=>supprimer.controle(ctrlModal.item.code)}/>}
   </Modal>}
 
   {mesureModal && <Modal title={mesureModal.mode==="edit"?"Modifier l'appareil — "+mesureModal.item.code:"Ajouter un appareil de mesure"} onClose={()=>setMesureModal(null)}>
-   <MesureForm modal={mesureModal} count={mesureList.length} organismes={organismes} onSubmit={saveMesure}/>
+   <MesureForm modal={mesureModal} count={mesureList.length} organismes={organismes.filter(rattacheUnite)} onSubmit={saveMesure}/>
    {mesureModal.mode==="edit" && <HistoriqueControle collection="mesures" item={mesureModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("mesures")}/>}
    {mesureModal.mode==="edit" && <ZoneSuppression ouverte={!!mesureModal.supprimer} quoi={"l'appareil "+mesureModal.item.code} bloque={null} onSupprimer={()=>supprimer.mesure(mesureModal.item.code)}/>}
   </Modal>}
