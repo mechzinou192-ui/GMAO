@@ -246,7 +246,7 @@ export const feuillesDe = (type = 'general') => (IMPORTS[type] || IMPORTS.genera
 // type d'import qui contient une feuille de ce nom (pour orienter l'utilisateur qui se trompe de fichier)
 const importDeLaFeuille = (nom) => { const f = FEUILLES.find((x) => norm(x.nom) === norm(nom)) || (['intervenants', 'habilitations'].includes(norm(nom)) ? FEUILLES.find((x) => x.cle === 'intervenantsHabs') : null); return f ? Object.entries(IMPORTS).find(([, i]) => i.feuilles.includes(f.cle))?.[0] : null; };
 
-export const PERIODICITES = ['Mensuelle', 'Trimestrielle', 'Semestrielle', 'Annuelle', 'Biennale'];
+export const PERIODICITES = ['Mensuelle', 'Trimestrielle', 'Semestrielle', 'Annuelle', 'Bisannuelle', 'Trisannuelle', 'Quinquennale'];
 export const VISITES = PERIODES_LISTE;
 // « Mensuelle », « mensuel », « Visite annuelle », « M »… -> périodicité de la GMAO
 function lireVisite(v) {
@@ -509,7 +509,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
             case 'choix': v[c.k] = lireChoix(raw, CATEGORIES); break;
             case 'role': v[c.k] = lireChoix(raw, ctx.roles); break;
             case 'cdc': v[c.k] = lireChoix(raw, ctx.cdcEtats); break;
-            case 'periodicite': v[c.k] = lireChoix(raw, PERIODICITES); break;
+            case 'periodicite': v[c.k] = lireChoix(raw, PERIODICITES, { biennale: 'Bisannuelle', bisannuel: 'Bisannuelle', trisannuel: 'Trisannuelle', quinquennal: 'Quinquennale' }); break;
             case 'visite': v[c.k] = lireVisite(raw); break;
             case 'statut': v[c.k] = lireChoix(raw, STATUTS_CONTROLE, ANCIENS_STATUTS); break;
             default: v[c.k] = c.lien ? String(raw).trim().slice(0, 1000) : lireTexte(raw);

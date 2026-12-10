@@ -37,7 +37,7 @@ import {Equipe,InterForm,PrestaForm} from "./pages/Personnel.jsx";
 import {PlanForm,Planning} from "./pages/Preventif.jsx";
 import {AchatForm,ArticleForm,BRForm,DSForm,DechargeForm,Magasin} from "./pages/Stock.jsx";
 import {DS_CLOSES,DS_MODIFIABLES,motifBlocageCloture,construireLignes,etatSelonStock,lignesDS,lignesEnRupture,piecesRestantAdemander,retirerLigneDS as retirerLigneDS_} from "./lib/ds.js";
-import {REG,useSynced} from "./sync.js";
+import {REG,flushAll,refreshAll,useSynced} from "./sync.js";
 import {Btn,Card,Modal,MotifForm,ZoneSuppression,avecStatut} from "./ui/base.jsx";
 import {I} from "./ui/icones.jsx";
 
@@ -223,22 +223,43 @@ export function GmaoApp({session,onLogout}){
   setEquipements(list=>list.map(e=>e.code===parentCode?appliquerSurEquipement(e,{type:"retirer",code}):e));
  }
 
- function saveMesure(payload){
+ // Premier certificat joint à la création d'une fiche : la fiche est d'abord envoyée au serveur, puis le certificat est enregistré
+ // (état, prochaine échéance et historique sont alors calculés par le serveur). En cas d'échec la fiche reste créée : le certificat
+ // peut être ajouté depuis l'historique de la fiche.
+ async function enregistrerCertificatInitial(extra){
+  const c=extra&&extra.certificat; if(!c) return;
+  try{
+   await flushAll();
+   let derniere=null;
+   for(let essai=0;essai<5;essai++){
+    try{ await api.creerCertificat(c); derniere=null; break; }
+    catch(e){ derniere=e; if(e.status!==404&&!e.network) break; await new Promise(r=>setTimeout(r,500)); await flushAll(); }
+   }
+   if(derniere) throw derniere;
+   await refreshAll().catch(()=>{});
+  }catch(e){
+   window.dispatchEvent(new CustomEvent("gmao:error",{detail:"La fiche "+c.code+" est créée, mais son certificat n'a pas pu être enregistré ("+e.message+"). Ouvrez la fiche pour l'ajouter dans « Historique des contrôles et certificats »."}));
+  }
+ }
+
+ function saveMesure(payload,extra){
   setMesureList(list=>{
    const exists=list.some(m=>m.code===payload.code);
    if(exists) return list.map(m=>m.code===payload.code?{...m,...payload}:m);
    return [...list,{...payload,unit}];      // appareil rattaché à l'unité affichée
   });
   setMesureModal(null);
+  enregistrerCertificatInitial(extra);
  }
 
- function saveCtrl(payload){
+ function saveCtrl(payload,extra){
   setCtrlList(list=>{
    const exists=list.some(c=>c.code===payload.code);
    if(exists) return list.map(c=>c.code===payload.code?{...c,...payload}:c);
    return [...list,{...payload,unit}];      // contrôle rattaché à l'unité affichée
   });
   setCtrlModal(null);
+  enregistrerCertificatInitial(extra);
  }
 
  function saveOrg(payload){
