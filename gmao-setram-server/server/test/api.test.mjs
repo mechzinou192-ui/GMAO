@@ -1358,7 +1358,10 @@ test('contrôles : règles pures (périodicité, état, délais, taux)', () => {
   assert.equal(CTRL.prochaineEcheance('2026-01-31', 'Mensuelle'), '2026-02-28');          // fin de mois respectée
   assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Annuelle'), '2027-03-10');
   assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Semestriel'), '2026-09-10');
-  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Biennale'), '2028-03-10');
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Biennale'), '2028-03-10');            // ancien libellé toujours reconnu
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Bisannuelle'), '2028-03-10');
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Trisannuelle'), '2029-03-10');
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Quinquennale'), '2031-03-10');
   assert.equal(CTRL.prochaineEcheance('2026-03-10', 'inconnue'), '');
   const e = (j, extra = {}) => CTRL.etatControle({ prochainControle: '2026-06-10', aujourdhui: j, tolerance: 30, ...extra })?.etat;
   assert.equal(e('2026-06-09'), 'Conforme');
