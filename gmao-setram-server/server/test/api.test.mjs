@@ -1337,3 +1337,313 @@ test('paramètres des indicateurs et de l\'AMDEC : lus par tous, modifiés par l
   assert.equal((await u.call('DELETE', '/data/parametres_kpi/KPI')).status, 403);
   assert.equal((await admin.call('DELETE', '/data/parametres_kpi/KPI')).status, 200);
 });
+
+// ───────────────────────── Contrôles réglementaires et étalonnages (v1.20) ─────────────────────────
+import cryptoT from 'node:crypto';
+import nodeFs from 'node:fs';
+import nodePath from 'node:path';
+import { fileURLToPath as fup } from 'node:url';
+const CTRL = await import('../src/controles-core.js');
+const { verifierEtats } = await import('../src/controles.js');
+const PDF_C = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(60, 0x20)]);
+const auj = () => CTRL.aujourdhui(new Date(), 'Africa/Algiers');
+const decaler = (n) => CTRL.ajouterJours(auj(), n);
+const upCertif = (c, parent, id, buf = PDF_C, name = 'certificat.pdf') => upload(c, { collection: 'certificats', recordId: id, parent, name }, buf, 'application/octet-stream');
+const nouveauCertif = (extra = {}) => ({ id: cryptoT.randomUUID(), dateRealisation: auj(), organisme: 'APAVE', numero: 'CERT-' + Math.random().toString(36).slice(2, 8), resultat: 'conforme', ...extra });
+const putCtrl = (c, code, extra = {}, collection = 'controles') => c.call('PUT', `/data/${collection}/${code}`, { data: { code, nom: 'Équipement ' + code, organisme: 'APAVE', periodicite: 'Annuelle', ...extra } });
+const lireEq = async (code, collection = 'controles') => (await admin.call('GET', `/data/${collection}`)).body.items.find((i) => i.id === code);
+const etatsJournal = async (code, collection = 'controles') => (await q('SELECT ancien_etat, nouvel_etat, cause, user_id FROM controle_journal WHERE collection=$1 AND equip_code=$2 ORDER BY id', [collection, code])).rows;
+
+test('contrôles : règles pures (périodicité, état, délais, taux)', () => {
+  assert.equal(CTRL.prochaineEcheance('2026-01-31', 'Mensuelle'), '2026-02-28');          // fin de mois respectée
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Annuelle'), '2027-03-10');
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Semestriel'), '2026-09-10');
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'Biennale'), '2028-03-10');
+  assert.equal(CTRL.prochaineEcheance('2026-03-10', 'inconnue'), '');
+  const e = (j, extra = {}) => CTRL.etatControle({ prochainControle: '2026-06-10', aujourdhui: j, tolerance: 30, ...extra })?.etat;
+  assert.equal(e('2026-06-09'), 'Conforme');
+  assert.equal(e('2026-06-10'), 'À contrôler');                  // à partir de la date de contrôle (minuit)
+  assert.equal(e('2026-07-10'), 'À contrôler');                  // dernier jour de tolérance
+  assert.equal(e('2026-07-11'), 'Contrôle expiré');              // tolérance dépassée
+  assert.equal(e('2026-06-01', { dernier: { resultat: 'conforme', dateValidite: '2026-05-31' } }), 'Contrôle expiré');   // validité du certificat terminée
+  assert.equal(e('2026-06-01', { dernier: { resultat: 'non_conforme', dateValidite: '' } }), 'Non conforme');
+  assert.equal(CTRL.etatControle({ prochainControle: '', aujourdhui: '2026-06-01' }), null);
+  const s = (p, r, j = '2026-06-20') => CTRL.suiviDelai({ echeancePrevue: p, dateRealisation: r, aujourdhui: j });
+  assert.equal(s('2026-06-10', '2026-06-10').libelle, 'Réalisé dans les délais');
+  assert.equal(s('2026-06-10', '2026-06-01').code, 'dans_les_delais');
+  assert.deepEqual([s('2026-06-10', '2026-06-13').code, s('2026-06-10', '2026-06-13').joursRetard, s('2026-06-10', '2026-06-13').libelle], ['en_retard', 3, 'Réalisé en retard de 3 jours']);
+  assert.equal(s('2026-06-10', '2026-06-11').libelle, 'Réalisé en retard de 1 jour');
+  assert.equal(s('2026-06-10', null).code, 'non_realise');
+  assert.equal(s('2026-06-20', null).code, 'a_venir');            // le jour même : pas encore « non réalisé »
+  const lignes = CTRL.echeancesSuivies({
+    certificats: [{ collection: 'controles', equipCode: 'A', echeancePrevue: '2026-01-10', dateRealisation: '2026-01-05' }, { collection: 'mesures', equipCode: 'B', echeancePrevue: '2026-02-10', dateRealisation: '2026-02-20' }],
+    equipements: [{ collection: 'controles', code: 'C', prochainControle: '2026-03-01' }, { collection: 'controles', code: 'D', prochainControle: '2026-12-01' }], aujourdhui: '2026-06-01' });
+  const k = CTRL.indicateurDelais(lignes);
+  assert.deepEqual([k.global.dansLesDelais, k.global.enRetard, k.global.nonRealise, k.global.total, k.global.taux], [1, 1, 1, 3, 33.3]);
+  assert.equal(k.mesures.taux, 0); assert.equal(k.controles.total, 2);
+  assert.equal(CTRL.indicateurDelais(lignes, { du: '2026-02-01', au: '2026-02-28' }).global.total, 1);
+  assert.equal(CTRL.indicateurDelais([]).global.taux, null);
+  assert.equal(CTRL.normaliserControle('controles', { statut: 'Périmé' }).statut, 'Contrôle expiré');
+  assert.equal(CTRL.normaliserControle('mesures', { peremption: '2027-03-10' }).prochainControle, '2027-03-10');
+  assert.equal(CTRL.palierAlerte('2026-06-30', '2026-06-01'), 30); assert.equal(CTRL.palierAlerte('2026-06-30', '2026-06-15'), 15);
+  assert.equal(CTRL.palierAlerte('2026-06-30', '2026-06-23'), 7); assert.equal(CTRL.palierAlerte('2026-06-30', '2026-05-01'), null);
+  assert.equal(CTRL.palierAlerte('2026-06-30', '2026-06-30'), null);
+});
+
+test('contrôles : état calculé par le serveur, date de prochain contrôle obligatoire', async () => {
+  assert.equal((await putCtrl(admin, 'R-SANS-DATE')).status, 400);                                         // date obligatoire
+  let r = await putCtrl(admin, 'R-E1', { prochainControle: decaler(60), statut: 'Contrôle expiré' });      // l'état envoyé est ignoré
+  assert.equal(r.status, 200); assert.equal(r.body.data.statut, 'Conforme');
+  r = await putCtrl(admin, 'R-E2', { prochainControle: decaler(-5), statut: 'Conforme' });
+  assert.equal(r.body.data.statut, 'À contrôler');
+  r = await putCtrl(admin, 'R-E3', { prochainControle: decaler(-45) });
+  assert.equal(r.body.data.statut, 'Contrôle expiré');
+  assert.equal((await etatsJournal('R-E3'))[0].nouvel_etat, 'Contrôle expiré');
+  // appareil de mesure : la date de « péremption » devient la date du prochain étalonnage
+  r = await putCtrl(admin, 'M-E1', { peremption: decaler(10), etalonnage: decaler(-355) }, 'mesures');
+  assert.equal(r.status, 200); assert.equal(r.body.data.prochainControle, decaler(10)); assert.equal(r.body.data.statut, 'Conforme');
+  // changement de date par un utilisateur : l'état suit et le journal l'inscrit avec sa cause
+  const cur = await lireEq('R-E1');
+  r = await admin.call('PUT', '/data/controles/R-E1', { data: { ...cur.data, prochainControle: decaler(-1) }, version: cur.version });
+  assert.equal(r.body.data.statut, 'À contrôler');
+  const j = await etatsJournal('R-E1');
+  assert.deepEqual(j.map((x) => [x.ancien_etat, x.nouvel_etat]), [[null, 'Conforme'], ['Conforme', 'À contrôler']]);
+  assert.match(j[1].cause, /Date de contrôle atteinte/);
+});
+
+test('contrôles : certificat joint à chaque périodicité, historique conservé, état « Conforme » automatique', async () => {
+  const resp = await newUser('c.resp', { Alger: { systems: ['CFO'], volets: [0, 8] } }, undefined, 'Responsable système');
+  await putCtrl(admin, 'R-C1', { prochainControle: decaler(-12), periodicite: 'Annuelle' });           // échéance dépassée de 12 jours
+  assert.equal((await lireEq('R-C1')).data.statut, 'À contrôler');
+  const c1 = nouveauCertif({ dateValidite: decaler(300) });
+  // sans fichier : refusé
+  assert.equal((await resp.call('POST', '/certificats', { ...c1, collection: 'controles', code: 'R-C1' })).status, 400);
+  // fichiers : contenu vérifié (jamais le type annoncé), taille limitée
+  assert.equal((await upCertif(resp, 'controles', c1.id, Buffer.from('<html>pas un pdf</html>'.padEnd(40)))).status, 415);
+  assert.equal((await upCertif(resp, 'controles', c1.id, Buffer.concat([PDF_C, Buffer.alloc(11 * 1024 * 1024)]))).status, 413);
+  assert.equal((await upCertif(resp, 'controles', c1.id, WEBP)).status, 415);                          // ni WebP ni autre : PDF, JPG, PNG
+  const f1 = await upCertif(resp, 'controles', c1.id); assert.equal(f1.status, 201); assert.equal(f1.body.mime, 'application/pdf');
+  assert.equal((await upCertif(resp, 'controles', c1.id, JPEG, 'scan.jpg')).status, 201);
+  assert.equal((await upCertif(resp, 'controles', c1.id, PNG, 'scan.png')).status, 201);
+  // champs obligatoires
+  for (const [champ, valeur] of [['numero', ''], ['organisme', ' '], ['resultat', 'peut-être'], ['dateRealisation', '10/03/2026'], ['dateRealisation', decaler(3)]])
+    assert.equal((await resp.call('POST', '/certificats', { ...c1, collection: 'controles', code: 'R-C1', [champ]: valeur })).status, 400, champ);
+  const r = await resp.call('POST', '/certificats', { ...c1, collection: 'controles', code: 'R-C1' });
+  assert.equal(r.status, 201);
+  const cert = r.body.certificat;
+  assert.equal(cert.fichiers.length, 3);
+  assert.equal(cert.ajoutePar.id, 'c.resp'); assert.ok(Date.now() - new Date(cert.ajouteLe).getTime() < 60_000);   // qui et quand
+  assert.equal(cert.echeancePrevue, decaler(-12));
+  assert.equal(cert.suivi.code, 'en_retard'); assert.equal(cert.suivi.joursRetard, 12);
+  assert.equal(cert.suivi.libelle, 'Réalisé en retard de 12 jours');
+  // retour automatique à « Conforme » et nouvelle échéance selon la périodicité
+  assert.equal(cert.dateProchainControle, CTRL.ajouterMois(auj(), 12));
+  const eq = await lireEq('R-C1');
+  assert.equal(eq.data.statut, 'Conforme'); assert.equal(eq.data.prochainControle, CTRL.ajouterMois(auj(), 12)); assert.equal(eq.data.dernierControle, auj());
+  assert.equal(r.body.equipement.version, eq.version);
+  const j = await etatsJournal('R-C1');
+  assert.deepEqual(j.at(-1) && [j.at(-1).ancien_etat, j.at(-1).nouvel_etat, j.at(-1).user_id], ['À contrôler', 'Conforme', 'c.resp']);
+  assert.match(j.at(-1).cause, new RegExp('Certificat n° ' + c1.numero));
+  // même identifiant : pas de doublon
+  assert.equal((await resp.call('POST', '/certificats', { ...c1, collection: 'controles', code: 'R-C1' })).status, 409);
+  // 2e périodicité : l'historique s'ajoute, rien n'est écrasé ; réalisée dans les délais cette fois
+  await q("UPDATE records SET data = jsonb_set(data, '{prochainControle}', to_jsonb($1::text)) WHERE collection='controles' AND id='R-C1'", [decaler(5)]);
+  const c2 = nouveauCertif({ resultat: 'non_conforme', commentaire: 'Réserve sur le frein' });
+  await upCertif(resp, 'controles', c2.id);
+  const r2 = await resp.call('POST', '/certificats', { ...c2, collection: 'controles', code: 'R-C1' });
+  assert.equal(r2.status, 201); assert.equal(r2.body.certificat.suivi.code, 'dans_les_delais');
+  assert.equal(r2.body.equipement.data.statut, 'Non conforme');
+  const h = await resp.call('GET', '/certificats?collection=controles&code=R-C1');
+  assert.equal(h.status, 200); assert.equal(h.body.certificats.length, 2);
+  assert.deepEqual(h.body.certificats.map((x) => x.numero).sort(), [c1.numero, c2.numero].sort());
+  assert.equal(h.body.certificats.find((x) => x.numero === c1.numero).fichiers.length, 3);              // le 1er est intact
+  assert.equal(h.body.echeanceEnCours.suivi.code, 'a_venir');
+  // consultation et téléchargement depuis la fiche
+  const dl = await download(resp, cert.fichiers[0].id);
+  assert.equal(dl.status, 200); assert.equal(dl.headers.get('content-type'), 'application/pdf'); assert.match(dl.headers.get('content-disposition'), /^attachment/);
+  const img = cert.fichiers.find((f) => f.mime === 'image/jpeg');
+  assert.match((await download(resp, img.id)).headers.get('content-disposition'), /^inline/);
+  const fo = await fetch(`${base}/files/${img.id}?telecharger=1`, { headers: { Cookie: resp.cookie } });
+  assert.match(fo.headers.get('content-disposition'), /^attachment/);
+});
+
+test('contrôles : historique non modifiable (API, fichiers, base de données)', async () => {
+  const resp = await newUser('c.resp2', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  await putCtrl(admin, 'R-I1', { prochainControle: decaler(20) });
+  const c = nouveauCertif(); await upCertif(resp, 'controles', c.id);
+  const ok = await resp.call('POST', '/certificats', { ...c, collection: 'controles', code: 'R-I1' });
+  assert.equal(ok.status, 201);
+  const fid = ok.body.certificat.fichiers[0].id;
+  // aucune route de modification / suppression des certificats
+  for (const m of ['PUT', 'PATCH', 'DELETE']) assert.ok([404, 405].includes((await admin.call(m, '/certificats/' + c.id, { numero: 'X' })).status), m);
+  // fichiers figés une fois le certificat enregistré (même pour le super administrateur)
+  assert.equal((await upCertif(admin, 'controles', c.id)).status, 403);
+  assert.equal((await admin.call('DELETE', '/files/' + fid)).status, 403);
+  assert.equal((await download(admin, fid)).status, 200);
+  // et même par un accès direct à la base
+  await assert.rejects(q("UPDATE certificats SET numero='falsifié' WHERE id=$1", [c.id]), /non modifiable/);
+  await assert.rejects(q('DELETE FROM certificats WHERE id=$1', [c.id]), /non modifiable/);
+  await assert.rejects(q('UPDATE controle_journal SET cause=$1', ['x']), /non modifiable/);
+  await assert.rejects(q('DELETE FROM controle_journal'), /non modifiable/);
+  // un fichier déposé mais pas encore enregistré peut être retiré par son auteur seul
+  const brouillon = cryptoT.randomUUID();
+  const f = await upCertif(resp, 'controles', brouillon); assert.equal(f.status, 201);
+  assert.equal((await admin.call('DELETE', '/files/' + f.body.id)).status, 403);
+  assert.equal((await download(admin, f.body.id)).status, 403);
+  assert.equal((await resp.call('DELETE', '/files/' + f.body.id)).status, 200);
+});
+
+test('contrôles : droits (responsable maintenance et technicien habilité ajoutent, la Direction consulte)', async () => {
+  // technicien « habilité » = profil Technicien auquel le super administrateur a donné le module Matériaux
+  assert.equal((await admin.call('PUT', '/data/profils/Technicien', { data: { nom: 'Technicien', volets: [2, 8] } })).status, 200);
+  const resp = await newUser('c.resp3', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  const habilite = await newUser('c.tech.ok', { Alger: { systems: ['CFO'], volets: [2, 8] } }, undefined, 'Technicien');
+  const sans = await newUser('c.tech.non', { Alger: { systems: ['CFO'], volets: [2] } }, undefined, 'Technicien');
+  const dir = await newUser('c.dir', { Alger: { systems: ['*'], volets: [0, 8] } }, undefined, 'Directeur UO');
+  const dg = await newUser('c.dg', { Alger: { systems: ['*'], volets: [0, 6, 8] } }, undefined, 'Directeur DG');
+  const expert = await newUser('c.exp', { Alger: { systems: ['CFO'], volets: [0, 8] } }, undefined, 'Expert DG');
+  await putCtrl(admin, 'R-D1', { prochainControle: decaler(40) });
+  const tentative = async (c, expected) => {
+    const x = nouveauCertif(); const up = await upCertif(c, 'controles', x.id);
+    if (up.status !== 201) return up.status;
+    const r = await c.call('POST', '/certificats', { ...x, collection: 'controles', code: 'R-D1' });
+    return r.status;
+  };
+  assert.equal(await tentative(resp), 201);
+  assert.equal(await tentative(habilite), 201);
+  assert.equal(await tentative(sans), 403);          // module Matériaux non accordé
+  assert.equal(await tentative(dir), 403);           // consultation seule
+  assert.equal(await tentative(dg), 403);
+  assert.equal(await tentative(expert), 403);        // l'expert valide, il ne saisit pas
+  // la POST directe est aussi refusée (pas seulement le dépôt de fichier)
+  const x = nouveauCertif(); await upCertif(resp, 'controles', x.id);
+  assert.equal((await dir.call('POST', '/certificats', { ...x, collection: 'controles', code: 'R-D1' })).status, 403);
+  assert.equal((await sans.call('POST', '/certificats', { ...x, collection: 'controles', code: 'R-D1' })).status, 403);
+  // consultation : la Direction lit l'historique et télécharge les certificats ; le technicien sans module n'a rien
+  for (const c of [dir, dg, resp, habilite]) assert.equal((await c.call('GET', '/certificats?collection=controles&code=R-D1')).status, 200);
+  assert.equal((await sans.call('GET', '/certificats?collection=controles&code=R-D1')).status, 403);
+  const hist = (await dg.call('GET', '/certificats?collection=controles&code=R-D1')).body.certificats;
+  assert.equal(hist.length, 2);
+  assert.equal((await download(dg, hist[0].fichiers[0].id)).status, 200);
+  assert.equal((await download(sans, hist[0].fichiers[0].id)).status, 403);
+  assert.equal((await dg.call('GET', '/certificats/journal?collection=controles&code=R-D1')).status, 200);
+  assert.equal((await sans.call('GET', '/certificats/synthese')).status, 403);
+  assert.equal((await dir.call('POST', '/certificats/verifier')).status, 403);
+  // paramètres invalides
+  assert.equal((await admin.call('GET', '/certificats?collection=pieces&code=X')).status, 400);
+  assert.equal((await admin.call('GET', '/certificats?collection=controles')).status, 400);
+  assert.equal((await admin.call('POST', '/certificats', { ...nouveauCertif(), id: 'pas-un-uuid', collection: 'controles', code: 'R-D1' })).status, 400);
+  assert.equal((await admin.call('POST', '/certificats', { ...nouveauCertif(), collection: 'controles', code: 'INCONNU' })).status, 404);
+  assert.equal((await upload(admin, { collection: 'certificats', recordId: 'pas-un-uuid', parent: 'controles' }, PDF_C)).status, 400);
+  assert.equal((await upload(admin, { collection: 'certificats', recordId: cryptoT.randomUUID(), parent: 'dis' }, PDF_C)).status, 400);
+});
+
+test('contrôles : tâche planifiée quotidienne (À contrôler à minuit, Contrôle expiré, journal, alertes)', async () => {
+  const resp = await newUser('c.resp4', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  const sansMat = await newUser('c.resp5', { Alger: { systems: ['CFO'], volets: [0] } }, undefined, 'Responsable système');   // pas le module Matériaux : pas d'alerte
+  const D = '2031-03-10';
+  await putCtrl(admin, 'R-J1', { prochainControle: D });
+  assert.equal((await lireEq('R-J1')).data.statut, 'Conforme');
+  const seul = async (now) => (await verifierEtats({ now: new Date(now) })).changements.filter((c) => c.code === 'R-J1');
+  const notifs = async (c, type) => (await c.call('GET', '/notifications')).body.items.filter((n) => n.type === type && n.recordId === 'R-J1');
+  // 30 jours avant : une alerte, une seule (relancer la tâche ne la double pas)
+  assert.deepEqual(await seul('2031-02-08T12:00:00Z'), []);
+  await verifierEtats({ now: new Date('2031-02-08T13:00:00Z') });
+  assert.equal((await notifs(resp, 'controle_echeance')).length, 1);
+  assert.match((await notifs(resp, 'controle_echeance'))[0].texte, /dans 30 jour/);
+  assert.equal((await notifs(sansMat, 'controle_echeance')).length, 0);
+  // 15 puis 7 jours avant
+  await verifierEtats({ now: new Date('2031-02-23T12:00:00Z') });
+  await verifierEtats({ now: new Date('2031-03-03T12:00:00Z') });
+  assert.equal((await notifs(resp, 'controle_echeance')).length, 3);
+  // la veille à 23 h 30 (heure d'Alger, UTC+1) : toujours « Conforme »
+  assert.deepEqual(await seul('2031-03-09T22:30:00Z'), []);
+  assert.equal((await lireEq('R-J1')).data.statut, 'Conforme');
+  // à minuit passé (00 h 30 le 10 mars à Alger = 23 h 30 UTC le 9) : « À contrôler », sans aucune action de l'utilisateur
+  const ch = await seul('2031-03-09T23:30:00Z');
+  assert.deepEqual(ch.map((c) => [c.ancien, c.nouveau]), [['Conforme', 'À contrôler']]);
+  const eq = await lireEq('R-J1');
+  assert.equal(eq.data.statut, 'À contrôler'); assert.equal(eq.data.version ?? eq.version, eq.version);
+  assert.deepEqual(await seul('2031-03-09T23:45:00Z'), []);                    // idempotent : pas de 2e changement
+  assert.ok(await attendreQue(async () => (await notifs(resp, 'controle_a_controler')).length === 1));
+  assert.equal((await notifs(sansMat, 'controle_a_controler')).length, 0);
+  // tolérance dépassée (30 jours par défaut) : « Contrôle expiré » + alerte
+  assert.deepEqual((await seul('2031-04-09T12:00:00Z')).map((c) => c.nouveau), []);          // 30 jours après : encore dans la tolérance
+  assert.deepEqual((await seul('2031-04-10T12:00:00Z')).map((c) => [c.ancien, c.nouveau]), [['À contrôler', 'Contrôle expiré']]);
+  assert.ok(await attendreQue(async () => (await notifs(resp, 'controle_expire')).length === 1));
+  // journal : ancien état, nouvel état, date, cause
+  const j = await etatsJournal('R-J1');
+  assert.deepEqual(j.map((x) => [x.ancien_etat, x.nouvel_etat]), [[null, 'Conforme'], ['Conforme', 'À contrôler'], ['À contrôler', 'Contrôle expiré']]);
+  assert.match(j[1].cause, /Date de contrôle atteinte/); assert.match(j[2].cause, /tolérance/);
+  assert.equal(j[1].user_id, null);                                                           // tâche planifiée
+  const hj = (await admin.call('GET', '/certificats/journal?collection=controles&code=R-J1')).body.journal;
+  assert.equal(hj[0].nouvelEtat, 'Contrôle expiré'); assert.equal(hj[0].par, 'Tâche planifiée (système)');
+  // le poste voit le changement (synchronisation par « since »)
+  const sync = await admin.call('GET', '/data/controles?since=' + encodeURIComponent(new Date(Date.now() - 60_000).toISOString()));
+  assert.equal(sync.body.items.find((i) => i.id === 'R-J1').data.statut, 'Contrôle expiré');
+  // nouveau contrôle enregistré avec son certificat : retour à « Conforme » et nouvelle échéance
+  const c = nouveauCertif({ dateRealisation: auj() }); await upCertif(resp, 'controles', c.id);
+  const r = await resp.call('POST', '/certificats', { ...c, collection: 'controles', code: 'R-J1' });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.equipement.data.statut, 'Conforme'); assert.equal(r.body.equipement.data.prochainControle, CTRL.ajouterMois(auj(), 12));
+  // validité du certificat terminée : « Contrôle expiré » même avant la date de contrôle
+  await putCtrl(admin, 'R-J2', { prochainControle: '2031-09-01' });
+  const c2 = nouveauCertif({ dateValidite: '2027-01-15', dateProchainControle: '2031-09-01' }); await upCertif(resp, 'controles', c2.id);
+  assert.equal((await resp.call('POST', '/certificats', { ...c2, collection: 'controles', code: 'R-J2' })).status, 201);
+  const ch2 = (await verifierEtats({ now: new Date('2027-01-16T12:00:00Z') })).changements.filter((x) => x.code === 'R-J2');
+  assert.deepEqual(ch2.map((x) => x.nouveau), ['Contrôle expiré']); assert.match(ch2[0].cause, /Validité du certificat terminée/);
+  // fichiers déposés mais jamais rattachés : purgés après 24 h
+  const orphelin = cryptoT.randomUUID(); const fo = (await upCertif(resp, 'controles', orphelin)).body;
+  await q("UPDATE files SET created_at = now() - interval '2 days' WHERE id=$1", [fo.id]);
+  assert.equal((await verifierEtats()).fichiersPurges, 1);
+  assert.equal((await download(resp, fo.id)).status, 404);
+});
+
+test('contrôles : indicateur « réalisés dans les délais » pour la Direction', async () => {
+  const dg = await newUser('c.dg2', { Alger: { systems: ['*'], volets: [0, 6, 8] } }, undefined, 'Directeur DG');
+  await q("DELETE FROM records WHERE collection IN ('controles','mesures')");
+  const resp = await newUser('c.resp6', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  const fait = async (code, prevu, realise, collection = 'controles') => {
+    await putCtrl(admin, code, { prochainControle: prevu }, collection);
+    const c = nouveauCertif({ dateRealisation: realise }); await upCertif(resp, collection, c.id);
+    assert.equal((await resp.call('POST', '/certificats', { ...c, collection, code })).status, 201);
+  };
+  await fait('R-K1', decaler(-10), decaler(-10));                    // dans les délais
+  await fait('R-K2', decaler(-10), decaler(-4));                     // 6 jours de retard
+  await fait('M-K1', decaler(-3), decaler(-3), 'mesures');           // dans les délais (étalonnage)
+  await putCtrl(admin, 'R-K3', { prochainControle: decaler(-2) });   // échéance dépassée, aucun certificat : non réalisé
+  await putCtrl(admin, 'R-K4', { prochainControle: decaler(90) });   // à venir : ne compte pas
+  const r = await dg.call('GET', '/certificats/synthese');
+  assert.equal(r.status, 200);
+  const k = r.body.indicateur;
+  assert.deepEqual([k.global.dansLesDelais, k.global.enRetard, k.global.nonRealise, k.global.total, k.global.taux], [2, 1, 1, 4, 50]);
+  assert.deepEqual([k.controles.total, k.controles.taux, k.mesures.total, k.mesures.taux], [3, 33.3, 1, 100]);
+  assert.equal(k.global.retardMoyenJours, 6);
+  assert.deepEqual(r.body.nonRealises.map((x) => [x.code, x.joursRetard]), [['R-K3', 2]]);
+  assert.equal((await dg.call('GET', `/certificats/synthese?du=${decaler(-5)}&au=${decaler(0)}`)).body.indicateur.global.total, 2);
+  assert.equal((await dg.call('GET', '/certificats/synthese?du=hier')).status, 400);
+  assert.equal(r.body.parEtat['Conforme'] >= 2, true);
+  // pour un équipement précis, l'échéance non réalisée est signalée dans sa fiche
+  const h = (await dg.call('GET', '/certificats?collection=controles&code=R-K3')).body;
+  assert.equal(h.echeanceEnCours.suivi.code, 'non_realise'); assert.match(h.echeanceEnCours.suivi.libelle, /^Non réalisé/);
+});
+
+test('contrôles : « Périmé » migré en « Contrôle expiré » sans perte', async () => {
+  const sql = nodeFs.readFileSync(nodePath.join(nodePath.dirname(fup(import.meta.url)), '..', 'src', 'migrations', '012_certificats_controles.sql'), 'utf8');
+  const maj = sql.slice(sql.indexOf('UPDATE records'));                       // les deux UPDATE de données de la migration
+  await q("INSERT INTO records (collection, id, unit, data) VALUES ('mesures','M-PERIME','',$1), ('controles','R-PERIME','',$2)",
+    [JSON.stringify({ code: 'M-PERIME', nom: 'Ancien appareil', etalonnage: '2025-01-10', peremption: '2026-01-10', organisme: 'APAVE', statut: 'Périmé' }),
+      JSON.stringify({ code: 'R-PERIME', nom: 'Ancien contrôle', organisme: 'VERITAS', periodicite: 'Annuelle', statut: 'Périmé' })]);
+  await q(maj);
+  const m = (await q("SELECT data FROM records WHERE collection='mesures' AND id='M-PERIME'")).rows[0].data;
+  const c = (await q("SELECT data FROM records WHERE collection='controles' AND id='R-PERIME'")).rows[0].data;
+  assert.equal(m.statut, 'Contrôle expiré'); assert.equal(c.statut, 'Contrôle expiré');
+  assert.deepEqual([m.nom, m.etalonnage, m.peremption, m.organisme], ['Ancien appareil', '2025-01-10', '2026-01-10', 'APAVE']);   // rien n'est perdu
+  assert.equal(m.prochainControle, '2026-01-10');
+  assert.equal(c.nom, 'Ancien contrôle');
+  // des données importées avec l'ancien libellé sont corrigées par la tâche quotidienne
+  await q("UPDATE records SET data = data || '{\"statut\":\"Périmé\"}' WHERE collection='mesures' AND id='M-PERIME'");
+  await verifierEtats();
+  assert.notEqual((await q("SELECT data->>'statut' AS s FROM records WHERE collection='mesures' AND id='M-PERIME'")).rows[0].s, 'Périmé');
+  assert.equal((await q("SELECT count(*)::int AS n FROM records WHERE data::text LIKE '%Périmé%' AND collection IN ('controles','mesures')")).rows[0].n, 0);
+});
