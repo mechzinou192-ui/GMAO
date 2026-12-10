@@ -570,7 +570,7 @@ describe('application complète en mode site statique', () => {
   it('profils : le technicien termine la saisie, le chargé est notifié et clôture, le responsable maintenance valide (plus l’expert DG)', async () => {
     const recs = apiSite._etat().records;
     const ot = Object.values(recs.bts).find((r) => r.unit === 'Alger' && r.system === 'CFO' && !r.data.plan && r.data.dateCloture);
-    ot.data = { ...ot.data, etat: 'En cours', dateCloture: undefined, validationDG: undefined, taches: ot.data.taches.map((t) => ({ ...t, res: 'OK' })) };
+    ot.data = { ...ot.data, dispoEq: 'dispo', etat: 'En cours', dateCloture: undefined, validationDG: undefined, taches: ot.data.taches.map((t) => ({ ...t, res: 'OK' })) };
     if (ot.data.di) recs.dis[ot.data.di].data.etat = 'Transmis';
     // 1. technicien : pas de bouton de clôture, « Terminer la saisie »
     await seConnecter('Technicien');

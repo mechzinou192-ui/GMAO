@@ -55,7 +55,7 @@ describe('OT préventif — durée d\'intervention par tâche', () => {
 });
 
 describe('OT correctif — intervenants', () => {
-  const corr = { ...base, type: 'Corrective', panne: 'Fuite', taches: [], intervenants: [
+  const corr = { ...base, type: 'Corrective', panne: 'Fuite', dispoEq: 'dispo', taches: [], intervenants: [
     { nom: 'Karim B.', fonction: 'Technicien', temps: 1, taux: 500 },
     { nom: 'Sami T.', fonction: 'Technicien', temps: 1, taux: 500 }] };
 
