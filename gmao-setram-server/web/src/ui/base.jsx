@@ -15,7 +15,7 @@ export const state = (c)=>({
 }[c]||"bg-slate-600");
 export const Badge=({t})=><span className={"badge px-2 py-0.5 rounded-full text-xs font-medium "+state(t)}>{t}</span>;
 export const Card=({children,cls})=><div className={"card bg-slate-800/60 border border-slate-700 rounded-xl p-4 "+(cls||"")}>{children}</div>;
-export const Btn=({children,onClick,cls})=><button onClick={onClick} className={"px-3 py-2 md:py-1.5 rounded-lg text-sm font-medium transition "+(cls||"bg-sky-600 hover:bg-sky-500 text-white")}>{children}</button>;
+export const Btn=({children,onClick,cls,disabled})=><button type="button" onClick={onClick} disabled={disabled} className={"px-3 py-2 md:py-1.5 rounded-lg text-sm font-medium transition "+(cls||"bg-sky-600 hover:bg-sky-500 text-white")+(disabled?" opacity-50 cursor-not-allowed":"")}>{children}</button>;
 export const SubTabs=({value,onChange,items})=><div className="gm-tabs" role="tablist">{items.map(([k,t])=><button key={k} type="button" role="tab" aria-selected={value===k} onClick={()=>onChange(k)} className={"gm-tab"+(value===k?" is-active":"")}>{t}</button>)}</div>;
 export const ExportBtn=({onClick,label})=>{const [busy,setBusy]=useState(false);
  return <Btn cls="bg-slate-700 hover:bg-slate-600" onClick={async()=>{if(busy)return;setBusy(true);try{await onClick();}finally{setBusy(false);}}}><span className="flex items-center gap-1">⬇ {busy?"Export…":(label||"Exporter Excel")}</span></Btn>;};
