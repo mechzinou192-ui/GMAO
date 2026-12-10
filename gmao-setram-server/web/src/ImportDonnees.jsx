@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { flushAll, refreshAll } from './sync.js';
 import { reserverNumeros } from './numbering.js';
 import { indexerFMP, lireFMP, resumeParDossier } from './lib/fmp.js';
-import { genererModele, lireClasseur, preparerImport, compterAEcrire, completerCodes, corpsRequete, genererRapport, MAX_LIGNES, MAX_ENVOI_MO } from './importExcel.js';
+import { IMPORTS, genererModele, lireClasseur, preparerImport, compterAEcrire, completerCodes, corpsRequete, genererRapport, MAX_LIGNES, MAX_ENVOI_MO } from './importExcel.js';
 
 const MAX_OCTETS = 50 * 1024 * 1024;       // classeur d'import
 const MAX_OCTETS_FMP = 15 * 1024 * 1024;   // une fiche FMP
@@ -21,7 +21,16 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 const NOMS = { systemes: 'systèmes', arborescence: 'sous-systèmes', planning: 'plans préventifs', equipements: 'équipements', pieces: 'articles du magasin', intervenants: 'intervenants', prestataires: 'prestataires', organismes: 'organismes', mesures: 'appareils de mesure', controles: 'contrôles réglementaires' };
 
 // ref : { units, unitAbbr, roles, cdcEtats, orgDom, systemsList, treeStruct, equipements, pieces, intervenants, prestataires, organismes, mesures, controles }
-export default function ImportDonnees({ refs }) {
+// Texte d'introduction de chaque import (voir IMPORTS dans importExcel.js)
+const INTRO = {
+  general: <>Équipements et leurs sous-niveaux, planning préventif (avec les tâches de vos FMP), articles du magasin, prestataires et organismes, en un seul fichier à plusieurs feuilles.</>,
+  intervenants: <>Les intervenants <b>et leurs habilitations dans une seule feuille</b> : une ligne par habilitation (répétez le matricule pour une 2<sup>e</sup>, 3<sup>e</sup> habilitation). La colonne <b>Unité</b> rattache chaque intervenant à son unité.</>,
+  mesures: <>Les appareils de mesure, dans une seule feuille. La colonne <b>Unité</b> rattache chaque appareil à son unité.</>,
+  controles: <>Les contrôles réglementaires, dans une seule feuille. La colonne <b>Unité</b> rattache chaque contrôle à son unité.</>,
+};
+
+export default function ImportDonnees({ refs, type = 'general' }) {
+  const imp = IMPORTS[type] || IMPORTS.general;
   const latest = useRef(refs); latest.current = refs;
   const lectureRef = useRef(null);
   const [etape, setEtape] = useState('choix');           // choix | lecture | revue | confirmation | envoi | termine
@@ -67,8 +76,8 @@ export default function ImportDonnees({ refs }) {
   async function modele() {
     try {
       const ExcelJS = (await import('exceljs')).default;
-      const wb = genererModele(ExcelJS, latest.current);
-      telecharger(await wb.xlsx.writeBuffer(), 'Modele_import_GMAO_SETRAM.xlsx');
+      const wb = genererModele(ExcelJS, latest.current, type);
+      telecharger(await wb.xlsx.writeBuffer(), imp.fichier);
     } catch (e) { setErreurFatale('Le modèle n\'a pas pu être généré : ' + (e.message || e)); }
   }
 
@@ -85,7 +94,7 @@ export default function ImportDonnees({ refs }) {
       await refreshAll();                      // données du serveur à jour : « ce qui existe déjà » est exact
       await attendre(0);
       const ExcelJS = (await import('exceljs')).default;
-      const lecture = await lireClasseur(ExcelJS, await f.arrayBuffer());
+      const lecture = await lireClasseur(ExcelJS, await f.arrayBuffer(), type);
       lectureRef.current = lecture;
       setPrep(recalculer(lecture, mode));
       setEtape('revue');
@@ -138,9 +147,9 @@ export default function ImportDonnees({ refs }) {
   return (
     <div className="space-y-4" data-testid="import-donnees">
       <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-        <div className="text-base font-semibold">Import de données depuis Excel</div>
+        <div className="text-base font-semibold">Import — {imp.titre}</div>
         <div className="text-sm text-slate-400 mt-1">
-          Chargez d'un coup vos équipements, le planning préventif (avec les tâches de vos FMP), articles du magasin, intervenants, prestataires, organismes, appareils de mesure et contrôles réglementaires.
+          {INTRO[type] || INTRO.general}{' '}
           Le fichier est contrôlé <b>avant</b> tout enregistrement : si une ligne est incorrecte, rien n'est importé et l'erreur est indiquée (feuille, ligne, colonne).
           Vous pouvez recharger le même fichier sans risque de doublons.
         </div>
@@ -152,7 +161,7 @@ export default function ImportDonnees({ refs }) {
           </label>
           {nomFichier && etape !== 'choix' && <span className="text-xs text-slate-400">{nomFichier}</span>}
         </div>
-        <div className="mt-3 rounded-lg border border-slate-700 bg-slate-900/60 p-3" data-testid="import-fmp">
+        {type === 'general' && <div className="mt-3 rounded-lg border border-slate-700 bg-slate-900/60 p-3" data-testid="import-fmp">
           <div className="text-sm font-semibold">Fiches FMP (pour la feuille « Planning préventif »)</div>
           <div className="text-xs text-slate-400 mt-0.5">Ajoutez les fichiers FMP vers lesquels pointent les liens du planning : les tâches de chaque visite y sont lues automatiquement (tableau « N° / Opération »). L'ordre n'a pas d'importance : avant ou après le fichier principal. <b>Un dossier par système ?</b> Choisissez le dossier qui les contient tous (sous-dossiers compris), ou ajoutez les dossiers l'un après l'autre : les fiches s'additionnent.</div>
           <div className="flex flex-wrap gap-2 mt-2 items-center">
@@ -166,7 +175,7 @@ export default function ImportDonnees({ refs }) {
           </div>
           {fmps.length > 0 && <div className="mt-2 text-xs text-slate-400" data-testid="fmp-dossiers">Par dossier : {resumeParDossier(fmps).map(([d, n]) => `${d} (${n})`).join(' · ')}</div>}
           {fmpErreurs.length > 0 && <ul className="mt-2 text-xs text-amber-200 space-y-0.5">{fmpErreurs.slice(0, 20).map((m) => <li key={m}>{m}</li>)}</ul>}
-        </div>
+        </div>}
         {erreurFatale && <div role="alert" className="mt-3 text-sm text-rose-300 bg-rose-900/30 border border-rose-800 rounded-lg px-3 py-2">{erreurFatale}</div>}
       </div>
 

@@ -94,7 +94,7 @@ export function lireDate(v) {
   return ymd(y, m, d);
 }
 
-function lireChoix(v, choix, alias = {}) {
+export function lireChoix(v, choix, alias = {}) {
   const t = norm(v);
   const hit = choix.find((c) => norm(c) === t) || alias[t];
   if (!hit) throw new Error(`« ${v} » n'est pas une valeur autorisée (choix : ${choix.join(', ')})`);
@@ -155,22 +155,18 @@ export const FEUILLES = [
       C('f2_nom', 'Fournisseur 2', ''), C('f2_tel', 'Tél. fournisseur 2', ''), C('f2_email', 'Email fournisseur 2', ''),
       C('code', 'Code', 'laisser vide pour une création'),
     ] },
-  { cle: 'intervenants', nom: 'Intervenants', collection: 'intervenants',
-    but: 'Personnel de maintenance. Le matricule identifie la personne.',
+  { cle: 'intervenantsHabs', nom: 'Intervenants et habilitations', collection: 'intervenants',
+    but: 'Personnel de maintenance ET ses habilitations dans une seule feuille. Une ligne par habilitation : pour un intervenant qui a 3 habilitations, écrivez 3 lignes avec le même matricule (les colonnes Nom, Poste, Rôle, Taux peuvent n\'être remplies que sur la première). Un intervenant sans habilitation tient sur une ligne, colonnes d\'habilitation vides. L\'unité rattache l\'intervenant à son unité.',
     cols: [
+      C('unite', 'Unité', 'Alger', { req: true, t: 'unite', alias: ['unite operationnelle', 'operational unit', 'unit', 'uo'] }),
       C('mat', 'Matricule', 'MT-1200', { req: true }),
-      C('nom', 'Nom', 'K. Belaïd', { req: true }),
-      C('poste', 'Poste / Fonction', 'Technicien CFO'),
-      C('role', 'Rôle', 'Technicien', { t: 'role' }),
-      C('taux', 'Taux horaire (DA/h)', '1000', { t: 'num', min: 0.01 }),
-    ] },
-  { cle: 'habs', nom: 'Habilitations', collection: 'intervenants',
-    but: 'Habilitations des intervenants (une par ligne). Le matricule doit figurer dans la feuille Intervenants ou déjà exister.',
-    cols: [
-      C('mat', 'Matricule', 'MT-1200', { req: true }),
-      C('intitule', 'Habilitation', 'H2V', { req: true }),
-      C('date', 'Date de la dernière habilitation', '15/03/2026', { req: true, t: 'date' }),
-      C('validite', 'Validité (mois)', '12', { t: 'int', min: 1 }),
+      C('nom', 'Nom', 'K. Belaïd', { alias: ['nom et prenom', 'nom prenom', 'nom complet', 'full name', 'intervenant'] }),
+      C('poste', 'Poste / Fonction', 'Technicien CFO', { alias: ['poste', 'fonction'] }),
+      C('role', 'Rôle', 'Technicien', { t: 'role', alias: ['role'] }),
+      C('taux', 'Taux horaire (DA/h)', '1000', { t: 'num', min: 0.01, alias: ['taux horaire', 'taux'] }),
+      C('intitule', 'Habilitation', 'H2V', { alias: ['habilitations', 'intitule', 'intitule de l habilitation'] }),
+      C('date', 'Date de la dernière habilitation', '15/03/2026', { t: 'date', alias: ['date habilitation', 'date de l habilitation', 'date d habilitation'] }),
+      C('validite', 'Validité (mois)', '12', { t: 'int', min: 1, alias: ['validite', 'validite mois'] }),
     ] },
   { cle: 'prestataires', nom: 'Prestataires', collection: 'prestataires',
     but: 'Prestataires externes. Référence EXT-01, EXT-02... créée automatiquement.',
@@ -195,8 +191,9 @@ export const FEUILLES = [
       C('contact', 'Contact', ''), C('tel', 'Téléphone', ''), C('email', 'Email', ''),
     ] },
   { cle: 'mesures', nom: 'Appareils de mesure', collection: 'mesures',
-    but: 'Appareils de mesure à étalonner. Code M-01... créé automatiquement.',
+    but: 'Appareils de mesure à étalonner, rattachés à leur unité. Code M-01... créé automatiquement.',
     cols: [
+      C('unite', 'Unité', 'Alger', { req: true, t: 'unite', alias: ['unite operationnelle', 'operational unit', 'unit', 'uo'] }),
       C('nom', 'Désignation', 'Multimètre Fluke 117', { req: true }),
       C('code', 'Code', 'laisser vide pour une création'),
       C('etalonnage', 'Date d\'étalonnage', '10/03/2026', { t: 'date' }),
@@ -217,8 +214,9 @@ export const FEUILLES = [
       C('titre', 'Intitulé de la visite', '', { alias: ['intitule', 'titre', 'titre de la visite'] }),
     ] },
   { cle: 'controles', nom: 'Contrôles réglementaires', collection: 'controles',
-    but: 'Contrôles réglementaires périodiques. Code R-01... créé automatiquement.',
+    but: 'Contrôles réglementaires périodiques, rattachés à leur unité. Code R-01... créé automatiquement.',
     cols: [
+      C('unite', 'Unité', 'Alger', { req: true, t: 'unite', alias: ['unite operationnelle', 'operational unit', 'unit', 'uo'] }),
       C('nom', 'Équipement', 'Pont roulant 10T Dépôt', { req: true }),
       C('code', 'Code', 'laisser vide pour une création'),
       C('organisme', 'Organisme de contrôle', 'APAVE'),
@@ -227,6 +225,22 @@ export const FEUILLES = [
       C('statut', 'Statut', 'À contrôler', { t: 'statut' }),      // indicatif : l'état est recalculé par la GMAO d'après la date du prochain contrôle
     ] },
 ];
+
+/* Imports séparés (Administration → Import de données) : chaque type a son propre fichier Excel.
+ *   general      : arborescence, magasin, planning préventif, prestataires, organismes (plusieurs feuilles)
+ *   intervenants : intervenants ET habilitations, une seule feuille
+ *   mesures      : appareils de mesure, une seule feuille
+ *   controles    : contrôles réglementaires, une seule feuille
+ * (les comptes utilisateurs ont leur propre import : importUtilisateurs.js) */
+export const IMPORTS = {
+  general: { titre: 'Données générales', feuilles: ['equipements', 'sous', 'sousSous', 'pieces', 'planning', 'prestataires', 'organismes'], fichier: 'Modele_import_GMAO_SETRAM.xlsx' },
+  intervenants: { titre: 'Intervenants et habilitations', feuilles: ['intervenantsHabs'], uneFeuille: true, fichier: 'Modele_import_intervenants_habilitations.xlsx' },
+  mesures: { titre: 'Appareils de mesure', feuilles: ['mesures'], uneFeuille: true, fichier: 'Modele_import_appareils_de_mesure.xlsx' },
+  controles: { titre: 'Contrôles réglementaires', feuilles: ['controles'], uneFeuille: true, fichier: 'Modele_import_controles_reglementaires.xlsx' },
+};
+export const feuillesDe = (type = 'general') => (IMPORTS[type] || IMPORTS.general).feuilles.map((cle) => FEUILLES.find((f) => f.cle === cle));
+// type d'import qui contient une feuille de ce nom (pour orienter l'utilisateur qui se trompe de fichier)
+const importDeLaFeuille = (nom) => { const f = FEUILLES.find((x) => norm(x.nom) === norm(nom)) || (['intervenants', 'habilitations'].includes(norm(nom)) ? FEUILLES.find((x) => x.cle === 'intervenantsHabs') : null); return f ? Object.entries(IMPORTS).find(([, i]) => i.feuilles.includes(f.cle))?.[0] : null; };
 
 export const PERIODICITES = ['Mensuelle', 'Trimestrielle', 'Semestrielle', 'Annuelle', 'Biennale'];
 export const VISITES = PERIODES_LISTE;
@@ -257,10 +271,57 @@ function choixDeColonne(col, ctx) {
 }
 
 /* ───────────────────────── Modèle Excel à télécharger ───────────────────────── */
-export function genererModele(ExcelJS, ctx) {
+const NAVY = 'FF2B3593';
+const FMT = { txt: 'Texte', num: 'Nombre', int: 'Nombre entier', date: 'Date JJ/MM/AAAA' };
+
+// Feuille de saisie : en-têtes (obligatoires suivis de *) + listes déroulantes
+function ajouterFeuilleDonnees(wb, f, ctx) {
+  const ws = wb.addWorksheet(f.nom, { views: [{ state: 'frozen', ySplit: 1 }] });
+  ws.columns = f.cols.map((c) => ({ width: Math.min(40, Math.max(14, c.h.length + 6)) }));
+  const head = ws.getRow(1);
+  f.cols.forEach((c, i) => {
+    const cell = head.getCell(i + 1);
+    cell.value = c.h + (c.req ? ' *' : '');
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+    cell.alignment = { vertical: 'middle', wrapText: true };
+    if (c.t === 'date') ws.getColumn(i + 1).numFmt = 'dd/mm/yyyy';
+    const ch = choixDeColonne(c, ctx);
+    const liste = ch ? `"${ch.join(',')}"` : null;
+    if (liste && liste.length <= 250) {
+      for (let r = 2; r <= 1000; r++) ws.getCell(r, i + 1).dataValidation = { type: 'list', allowBlank: true, formulae: [liste], showErrorMessage: true, errorTitle: 'Valeur non autorisée', error: `Choisissez dans la liste : ${ch.join(', ')}` };
+    }
+  });
+  head.height = 32;
+  return ws;
+}
+
+// Modèle d'un import « une seule feuille » : la feuille à remplir, puis une feuille d'aide (colonnes, exemples, valeurs autorisées)
+function genererModeleSimple(ExcelJS, ctx, f) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'GMAO SETRAM'; wb.created = new Date();
-  const navy = 'FF2B3593';
+  ajouterFeuilleDonnees(wb, f, ctx);
+  const aide = wb.addWorksheet('Aide et valeurs', { views: [{ showGridLines: false }] });
+  aide.columns = [{ width: 34 }, { width: 13 }, { width: 18 }, { width: 26 }, { width: 60 }];
+  aide.mergeCells('A1:E1'); aide.getCell('A1').value = `GMAO SETRAM — Import « ${f.nom} »`; aide.getCell('A1').font = { size: 14, bold: true, color: { argb: NAVY } };
+  aide.mergeCells('A2:E2'); aide.getCell('A2').value = f.but; aide.getCell('A2').alignment = { wrapText: true, vertical: 'top' }; aide.getRow(2).height = 48;
+  aide.mergeCells('A3:E3'); aide.getCell('A3').value = 'Remplissez la feuille « ' + f.nom + ' » à partir de la ligne 2 (une ligne = un élément), sans changer les en-têtes. Les colonnes marquées * sont obligatoires. Cette feuille d\'aide est ignorée à l\'import.';
+  aide.getCell('A3').alignment = { wrapText: true, vertical: 'top' }; aide.getRow(3).height = 32;
+  const t = aide.getRow(5); ['Colonne', 'Obligatoire', 'Format', 'Exemple', 'Valeurs autorisées'].forEach((x, i) => { const c = t.getCell(i + 1); c.value = x; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; });
+  f.cols.forEach((c) => {
+    const ch = choixDeColonne(c, ctx);
+    const r = aide.addRow([c.h, c.req ? 'Oui' : 'Non', FMT[c.t] || 'Liste', c.ex || '', ch ? ch.join(' · ') : '']);
+    r.eachCell((x) => { x.alignment = { wrapText: true, vertical: 'top' }; });
+  });
+  return wb;
+}
+
+export function genererModele(ExcelJS, ctx, type = 'general') {
+  if (IMPORTS[type]?.uneFeuille) return genererModeleSimple(ExcelJS, ctx, feuillesDe(type)[0]);
+  const feuilles = feuillesDe('general');
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'GMAO SETRAM'; wb.created = new Date();
+  const navy = NAVY;
 
   const lisez = wb.addWorksheet('Lisez-moi', { views: [{ showGridLines: false }] });
   lisez.columns = [{ width: 34 }, { width: 34 }, { width: 14 }, { width: 22 }, { width: 46 }];
@@ -284,40 +345,23 @@ export function genererModele(ExcelJS, ctx) {
     '• Pour modifier des éléments déjà présents, choisissez « Mettre à jour » à l\'import (seules les cellules renseignées sont modifiées). Par défaut, les éléments existants sont laissés tels quels.',
     '• Le stock d\'un article n\'est pris en compte qu\'à sa création : ensuite, il évolue par les achats, sorties et retours (historique des mouvements).',
     '• Vérifiez les unités, systèmes et sous-systèmes autorisés dans la feuille « Référentiels ».',
+    '• Les comptes utilisateurs, les intervenants (avec leurs habilitations), les appareils de mesure et les contrôles réglementaires ont chacun leur propre import et leur propre modèle (Administration → Import de données).',
     '',
   ].forEach((t, i) => { const r = lisez.addRow([t]); lisez.mergeCells(`A${r.number}:E${r.number}`); r.getCell(1).alignment = { wrapText: true, vertical: 'top' }; if (t.endsWith(':')) r.getCell(1).font = { bold: true, color: { argb: navy } }; r.height = t.length > 120 ? 32 : 16; void i; });
 
-  for (const f of FEUILLES) {
+  for (const f of feuilles) {
     lisez.addRow([]);
     const t = lisez.addRow([`Feuille « ${f.nom} »`]); lisez.mergeCells(`A${t.number}:E${t.number}`); t.getCell(1).font = { bold: true, size: 12, color: { argb: navy } };
     const b = lisez.addRow([f.but]); lisez.mergeCells(`A${b.number}:E${b.number}`); b.getCell(1).alignment = { wrapText: true, vertical: 'top' }; b.height = f.but.length > 110 ? 30 : 16;
     ligne(['Colonne', 'Obligatoire', 'Format', 'Exemple', 'Valeurs autorisées'].map((x, i) => (i === 3 ? 'Exemple' : x)), { bold: true, color: 'FFFFFFFF', fill: navy });
     for (const c of f.cols) {
       const ch = choixDeColonne(c, ctx);
-      const fmt = { txt: 'Texte', num: 'Nombre', int: 'Nombre entier', date: 'Date JJ/MM/AAAA' }[c.t] || 'Liste';
+      const fmt = FMT[c.t] || 'Liste';
       ligne([c.h, c.req ? 'Oui' : 'Non', fmt, c.ex || '', ch ? ch.join(' · ') : '']);
     }
   }
 
-  for (const f of FEUILLES) {
-    const ws = wb.addWorksheet(f.nom, { views: [{ state: 'frozen', ySplit: 1 }] });
-    ws.columns = f.cols.map((c) => ({ width: Math.min(40, Math.max(14, c.h.length + 6)) }));
-    const head = ws.getRow(1);
-    f.cols.forEach((c, i) => {
-      const cell = head.getCell(i + 1);
-      cell.value = c.h + (c.req ? ' *' : '');
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
-      cell.alignment = { vertical: 'middle', wrapText: true };
-      if (c.t === 'date') ws.getColumn(i + 1).numFmt = 'dd/mm/yyyy';
-      const ch = choixDeColonne(c, ctx);
-      const liste = ch ? `"${ch.join(',')}"` : null;
-      if (liste && liste.length <= 250) {
-        for (let r = 2; r <= 1000; r++) ws.getCell(r, i + 1).dataValidation = { type: 'list', allowBlank: true, formulae: [liste], showErrorMessage: true, errorTitle: 'Valeur non autorisée', error: `Choisissez dans la liste : ${ch.join(', ')}` };
-      }
-    });
-    head.height = 32;
-  }
+  for (const f of feuilles) ajouterFeuilleDonnees(wb, f, ctx);
 
   const ref = wb.addWorksheet('Référentiels');
   ref.columns = [{ width: 22 }, { width: 14 }, { width: 4 }, { width: 14 }, { width: 38 }, { width: 4 }, { width: 14 }, { width: 38 }];
@@ -336,55 +380,80 @@ export function genererModele(ExcelJS, ctx) {
 }
 
 /* ───────────────────────── Lecture du fichier ───────────────────────── */
-const IGNOREES = new Set(['lisez moi', 'referentiels', 'lisezmoi', 'readme']);
+const IGNOREES = new Set(['lisez moi', 'referentiels', 'lisezmoi', 'readme', 'aide et valeurs', 'aide', 'reference values', 'valeurs autorisees', 'valeurs de reference']);
 
-export async function lireClasseur(ExcelJS, buffer) {
+// Lit une feuille selon sa définition : ligne d'en-tête (parmi les 10 premières) puis lignes non vides
+export function lireFeuille(ws, def) {
+  const cible = new Map();
+  def.cols.forEach((c) => { cible.set(norm(c.h), c.k); (c.alias || []).forEach((a) => cible.set(norm(a), c.k)); });
+  let entete = 0; let colonnes = {};
+  for (let r = 1; r <= Math.min(10, ws.rowCount) && !entete; r++) {
+    const trouve = {};
+    ws.getRow(r).eachCell({ includeEmpty: false }, (cell, ci) => {
+      const k = cible.get(norm(valeurCellule(cell.value)));
+      if (k && !(k in trouve)) trouve[k] = ci;
+    });
+    const toutesObligatoires = def.cols.filter((c) => c.req).every((c) => c.k in trouve);
+    if (Object.keys(trouve).length >= Math.min(2, def.cols.length) || (toutesObligatoires && Object.keys(trouve).length >= 1)) { entete = r; colonnes = trouve; }
+  }
+  const liens = new Set(def.cols.filter((c) => c.lien).map((c) => c.k));
+  const lignes = [];
+  if (entete) {
+    for (let r = entete + 1; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const brut = {}; let plein = false;
+      for (const [k, ci] of Object.entries(colonnes)) {
+        const cell = row.getCell(ci);
+        const lien = liens.has(k) ? (cell.hyperlink || (cell.value && typeof cell.value === 'object' && cell.value.hyperlink) || '') : '';
+        const v = lien ? String(lien).trim() : valeurCellule(cell.value);   // colonne « lien » : l'adresse du lien hypertexte, sinon le texte
+        brut[k] = v; if (!vide(v)) plein = true;
+      }
+      if (plein) lignes.push({ ligne: r, brut });
+      if (lignes.length > MAX_LIGNES) break;
+    }
+  }
+  const manquantes = entete ? def.cols.filter((c) => c.req && !(c.k in colonnes)).map((c) => c.h) : [];
+  return { entete, lignes, manquantes, vide: lignes.length === 0, nomFeuille: ws.name };
+}
+
+/* Lecture d'un classeur pour un import donné (voir IMPORTS) ou pour une liste de définitions de feuilles.
+ * uneFeuille : la feuille est reconnue par son nom ; à défaut, la première feuille (hors aide) dont les en-têtes
+ * correspondent est prise, quel que soit son nom (« Feuil1 »…). */
+export async function lireClasseur(ExcelJS, buffer, type = 'general', { defs: defsImposees, uneFeuille: une } = {}) {
+  const defs = defsImposees || feuillesDe(type);
+  const uneFeuille = une ?? !!IMPORTS[type]?.uneFeuille;
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(buffer); } catch { throw new Error('Ce fichier n\'est pas un classeur Excel (.xlsx) lisible.'); }
   const feuilles = {};
   const inconnues = [];
+  const autresImports = [];       // { feuille, type } : feuille qui relève d'un autre import
   const vues = new Set();
+  const candidates = [];
   wb.eachSheet((ws) => {
     const n = norm(ws.name);
     if (IGNOREES.has(n)) return;
-    const def = FEUILLES.find((f) => norm(f.nom) === n);
-    if (!def) { if (ws.actualRowCount > 0) inconnues.push(ws.name); return; }
+    const def = defs.find((f) => norm(f.nom) === n);
+    if (!def) {
+      if (ws.actualRowCount > 0) {
+        candidates.push(ws);
+        const autre = !defsImposees && importDeLaFeuille(ws.name);
+        if (autre && autre !== type) autresImports.push({ feuille: ws.name, type: autre });
+        else inconnues.push(ws.name);
+      }
+      return;
+    }
     if (vues.has(def.cle)) return;
     vues.add(def.cle);
-
-    // en-têtes : première ligne (parmi les 10 premières) qui contient au moins une colonne connue
-    const cible = new Map();
-    def.cols.forEach((c) => { cible.set(norm(c.h), c.k); (c.alias || []).forEach((a) => cible.set(norm(a), c.k)); });
-    let entete = 0; let colonnes = {};
-    for (let r = 1; r <= Math.min(10, ws.rowCount) && !entete; r++) {
-      const trouve = {};
-      ws.getRow(r).eachCell({ includeEmpty: false }, (cell, ci) => {
-        const k = cible.get(norm(valeurCellule(cell.value)));
-        if (k && !(k in trouve)) trouve[k] = ci;
-      });
-      const toutesObligatoires = def.cols.filter((c) => c.req).every((c) => c.k in trouve);
-      if (Object.keys(trouve).length >= Math.min(2, def.cols.length) || (toutesObligatoires && Object.keys(trouve).length >= 1)) { entete = r; colonnes = trouve; }
-    }
-    const liens = new Set(def.cols.filter((c) => c.lien).map((c) => c.k));
-    const lignes = [];
-    if (entete) {
-      for (let r = entete + 1; r <= ws.rowCount; r++) {
-        const row = ws.getRow(r);
-        const brut = {}; let plein = false;
-        for (const [k, ci] of Object.entries(colonnes)) {
-          const cell = row.getCell(ci);
-          const lien = liens.has(k) ? (cell.hyperlink || (cell.value && typeof cell.value === 'object' && cell.value.hyperlink) || '') : '';
-          const v = lien ? String(lien).trim() : valeurCellule(cell.value);   // colonne « lien » : l'adresse du lien hypertexte, sinon le texte
-          brut[k] = v; if (!vide(v)) plein = true;
-        }
-        if (plein) lignes.push({ ligne: r, brut });
-        if (lignes.length > MAX_LIGNES) break;
-      }
-    }
-    const manquantes = entete ? def.cols.filter((c) => c.req && !(c.k in colonnes)).map((c) => c.h) : [];
-    feuilles[def.cle] = { entete, lignes, manquantes, vide: lignes.length === 0 };
+    feuilles[def.cle] = lireFeuille(ws, def);
   });
-  return { feuilles, inconnues };
+  if (uneFeuille && defs.length === 1 && !vues.has(defs[0].cle)) {
+    for (const ws of candidates) {
+      if (autresImports.some((a) => a.feuille === ws.name)) continue;
+      const lu = lireFeuille(ws, defs[0]);
+      if (lu.entete) { feuilles[defs[0].cle] = lu; inconnues.splice(inconnues.indexOf(ws.name), 1); break; }
+    }
+  }
+  return { feuilles, inconnues, autresImports, type };
 }
 
 /* ───────────────────────── Préparation des enregistrements ───────────────────────── */
@@ -448,7 +517,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
 
   const defOf = (cle) => FEUILLES.find((f) => f.cle === cle);
   const present = (cle) => lecture.feuilles[cle] && !lecture.feuilles[cle].vide;
-  const stats = (cle) => { const s = { cle, nom: defOf(cle).nom, lignes: 0, nouveaux: 0, existants: 0, modifies: 0 }; resume.push(s); return s; };
+  const stats = (cle, nom = defOf(cle).nom) => { const s = { cle, nom, lignes: 0, nouveaux: 0, existants: 0, modifies: 0 }; resume.push(s); return s; };
   const sortieDe = (col) => (sortie[col] ||= new Map());
   const ecrire = (col, cle, rec) => sortieDe(col).set(cle, rec);
 
@@ -744,54 +813,68 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     }
   }
 
-  /* ============ INTERVENANTS ET HABILITATIONS ============ */
+  /* ============ INTERVENANTS ET HABILITATIONS (une seule feuille, une ligne par habilitation) ============ */
   const interParMat = new Map(ctx.intervenants.map((i) => [norm(i.mat), i]));
-  const interRec = new Map();     // matricule normalisé -> enregistrement à écrire
-  const dossier = (m) => interRec.get(norm(m)) || null;
-  if (present('intervenants')) {
-    const def = defOf('intervenants'), s = stats('intervenants');
-    const lignes = lire(def, lecture.feuilles.intervenants); s.lignes = lecture.feuilles.intervenants.lignes.length;
-    const vus = new Set();
-    for (const { ligne, v } of lignes) {
-      const k = norm(v.mat);
-      if (vus.has(k)) { err(def.nom, ligne, 'Matricule', `« ${v.mat} » apparaît plusieurs fois dans la feuille`); continue; }
-      vus.add(k);
+  if (present('intervenantsHabs')) {
+    const def = defOf('intervenantsHabs');
+    const sI = stats('intervenantsHabs', 'Intervenants'), sH = stats('habilitations', 'Habilitations');
+    const lignes = lire(def, lecture.feuilles.intervenantsHabs); sI.lignes = lecture.feuilles.intervenantsHabs.lignes.length;
+    const groupes = new Map();      // matricule normalisé -> lignes de cette personne (dans l'ordre du fichier)
+    for (const l of lignes) { const k = norm(l.v.mat); if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(l); }
+    const CHAMPS = [['unite', 'Unité'], ['nom', 'Nom'], ['poste', 'Poste / Fonction'], ['role', 'Rôle'], ['taux', 'Taux horaire (DA/h)']];
+    for (const [k, gl] of groupes) {
+      // colonnes de la personne : renseignées sur une ou plusieurs lignes, mais sans contradiction
+      const f = {}; const origine = {}; let ok = true;
+      for (const { ligne, v } of gl) {
+        for (const [c, h] of CHAMPS) {
+          if (v[c] === undefined) continue;
+          if (f[c] === undefined) { f[c] = v[c]; origine[c] = ligne; } else if (norm(f[c]) !== norm(v[c])) {
+            err(def.nom, ligne, h, `« ${v[c]} » diffère de la ligne ${origine[c]} (« ${f[c]} ») pour le matricule ${gl[0].v.mat} : une même personne n'a qu'une valeur`); ok = false;
+          }
+        }
+      }
+      if (!ok) continue;
+      const l0 = gl[0];
       const ex = interParMat.get(k);
+      let rec;
       if (ex) {
+        const data = clone(ex);
         if (maj) {
-          const data = { ...clone(ex), nom: v.nom, ...(v.poste ? { poste: v.poste } : {}), ...(v.role ? { role: v.role } : {}), ...(v.taux !== undefined ? { taux: v.taux } : {}) };
-          const rec = { id: ex.mat, unit: '', system: null, data, ecrase: true }; interRec.set(k, rec); s.modifies++;
-        } else { interRec.set(k, { id: ex.mat, unit: '', system: null, data: clone(ex), ecrase: false, existant: true }); s.existants++; }
+          Object.assign(data, { unit: f.unite, ...(f.nom ? { nom: f.nom } : {}), ...(f.poste ? { poste: f.poste } : {}), ...(f.role ? { role: f.role } : {}), ...(f.taux !== undefined ? { taux: f.taux } : {}) });
+          rec = { id: ex.mat, data, ecrase: true, existant: true }; sI.modifies++;
+        } else {
+          rec = { id: ex.mat, data, ecrase: false, existant: true }; sI.existants++;
+          if (ex.unit !== f.unite) warn(def.nom, l0.ligne, ex.unit
+            ? `${ex.mat} est rattaché à ${ex.unit} : unité inchangée (choisissez « Ajouter et mettre à jour » pour le rattacher à ${f.unite})`
+            : `${ex.mat} existe déjà sans unité : choisissez « Ajouter et mettre à jour » pour le rattacher à ${f.unite}`);
+        }
       } else {
-        if (v.taux === undefined) { err(def.nom, ligne, 'Taux horaire (DA/h)', 'valeur obligatoire pour un nouvel intervenant'); continue; }
-        const data = { nom: v.nom, mat: v.mat, poste: v.poste || '', role: v.role || 'Technicien', taux: v.taux, habs: [], conges: [] };
-        interRec.set(k, { id: v.mat, unit: '', system: null, data, ecrase: false }); s.nouveaux++;
+        if (!f.nom) { err(def.nom, l0.ligne, 'Nom', 'valeur obligatoire pour un nouvel intervenant'); continue; }
+        if (f.taux === undefined) { err(def.nom, l0.ligne, 'Taux horaire (DA/h)', 'valeur obligatoire pour un nouvel intervenant'); continue; }
+        rec = { id: l0.v.mat, data: { nom: f.nom, mat: l0.v.mat, unit: f.unite, poste: f.poste || '', role: f.role || 'Technicien', taux: f.taux, habs: [], conges: [] }, ecrase: false, existant: false };
+        sI.nouveaux++;
       }
-    }
-  }
-  if (present('habs')) {
-    const def = defOf('habs'), s = stats('habs');
-    const lignes = lire(def, lecture.feuilles.habs); s.lignes = lecture.feuilles.habs.lignes.length;
-    const vus = new Set();
-    for (const { ligne, v } of lignes) {
-      let rec = dossier(v.mat);
-      if (!rec) {
-        const ex = interParMat.get(norm(v.mat));
-        if (!ex) { err(def.nom, ligne, 'Matricule', `« ${v.mat} » est introuvable (ni dans la feuille Intervenants, ni dans l'application)`); continue; }
-        rec = { id: ex.mat, unit: '', system: null, data: clone(ex), ecrase: false, existant: true }; interRec.set(norm(v.mat), rec);
-      }
-      const cle = `${norm(v.mat)}|${norm(v.intitule)}`;
-      if (vus.has(cle)) { err(def.nom, ligne, 'Habilitation', `« ${v.intitule} » apparaît plusieurs fois pour ${v.mat}`); continue; }
-      vus.add(cle);
+      // habilitations de la personne
       const habs = rec.data.habs || (rec.data.habs = []);
-      const ex = habs.find((h) => norm(h.i) === norm(v.intitule));
-      const m = v.validite ?? 12;
-      if (ex) {
-        if (maj) { ex.date = v.date; ex.m = v.validite ?? ex.m; rec.ecrase = true; s.modifies++; } else s.existants++;
-      } else { habs.push({ i: v.intitule, date: v.date, m }); rec.ecrase = true; s.nouveaux++; }
+      const vues = new Set();
+      for (const { ligne, v } of gl) {
+        if (!v.intitule) {
+          if (v.date !== undefined || v.validite !== undefined) err(def.nom, ligne, 'Habilitation', 'intitulé manquant : une date ou une validité est saisie sans habilitation');
+          continue;
+        }
+        sH.lignes++;
+        if (!v.date) { err(def.nom, ligne, 'Date de la dernière habilitation', 'valeur obligatoire quand une habilitation est indiquée'); continue; }
+        const kh = norm(v.intitule);
+        if (vues.has(kh)) { err(def.nom, ligne, 'Habilitation', `« ${v.intitule} » apparaît plusieurs fois pour ${v.mat}`); continue; }
+        vues.add(kh);
+        const h = habs.find((x) => norm(x.i) === kh);
+        if (h) {
+          if (maj) { h.date = v.date; h.m = v.validite ?? h.m; rec.ecrase = true; sH.modifies++; } else sH.existants++;
+        } else { habs.push({ i: v.intitule, date: v.date, m: v.validite ?? 12 }); rec.ecrase = true; sH.nouveaux++; }
+      }
+      if (!rec.existant || rec.ecrase) ecrire('intervenants', rec.id, { id: rec.id, unit: '', system: null, data: rec.data, ecrase: rec.existant });
     }
   }
-  for (const rec of interRec.values()) if (!rec.existant || rec.ecrase) ecrire('intervenants', rec.id, { id: rec.id, unit: '', system: null, data: rec.data, ecrase: !!rec.existant || rec.ecrase });
 
   /* ============ PLANNING PRÉVENTIF (tâches lues dans les FMP) ============ */
   if (present('planning')) {
@@ -857,7 +940,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         }
         if (!bon) continue;
       } else {
-        const candidats = interDuSysteme(inter, d.system).filter((i) => !/magasin|exploitation|directeur/i.test(i.role || '') && !congeAt(i, date));
+        const candidats = interDuSysteme(inter.filter((i) => !i.unit || i.unit === d.unit), d.system).filter((i) => !/magasin|exploitation|directeur/i.test(i.role || '') && !congeAt(i, date));
         if (candidats.length) {
           const choisi = [...candidats].sort((a, b) => (charge.get(a.nom) || 0) - (charge.get(b.nom) || 0) || a.nom.localeCompare(b.nom))[0];
           assignes = [choisi.nom]; charge.set(choisi.nom, (charge.get(choisi.nom) || 0) + 1);
@@ -932,7 +1015,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const def = defOf('mesures'), s = stats('mesures');
     const lignes = lire(def, lecture.feuilles.mesures); s.lignes = lecture.feuilles.mesures.lignes.length;
     const parCode = new Map(ctx.mesures.map((m) => [norm(m.code), m]));
-    const parNom = indexer(ctx.mesures, (m) => norm(m.nom));
+    const parNom = indexer(ctx.mesures, (m) => `${m.unit || ''}|${norm(m.nom)}`);      // reconnu dans son unité (ou ancien appareil sans unité)
     let max = Math.max(0, ...ctx.mesures.map((m) => dernierNumero(m.code)), ...lignes.map((l) => dernierNumero(l.v.code || '')));
     const explicites = new Set();
     for (const { ligne, v } of lignes) {
@@ -944,13 +1027,16 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         explicites.add(norm(v.code));
         ex = parCode.get(norm(v.code));
         if (!ex && !/^M-\d+$/i.test(v.code)) { err(def.nom, ligne, 'Code', `« ${v.code} » n'existe pas : laissez vide pour une création`); continue; }
-      } else ex = prendre(parNom, norm(v.nom));
-      const champs = { nom: v.nom, ...(v.etalonnage ? { etalonnage: v.etalonnage } : {}), ...(v.peremption ? { peremption: v.peremption, prochainControle: v.peremption } : {}), ...(v.organisme ? { organisme: v.organisme } : {}) };
+      } else ex = prendre(parNom, `${v.unite}|${norm(v.nom)}`) || prendre(parNom, `|${norm(v.nom)}`);
+      const champs = { unit: v.unite, nom: v.nom, ...(v.etalonnage ? { etalonnage: v.etalonnage } : {}), ...(v.peremption ? { peremption: v.peremption, prochainControle: v.peremption } : {}), ...(v.organisme ? { organisme: v.organisme } : {}) };
       if (ex) {
-        if (maj) { ecrire('mesures', ex.code, { id: ex.code, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else s.existants++;
+        if (maj) { ecrire('mesures', ex.code, { id: ex.code, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else {
+          s.existants++;
+          if (ex.unit !== v.unite) warn(def.nom, ligne, `${ex.code} ${ex.unit ? `est rattaché à ${ex.unit}` : 'existe sans unité'} : unité inchangée (choisissez « Ajouter et mettre à jour » pour le rattacher à ${v.unite})`);
+        }
       } else {
         const code = v.code ? v.code.toUpperCase() : `M-${pad2(++max)}`;
-        ecrire('mesures', code, { id: code, unit: '', system: null, data: { code, nom: v.nom, etalonnage: v.etalonnage || '', peremption: v.peremption || '', ...(v.peremption ? { prochainControle: v.peremption } : {}), organisme: v.organisme || '' } }); s.nouveaux++;
+        ecrire('mesures', code, { id: code, unit: '', system: null, data: { code, unit: v.unite, nom: v.nom, etalonnage: v.etalonnage || '', peremption: v.peremption || '', ...(v.peremption ? { prochainControle: v.peremption } : {}), organisme: v.organisme || '' } }); s.nouveaux++;
       }
     }
   }
@@ -960,7 +1046,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const def = defOf('controles'), s = stats('controles');
     const lignes = lire(def, lecture.feuilles.controles); s.lignes = lecture.feuilles.controles.lignes.length;
     const parCode = new Map(ctx.controles.map((c) => [norm(c.code), c]));
-    const parNom = indexer(ctx.controles, (c) => `${norm(c.nom)}|${norm(c.organisme)}`);
+    const parNom = indexer(ctx.controles, (c) => `${c.unit || ''}|${norm(c.nom)}|${norm(c.organisme)}`);   // reconnu dans son unité (ou ancien contrôle sans unité)
     let max = Math.max(0, ...ctx.controles.map((c) => dernierNumero(c.code)), ...lignes.map((l) => dernierNumero(l.v.code || '')));
     const explicites = new Set();
     for (const { ligne, v } of lignes) {
@@ -971,19 +1057,28 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         explicites.add(norm(v.code));
         ex = parCode.get(norm(v.code));
         if (!ex && !/^R-\d+$/i.test(v.code)) { err(def.nom, ligne, 'Code', `« ${v.code} » n'existe pas : laissez vide pour une création`); continue; }
-      } else ex = prendre(parNom, `${norm(v.nom)}|${norm(v.organisme)}`);
-      const champs = { nom: v.nom, ...(v.organisme ? { organisme: v.organisme } : {}), ...(v.periodicite ? { periodicite: v.periodicite } : {}), ...(v.prochainControle ? { prochainControle: v.prochainControle } : {}), ...(v.statut ? { statut: v.statut } : {}) };
+      } else ex = prendre(parNom, `${v.unite}|${norm(v.nom)}|${norm(v.organisme)}`) || prendre(parNom, `|${norm(v.nom)}|${norm(v.organisme)}`);
+      const champs = { unit: v.unite, nom: v.nom, ...(v.organisme ? { organisme: v.organisme } : {}), ...(v.periodicite ? { periodicite: v.periodicite } : {}), ...(v.prochainControle ? { prochainControle: v.prochainControle } : {}), ...(v.statut ? { statut: v.statut } : {}) };
       if (ex) {
-        if (maj) { ecrire('controles', ex.code, { id: ex.code, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else s.existants++;
+        if (maj) { ecrire('controles', ex.code, { id: ex.code, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else {
+          s.existants++;
+          if (ex.unit !== v.unite) warn(def.nom, ligne, `${ex.code} ${ex.unit ? `est rattaché à ${ex.unit}` : 'existe sans unité'} : unité inchangée (choisissez « Ajouter et mettre à jour » pour le rattacher à ${v.unite})`);
+        }
       } else {
         const code = v.code ? v.code.toUpperCase() : `R-${pad2(++max)}`;
-        ecrire('controles', code, { id: code, unit: '', system: null, data: { code, nom: v.nom, organisme: v.organisme || '', periodicite: v.periodicite || 'Annuelle', ...(v.prochainControle ? { prochainControle: v.prochainControle } : {}), statut: v.statut || 'À contrôler' } }); s.nouveaux++;
+        ecrire('controles', code, { id: code, unit: '', system: null, data: { code, unit: v.unite, nom: v.nom, organisme: v.organisme || '', periodicite: v.periodicite || 'Annuelle', ...(v.prochainControle ? { prochainControle: v.prochainControle } : {}), statut: v.statut || 'À contrôler' } }); s.nouveaux++;
       }
     }
   }
 
   for (const nom of lecture.inconnues || []) warn(nom, 0, 'feuille non reconnue : ignorée');
-  if (!resume.length && !erreurs.length) erreurs.push({ feuille: '', ligne: 0, message: 'Aucune donnée à importer : le fichier ne contient aucune ligne dans les feuilles du modèle.' });
+  for (const a of lecture.autresImports || []) warn(a.feuille, 0, `feuille ignorée ici : elle a son propre import (Administration → Import de données → « ${IMPORTS[a.type].titre} »)`);
+  if (!resume.length && !erreurs.length) {
+    const simple = IMPORTS[lecture.type]?.uneFeuille ? feuillesDe(lecture.type)[0] : null;
+    erreurs.push({ feuille: '', ligne: 0, message: simple
+      ? `Aucune donnée à importer : aucune feuille ne contient les en-têtes attendus (${simple.cols.filter((c) => c.req).map((c) => c.h).join(', ')}…) avec au moins une ligne remplie. Partez du modèle « ${simple.nom} ».`
+      : 'Aucune donnée à importer : le fichier ne contient aucune ligne dans les feuilles du modèle.' });
+  }
 
   // erreurs et avertissements classés par feuille (ordre du modèle) puis par ligne
   const ordre = (x) => { const i = FEUILLES.findIndex((f) => f.nom === x.feuille); return i < 0 ? 99 : i; };
