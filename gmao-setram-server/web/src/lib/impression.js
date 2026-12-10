@@ -3,6 +3,7 @@
 // Fonction pure : retourne du texte, ne touche ni à la fenêtre ni aux données.
 import {tRes} from "./preventif.js";
 import {heuresVersMin} from "./duree.js";
+import {DISPO_EQ} from "./kpi.js";
 
 const ESC={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
 export const esc=(v)=>String(v??"").replace(/[&<>"']/g,(c)=>ESC[c]);
@@ -94,6 +95,11 @@ ${prev?"":`<h2>Constat</h2>
 
 <h2>Temps</h2>
 <table class="id"><tr><td>Durée d'intervention</td><td>${heures(bt.dureeIntervention)}</td><td>Temps logistique</td><td>${heures(bt.tempsLogistique)}</td></tr></table>
+
+${prev?"":`<h2>Disponibilité de l'équipement</h2>
+<table class="id"><tr><td>Équipement</td><td colspan="3">${DISPO_EQ.map(([k,l])=>`<span class="box">${bt.dispoEq===k?"✓":""}</span>${esc(l)}`).join(" &nbsp;&nbsp; ")}</td></tr>
+<tr><td>Fin d'intervention (date et heure)</td><td colspan="3">${bt.dispoEq==="indispo_avant"&&bt.finIntervention?`${dateFr(bt.finIntervention)} à ${heureFr(String(bt.finIntervention).slice(11,16))}`:"…… / …… / ………&nbsp;&nbsp; à …… h ……"}</td></tr></table>
+<div style="font-size:11px;margin-top:2px">À remplir si l'équipement était indisponible (obligatoire s'il l'était avant les travaux) ; à laisser vide s'il est resté disponible.</div>`}
 
 <h2>Intervenants</h2>
 <table><tr><th>Nom</th><th>Fonction</th><th class="n">Durée d'intervention</th><th class="n">Temps logistique</th></tr>${lignesInterTotal}</table>

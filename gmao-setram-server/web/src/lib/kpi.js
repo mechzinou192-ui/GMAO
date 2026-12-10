@@ -136,10 +136,39 @@ export function kpiCollect(unit,data,per,parcMode,flt){
  return {corr,prev,nbEquip,parc,nbActifs:codes.size};
 }
 
+/* ---------- Disponibilité de l'équipement saisie sur l'OT correctif ---------- */
+export const DISPO_EQ=[["dispo","Disponible durant les travaux"],["indispo_durant","Indisponible durant les travaux"],["indispo_avant","Indisponible avant travaux"]];
+export const dispoEqLib=(v)=>(DISPO_EQ.find(x=>x[0]===v)||[])[1]||"";
+
 /* ---------- Durée d'indisponibilité d'une panne ---------- */
-// fin = clôture de l'OT ; début = date de l'événement de la DI.
-// Valeur de secours = durée d'intervention + temps logistique quand une date manque ou que l'écart est négatif.
+// Selon le choix « Disponibilité de l'équipement » de l'OT correctif :
+//  • disponible durant les travaux  -> aucune indisponibilité (rien ne se calcule) ;
+//  • indisponible durant les travaux -> durée d'intervention de l'OT ;
+//  • indisponible avant travaux      -> de la date et heure de l'événement (DI) jusqu'à la date et heure de fin d'intervention (OT).
+// OT sans choix (anciens OT) ou fin d'intervention inexploitable : méthode d'origine (événement DI -> clôture de l'OT ;
+// valeur de secours = durée d'intervention + temps logistique quand une date manque ou que l'écart est négatif).
 export function kpiPanneHeures(r,per,hoursRef){
+ const bt=r.bt, mode=bt&&bt.dispoEq;
+ if(mode==="dispo") return {dh:0,skip:false,sansDebut:false,sansFin:false,negatif:false,aberrant:false,sansChoix:false};
+ if(mode==="indispo_durant"){
+  const dh=Number(bt.dureeIntervention)||0, aberrant=dh>hoursRef*1.5;
+  return {dh,skip:aberrant,sansDebut:false,sansFin:false,negatif:false,aberrant,sansChoix:false};
+ }
+ if(mode==="indispo_avant"){
+  let deb=kpiDate(r.di.dateEvt), fin=kpiDate(bt.finIntervention);
+  if(deb&&fin&&fin>deb){
+   if(fin<per.start) return {dh:0,skip:false,sansDebut:false,sansFin:false,negatif:false,aberrant:false,sansChoix:false};   // panne terminée avant la période
+   if(deb<per.start){deb=new Date(per.start.getTime()); deb.setHours(0,1,0,0);}
+   if(fin>per.end){fin=new Date(per.end.getTime());}
+   const dh=Math.max(0,(fin-deb)/36e5), aberrant=dh>hoursRef*1.5;
+   return {dh,skip:aberrant,sansDebut:false,sansFin:false,negatif:false,aberrant,sansChoix:false};
+  }
+ }
+ const out=kpiPanneHeuresOrigine(r,per,hoursRef);
+ out.sansChoix=!!bt&&!mode;
+ return out;
+}
+function kpiPanneHeuresOrigine(r,per,hoursRef){
  const secours=kpiHeures(r.bt);
  let deb=kpiDate(r.di.dateEvt), fin=kpiDate(r.bt&&r.bt.dateCloture);
  const out={dh:0,skip:false,sansDebut:false,sansFin:false,negatif:false,aberrant:false};
@@ -183,9 +212,10 @@ export function kpiCalc(corr,prev,per,nbEquip){
  const hIntervRep=pannesRep.reduce((s,r)=>s+(r.bt?(Number(r.bt.dureeIntervention)||0):0),0);
  const mttr=nbPannesRep>0?hIntervRep/nbPannesRep:0;
  // Indisponibilité cumulée
- let indispoH=0,nbSansFin=0,nbNegatif=0,nbAberrant=0;
+ let indispoH=0,nbSansFin=0,nbNegatif=0,nbAberrant=0,nbSansChoixDispo=0;
  pannesTot.forEach(r=>{
   const x=kpiPanneHeures(r,per,per.hours);
+  if(x.sansChoix) nbSansChoixDispo++;
   if(x.sansFin&&kpiHeures(r.bt)>0) nbSansFin++;
   if(x.negatif) nbNegatif++;
   if(x.aberrant){nbAberrant++;return;}
@@ -215,7 +245,7 @@ export function kpiCalc(corr,prev,per,nbEquip){
  const nbPerturb=corr.filter(r=>r.di.perturb).length;
  return {tcp,tcc,tmp,tmpOT,tmc,mttr,mtbf,dispo,tauxPanne,tauxRep,lambdaTheo,tauxInterv,tauxRecurrence,recurrents,nbRecurrentes,
   hPrev,hCorr,hTotal,btClosed,btDenom,tachesOK,tachesTot,diDone:nbPannesRep,diDenom:nbPannesTot,nbPannesRep,nbPannesTot,indispoH,tbf,hoursFlotte,nbEquip,
-  nbSansFin,nbNegatif,nbAberrant,nbPerturb,nbDI:corr.length,nbBTPrev:prev.length};
+  nbSansFin,nbNegatif,nbAberrant,nbSansChoixDispo,nbPerturb,nbDI:corr.length,nbBTPrev:prev.length};
 }
 
 /* ---------- Équipements : catégories + indicateurs par équipement ---------- */
