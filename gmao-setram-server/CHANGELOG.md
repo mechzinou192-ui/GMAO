@@ -1,5 +1,18 @@
 # Journal des modifications
 
+## Non publié — OT correctifs : disponibilité de l'équipement et nouveau calcul de l'indicateur de disponibilité
+- **Nouveau champ « Disponibilité de l'équipement »** sur chaque OT correctif (obligatoire pour terminer la saisie et clôturer) :
+  « Disponible durant les travaux », « Indisponible durant les travaux », « Indisponible avant travaux ».
+- **Fin d'intervention (date et heure)** : champ affiché et obligatoire seulement si « Indisponible avant travaux » ; il doit être
+  postérieur à la date et l'heure de l'événement de la DI. Masqué (et non enregistré) dans les autres cas.
+- **Calcul de l'indisponibilité** (indicateurs Disponibilité, MTBF, taux d'intervention, criticité) : disponible = 0 ; indisponible
+  durant les travaux = durée d'intervention de l'OT ; indisponible avant travaux = date et heure de fin d'intervention − date et
+  heure de l'événement de la DI. Les anciens OT sans choix gardent la méthode d'origine (événement → clôture), signalés dans les indicateurs.
+- **Référentiel des indicateurs** (Indicateurs → Référentiel) : méthode de calcul de la disponibilité et du taux d'intervention mise à jour.
+- **Fiche de travail imprimable** (OT correctif) : rubrique « Disponibilité de l'équipement » (3 cases) et ligne « Fin d'intervention
+  (date et heure) » à remplir à la main si l'équipement était indisponible, à laisser vide sinon.
+- Export Excel des OT : colonnes « Disponibilité équipement » et « Fin d'intervention ».
+
 ## Non publié — Contrôles réglementaires et étalonnages : certificats, délais, états automatiques
 - **Certificats à chaque périodicité** (contrôles réglementaires et appareils de mesure) : date de réalisation effective, organisme ou
   prestataire, n° de certificat, résultat (conforme / non conforme), validité, date du prochain contrôle, commentaire, 1 à 5 fichiers
