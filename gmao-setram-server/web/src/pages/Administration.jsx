@@ -24,8 +24,8 @@ export function AdminPage({systemsList,me,importRefs,superAdmin=true,unitesAdmin
 }
 
 // Un import par type de données : chacun a son propre modèle Excel (les comptes, les intervenants avec leurs habilitations,
-// les appareils de mesure et les contrôles réglementaires sont séparés du grand import).
-const IMPORTS_ADMIN=[["utilisateurs","Utilisateurs"],["intervenants","Intervenants et habilitations"],["mesures","Appareils de mesure"],["controles","Contrôles réglementaires"],["general","Données générales (équipements, magasin, planning…)"]];
+// les appareils de mesure + contrôles + organismes, et les prestataires sont séparés du grand import).
+const IMPORTS_ADMIN=[["utilisateurs","Utilisateurs"],["intervenants","Intervenants et habilitations"],["materiaux","Mesures, contrôles et organismes"],["prestataires","Prestataires"],["general","Données générales (équipements, magasin, planning…)"]];
 export function CentreImport({importRefs,systemsList}){
  const [type,setType]=useState("general");
  return (<div>
