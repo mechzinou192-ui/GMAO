@@ -19,6 +19,11 @@ import { ajusterRapport } from '../../../server/src/rapports-core.js';
 import { detectDocumentOctets } from '../../../server/src/fichiers-core.js';
 import { evenements, estDestinataire } from '../../../server/src/notifications-core.js';
 import { preparerReinitialisation, enregistrementConcerne } from '../../../server/src/reinitialisation-core.js';
+import {
+  COLLECTIONS_CONTROLE, MAX_FICHIERS_PAR_CERTIFICAT, TOLERANCE_DEFAUT_JOURS, aujourdhui, dateValide, detectCertificatOctets, echeancesSuivies, estCollectionControle,
+  etatControle, indicateurDelais, normaliserControle, suiviDelai, validerCertificat,
+} from '../../../server/src/controles-core.js';
+import { refusEcritureControle, peutConsulterControles } from '../../../server/src/controles-droits.js';
 import { SEQUENCES, MAX_BATCH, sequenceKey, unitAbbr, currentYear, formatCode } from '../../../server/src/numbering-core.js';
 
 const UNITS = Object.keys(ABBR);
@@ -115,6 +120,32 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
     return codes;
   };
 
+  /* ───── contrôles réglementaires et étalonnages (mêmes règles que le serveur : controles-core.js) ───── */
+  const jourCtrl = () => aujourdhui(new Date(), 'Africa/Algiers');
+  const certifs = () => (etat.certificats ||= []);
+  const journalCtrl = () => (etat.journalControles ||= []);
+  const dernierCertif = (c, code) => { const l = certifs().filter((x) => x.collection === c && x.code === code); const x = l[l.length - 1]; return x ? { resultat: x.resultat, dateValidite: x.dateValidite } : null; };
+  const noterEtat = (collection, code, ancien, nouveau, cause, par) => journalCtrl().unshift({ id: journalCtrl().length + 1, at: new Date().toISOString(), collection, code, ancienEtat: ancien, nouvelEtat: nouveau, cause, par });
+  // tâche quotidienne simulée : recalculée à chaque lecture (dans le navigateur, il n'y a pas de serveur qui tourne à minuit)
+  const recalculerEtats = () => {
+    let change = false; const jour = jourCtrl();
+    for (const c of Object.keys(COLLECTIONS_CONTROLE)) for (const r of Object.values(etat.records[c] || {})) {
+      if (r.deleted) continue;
+      const d = normaliserControle(c, r.data);
+      const calc = etatControle({ prochainControle: d.prochainControle, dernier: dernierCertif(c, r.id), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS });
+      const ancien = d.statut ?? null;
+      if (calc && calc.etat !== ancien) { d.statut = calc.etat; noterEtat(c, r.id, ancien, calc.etat, calc.cause, 'Tâche planifiée (système)'); }
+      if (JSON.stringify(d) !== JSON.stringify(r.data)) { Object.assign(r, { data: d, version: r.version + 1, updatedAt: tick() }); change = true; }
+    }
+    if (change) sauver();
+  };
+  const metaFichier = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploadedBy, createdAt: f.createdAt });
+  const certifApi = (x, jour) => ({ ...x, fichiers: x.fichiers.map(metaFichier), suivi: suiviDelai({ echeancePrevue: x.echeancePrevue, dateRealisation: x.dateRealisation, aujourdhui: jour }) });
+  const lectureControle = (user, collection) => {
+    if (!estCollectionControle(collection)) throw err(400, 'collection attendue : controles ou mesures.');
+    if (!peutConsulterControles(user, collection)) throw err(403, "Vous n'avez pas accès à ces données.");
+  };
+
   const api = {
     /* ───── session ───── */
     login: async (id, password) => {
@@ -130,6 +161,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
     /* ───── données ───── */
     list: async (collection, since, opts = {}) => {
       const user = actuel();
+      if (estCollectionControle(collection)) recalculerEtats();
       const serverTime = new Date().toISOString();
       let rows = Object.values(col(collection));
       const fenetre = lireFenetre(opts.fenetre);
@@ -157,6 +189,16 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
         const experts = comptes.filter((c) => !c.superAdmin && catalogue()[nomProfil(c.role)]?.rapports === 'expert' && (c.droits?.[u]?.volets || []).includes(7));
         data = ajusterRapport(user, avant, data, { experts, maintenant: t });
         if (data.etat === 'Envoyé' && avant?.etat !== 'Envoyé' && !experts.length) throw err(409, 'Aucun expert DG n’a accès aux rapports de cette unité : le rapport ne peut pas être envoyé.', { code: 'SANS_EXPERT' });
+      }
+      if (estCollectionControle(collection)) {
+        const d = normaliserControle(collection, data);
+        if (!dateValide(d.prochainControle)) throw err(400, 'Chaque équipement soumis à contrôle doit comporter une date de prochain contrôle (AAAA-MM-JJ).');
+        const prec = avant ? normaliserControle(collection, avant) : null;
+        for (const k of ['dernierControle', 'dernierCertificat']) { if (prec && prec[k] !== undefined) d[k] = prec[k]; else delete d[k]; }
+        const calc = etatControle({ prochainControle: d.prochainControle, dernier: dernierCertif(collection, id), aujourdhui: jourCtrl(), tolerance: TOLERANCE_DEFAUT_JOURS });
+        d.statut = calc.etat;
+        if (calc.etat !== (prec?.statut ?? null)) noterEtat(collection, id, prec?.statut ?? null, calc.etat, prec ? calc.cause + ' — fiche modifiée par ' + user.nom : 'Création de la fiche — ' + calc.cause, user.nom);
+        data = d;
       }
       let out;
       if (cur && !cur.deleted) {
@@ -314,6 +356,11 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
     deleteFile: async (id) => {
       const user = actuel(); const f = etat.fichiers[id];
       if (!f) throw err(404, 'Fichier introuvable.');
+      if (f.collection === 'certificats') {
+        if (certifs().some((x) => x.id === f.recordId)) throw err(403, 'Historique non modifiable : un certificat enregistré ne peut plus être changé.');
+        if (f.uploadedBy !== user.id) throw err(403, "Vous n'avez pas accès à ce fichier.");
+        delete etat.fichiers[id]; blobs.delete(id); return { ok: true };
+      }
       const rec = (etat.records[f.collection] || {})[f.recordId];
       if (!rec || !canWrite(user, f.collection, rec.unit, rec.system)) throw err(403, "Vous n'avez pas accès à ce fichier.");
       if (DOCUMENTS.has(f.collection)) { const refus = depotRapportRefuse(user, rec, f.collection); if (refus) throw err(403, refus); }
@@ -323,6 +370,74 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       return { ok: true };
     },
     fileUrl: (id) => blobs.get(id) || '',
+
+    /* ───── certificats de contrôle et d'étalonnage (historique non modifiable) ───── */
+    uploadCertificat: async (collection, certId, blob, name) => {
+      const user = actuel();
+      if (!estCollectionControle(collection) || !certId) throw err(400, 'Certificat invalide : parent (controles ou mesures) et identifiant UUID attendus.');
+      const refus = refusEcritureControle(user, collection); if (refus) throw err(403, refus);
+      if (certifs().some((x) => x.id === certId)) throw err(403, 'Historique non modifiable : ce certificat est déjà enregistré.');
+      if (!blob || !blob.size) throw err(400, 'Aucun fichier reçu.');
+      if (blob.size > 10 * 1024 * 1024) throw err(413, 'Fichier trop volumineux (maximum 10 Mo).');
+      const k = detectCertificatOctets(await octets(blob, 16));
+      if (!k) throw err(415, 'Format non accepté : PDF, JPG ou PNG uniquement.');
+      if (Object.values(etat.fichiers).filter((f) => f.collection === 'certificats' && f.recordId === certId).length >= MAX_FICHIERS_PAR_CERTIFICAT) throw err(409, `Maximum ${MAX_FICHIERS_PAR_CERTIFICAT} pièces jointes par élément.`);
+      const id = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `f-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const meta = { id, collection: 'certificats', recordId: certId, parent: collection, name: String(name || 'certificat').split(/[\\/]/).pop().slice(0, 80) || 'certificat', mime: k.mime, size: blob.size, uploadedBy: user.id, createdAt: new Date().toISOString() };
+      etat.fichiers[id] = meta;
+      if (typeof URL !== 'undefined' && URL.createObjectURL) blobs.set(id, URL.createObjectURL(blob));
+      return metaFichier(meta);
+    },
+    creerCertificat: async (b = {}) => {
+      const user = actuel(); const { collection, code, id } = b;
+      if (!estCollectionControle(collection)) throw err(400, 'collection attendue : controles ou mesures.');
+      const rec = (etat.records[collection] || {})[code];
+      if (!rec || rec.deleted) throw err(404, 'Équipement introuvable.');
+      const refus = refusEcritureControle(user, collection, rec.data); if (refus) throw err(403, refus, { code: 'PROFIL' });
+      const jour = jourCtrl(); const d = normaliserControle(collection, rec.data);
+      const v = validerCertificat(b, { periodicite: d.periodicite, aujourdhui: jour }); if (v.erreur) throw err(400, v.erreur);
+      const fich = Object.values(etat.fichiers).filter((f) => f.collection === 'certificats' && f.recordId === id && f.uploadedBy === user.id);
+      if (!fich.length) throw err(400, 'Joignez au moins un fichier de certificat (PDF, JPG ou PNG).');
+      if (certifs().some((x) => x.id === id)) throw err(409, 'Ce certificat est déjà enregistré.', { code: 'EXISTS' });
+      const c = v.valeur;
+      const x = { id, collection, code, echeancePrevue: dateValide(d.prochainControle) ? d.prochainControle : '', dateRealisation: c.dateRealisation, organisme: c.organisme, numero: c.numero,
+        resultat: c.resultat, dateValidite: c.dateValidite, dateProchainControle: c.dateProchainControle, commentaire: c.commentaire,
+        ajoutePar: { id: user.id, nom: user.nom }, ajouteLe: new Date().toISOString(), fichiers: fich };
+      certifs().push(x);
+      const calc = etatControle({ prochainControle: c.dateProchainControle, dernier: { resultat: c.resultat, dateValidite: c.dateValidite }, aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS });
+      const suivant = { ...d, prochainControle: c.dateProchainControle, dernierControle: c.dateRealisation, statut: calc.etat, dernierCertificat: { id, numero: c.numero, resultat: c.resultat, dateValidite: c.dateValidite } };
+      if (collection === 'mesures') { suivant.etalonnage = c.dateRealisation; suivant.peremption = c.dateProchainControle; }
+      if (calc.etat !== (d.statut ?? null)) noterEtat(collection, code, d.statut ?? null, calc.etat, `Certificat n° ${c.numero} enregistré — prochaine échéance le ${c.dateProchainControle}`, user.nom);
+      Object.assign(rec, { data: suivant, version: rec.version + 1, updatedAt: tick() });
+      journal(user, 'certificat_added', { collection, recordId: code, detail: { id, numero: c.numero, resultat: c.resultat } });
+      sauver();
+      return { certificat: certifApi(x, jour), equipement: toApi(rec) };
+    },
+    certificats: async (collection, code) => {
+      const user = actuel(); lectureControle(user, collection); recalculerEtats();
+      const jour = jourCtrl(); const rec = (etat.records[collection] || {})[code]; const d = rec && !rec.deleted ? normaliserControle(collection, rec.data) : null;
+      return {
+        certificats: certifs().filter((x) => x.collection === collection && x.code === code).sort((a, b) => (a.dateRealisation < b.dateRealisation ? 1 : a.dateRealisation > b.dateRealisation ? -1 : a.ajouteLe < b.ajouteLe ? 1 : -1)).map((x) => certifApi(x, jour)),
+        echeanceEnCours: d && dateValide(d.prochainControle) ? { echeancePrevue: d.prochainControle, suivi: suiviDelai({ echeancePrevue: d.prochainControle, dateRealisation: null, aujourdhui: jour }) } : null,
+        etat: d?.statut ?? null, prochainControle: d?.prochainControle ?? '', periodicite: d?.periodicite ?? '', aujourdhui: jour, toleranceJours: TOLERANCE_DEFAUT_JOURS, tailleMaxMo: 10,
+      };
+    },
+    journalControle: async (collection, code) => { const user = actuel(); lectureControle(user, collection); return journalCtrl().filter((j) => j.collection === collection && j.code === code).map(({ collection: c0, code: c1, ...j }) => { void c0; void c1; return j; }); },
+    syntheseControles: async ({ du = '', au = '' } = {}) => {
+      const user = actuel(); recalculerEtats();
+      const permises = Object.keys(COLLECTIONS_CONTROLE).filter((c) => peutConsulterControles(user, c));
+      if (!permises.length) throw err(403, "Vous n'avez pas accès à ces données.");
+      if ((du && !dateValide(du)) || (au && !dateValide(au))) throw err(400, 'Période invalide (AAAA-MM-JJ).');
+      const jour = jourCtrl();
+      const equipements = permises.flatMap((c) => Object.values(etat.records[c] || {}).filter((r) => !r.deleted).map((r) => { const d = normaliserControle(c, r.data); return { collection: c, code: r.id, nom: d.nom || '', prochainControle: d.prochainControle || '', statut: d.statut || '' }; }));
+      const vivants = new Set(equipements.map((e) => `${e.collection}|${e.code}`));
+      const lignes = echeancesSuivies({ certificats: certifs().filter((x) => vivants.has(`${x.collection}|${x.code}`)).map((x) => ({ collection: x.collection, equipCode: x.code, echeancePrevue: x.echeancePrevue, dateRealisation: x.dateRealisation })), equipements, aujourdhui: jour });
+      const noms = new Map(equipements.map((e) => [`${e.collection}|${e.code}`, e.nom]));
+      return { aujourdhui: jour, indicateur: indicateurDelais(lignes, { du, au }),
+        nonRealises: lignes.filter((l) => l.code === 'non_realise').sort((a, b) => b.joursRetard - a.joursRetard).slice(0, 50).map((l) => ({ collection: l.collection, code: l.equipCode, nom: noms.get(`${l.collection}|${l.equipCode}`) || '', echeancePrevue: l.echeancePrevue, joursRetard: l.joursRetard })),
+        sansDate: equipements.filter((e) => !dateValide(e.prochainControle)).length,
+        parEtat: equipements.reduce((o, e) => { const k = e.statut || 'Non renseigné'; o[k] = (o[k] || 0) + 1; return o; }, {}) };
+    },
 
     /* ───── administration (consultation seulement) ───── */
     users: async () => {
@@ -356,6 +471,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
     _reinitialiser: () => { etat = initial(); appliquerDroits(); majProfils(); sauver(); },
     _etat: () => etat,
   };
+  recalculerEtats();
   return api;
 }
 
