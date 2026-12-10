@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
-import { FEUILLES, genererModele, lireClasseur, preparerImport, completerCodes, corpsRequete, compterAEcrire, lireDate, norm } from '../importExcel.js';
+import { FEUILLES, IMPORTS, feuillesDe, genererModele, lireClasseur, preparerImport, completerCodes, corpsRequete, compterAEcrire, lireDate, norm } from '../importExcel.js';
 
 const UNITS = ['Alger', 'Oran', 'Constantine', 'Sidi Bel Abbès', 'Ouargla', 'Sétif', 'Mostaganem'];
 const ABBR = { Alger: 'ALG', Oran: 'ORN', Constantine: 'CST', 'Sidi Bel Abbès': 'SBA', Ouargla: 'OUA', Sétif: 'SET', Mostaganem: 'MST' };
@@ -18,11 +18,11 @@ const ctx = (ex = {}) => ({
 });
 
 // Fabrique un classeur à partir de { 'Nom de feuille': [[en-têtes], [ligne], ...] } et le relit comme le ferait l'application
-async function lire(feuilles) {
+async function lire(feuilles, type = 'general') {
   const wb = new ExcelJS.Workbook();
   for (const [nom, lignes] of Object.entries(feuilles)) { const ws = wb.addWorksheet(nom); lignes.forEach((l) => ws.addRow(l)); }
   const buf = await wb.xlsx.writeBuffer();
-  return lireClasseur(ExcelJS, buf);
+  return lireClasseur(ExcelJS, buf, type);
 }
 const EQ_H = ['Unité *', 'Système *', 'Sous-système *', 'Désignation *', 'Emplacement', 'Prix (DA)', 'Constructeur', 'Fournisseur', 'Code'];
 
@@ -30,7 +30,8 @@ describe('modèle Excel', () => {
   it('contient une feuille par type, la notice et les référentiels', async () => {
     const wb = genererModele(ExcelJS, ctx());
     const noms = wb.worksheets.map((w) => w.name);
-    expect(noms).toEqual(['Lisez-moi', ...FEUILLES.map((f) => f.nom), 'Référentiels']);
+    expect(noms).toEqual(['Lisez-moi', ...feuillesDe('general').map((f) => f.nom), 'Référentiels']);
+    expect(noms).not.toContain('Intervenants et habilitations'); expect(noms).not.toContain('Appareils de mesure'); expect(noms).not.toContain('Contrôles réglementaires');
     const ref = wb.getWorksheet('Référentiels');
     expect(ref.getCell('A2').value).toBe('Alger'); expect(ref.getCell('B2').value).toBe('ALG');
     expect(wb.getWorksheet('Équipements').getCell('A1').value).toBe('Repère'); expect(wb.getWorksheet('Équipements').getCell('B1').value).toBe('Unité *');
@@ -357,40 +358,91 @@ describe('articles du magasin', () => {
   });
 });
 
-describe('intervenants et habilitations', () => {
-  it('crée les intervenants avec leurs habilitations', async () => {
-    const lec = await lire({
-      'Intervenants': [['Matricule *', 'Nom *', 'Poste / Fonction', 'Rôle', 'Taux horaire (DA/h)'], ['MT-1', 'K. Belaïd', 'Tech CFO', 'technicien', '1 000'], ['MT-2', 'S. Amar', '', '', 900]],
-      'Habilitations': [['Matricule *', 'Habilitation *', 'Date de la dernière habilitation *', 'Validité (mois)'], ['MT-1', 'H2V', '15/03/2026', 24], ['mt-1', 'B2', new Date(Date.UTC(2026, 0, 10))]],
-    });
+const IH = ['Unité *', 'Matricule *', 'Nom', 'Poste / Fonction', 'Rôle', 'Taux horaire (DA/h)', 'Habilitation', 'Date de la dernière habilitation', 'Validité (mois)'];
+describe('import séparé : intervenants et habilitations (une seule feuille)', () => {
+  it('le modèle n\'a qu\'une feuille à remplir (+ aide), avec la colonne Unité', async () => {
+    const wb = genererModele(ExcelJS, ctx(), 'intervenants');
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Intervenants et habilitations', 'Aide et valeurs']);
+    expect(wb.worksheets[0].getCell('A1').value).toBe('Unité *');
+    expect(wb.worksheets[0].getCell('A2').dataValidation.formulae[0]).toContain('Alger,Oran');
+    const lec = await lireClasseur(ExcelJS, await wb.xlsx.writeBuffer(), 'intervenants');
+    expect(preparerImport(lec, ctx()).erreurs[0].message).toMatch(/Aucune donnée/);
+  });
+  it('une ligne par habilitation : intervenants regroupés par matricule, rattachés à leur unité', async () => {
+    const lec = await lire({ 'Feuil1': [IH,
+      ['Alger', 'MT-1', 'K. Belaïd', 'Tech CFO', 'technicien', '1 000', 'H2V', '15/03/2026', 24],
+      ['Alger', 'mt-1', '', '', '', '', 'B2', new Date(Date.UTC(2026, 0, 10)), ''],
+      ['Oran', 'MT-2', 'S. Amar', '', '', 900, '', '', '']] }, 'intervenants');
     const p = preparerImport(lec, ctx());
     expect(p.erreurs).toEqual([]);
     const [a, b] = p.collections.intervenants;
-    expect(a.id).toBe('MT-1'); expect(a.data).toMatchObject({ role: 'Technicien', taux: 1000, poste: 'Tech CFO' });
+    expect(a.id).toBe('MT-1'); expect(a.data).toMatchObject({ unit: 'Alger', role: 'Technicien', taux: 1000, poste: 'Tech CFO' });
     expect(a.data.habs).toEqual([{ i: 'H2V', date: '2026-03-15', m: 24 }, { i: 'B2', date: '2026-01-10', m: 12 }]);
-    expect(b.data).toMatchObject({ role: 'Technicien', taux: 900, habs: [] });
+    expect(b.data).toMatchObject({ unit: 'Oran', taux: 900, habs: [] });
+    expect(p.resume.map((r) => [r.nom, r.nouveaux])).toEqual([['Intervenants', 2], ['Habilitations', 2]]);
   });
-  it('matricule en double, taux manquant, matricule d\'habilitation inconnu : erreurs', async () => {
-    const lec = await lire({
-      'Intervenants': [['Matricule *', 'Nom *', 'Taux horaire (DA/h)'], ['MT-1', 'A', 100], ['MT-1', 'B', 100], ['MT-3', 'C', '']],
-      'Habilitations': [['Matricule *', 'Habilitation *', 'Date de la dernière habilitation *'], ['MT-9', 'H2V', '01/01/2026']],
-    });
+  it('erreurs : unité manquante, valeurs contradictoires, taux manquant, date sans habilitation', async () => {
+    const lec = await lire({ 'Intervenants et habilitations': [IH,
+      ['', 'MT-0', 'Z', '', '', 10, '', '', ''],
+      ['Alger', 'MT-1', 'A', '', '', 100, 'H2V', '01/01/2026', ''],
+      ['Oran', 'MT-1', '', '', '', '', 'B2', '01/01/2026', ''],
+      ['Alger', 'MT-3', 'C', '', '', '', '', '', ''],
+      ['Alger', 'MT-4', 'D', '', '', 50, '', '01/01/2026', ''],
+      ['Alger', 'MT-5', 'E', '', '', 50, 'H2V', '', '']] }, 'intervenants');
     const m = preparerImport(lec, ctx()).erreurs.map((e) => e.message);
-    expect(m.some((x) => /« MT-1 » apparaît plusieurs fois/.test(x))).toBe(true);
+    expect(m.some((x) => /Unité.*valeur obligatoire/.test(x))).toBe(true);
+    expect(m.some((x) => /« Oran » diffère de la ligne 3/.test(x))).toBe(true);
     expect(m.some((x) => /obligatoire pour un nouvel intervenant/.test(x))).toBe(true);
-    expect(m.some((x) => /« MT-9 » est introuvable/.test(x))).toBe(true);
+    expect(m.some((x) => /intitulé manquant/.test(x))).toBe(true);
+    expect(m.some((x) => /obligatoire quand une habilitation est indiquée/.test(x))).toBe(true);
   });
-  it('ajoute des habilitations à un intervenant existant sans toucher à ses congés', async () => {
+  it('intervenant existant : habilitations ajoutées sans toucher aux congés ; unité changée seulement en mise à jour', async () => {
     const ex = { mat: 'MT-1', nom: 'A', poste: 'x', role: 'Technicien', taux: 10, habs: [{ i: 'H2V', date: '2025-01-01', m: 12 }], conges: [{ du: '2026-08-01', au: '2026-08-15' }] };
-    const lec = await lire({ 'Habilitations': [['Matricule *', 'Habilitation *', 'Date de la dernière habilitation *'], ['MT-1', 'H2V', '01/01/2026'], ['MT-1', 'B2', '01/02/2026']] });
+    const lec = await lire({ 'Intervenants et habilitations': [IH, ['Oran', 'MT-1', '', '', '', '', 'H2V', '01/01/2026', ''], ['Oran', 'MT-1', '', '', '', '', 'B2', '01/02/2026', '']] }, 'intervenants');
     const p = preparerImport(lec, ctx({ intervenants: [ex] }));
     const r = p.collections.intervenants[0];
     expect(r.ecrase).toBe(true);
     expect(r.data.habs.map((h) => h.i)).toEqual(['H2V', 'B2']);
-    expect(r.data.habs[0].date).toBe('2025-01-01');          // ligne existante laissée telle quelle en mode « ignorer »
+    expect(r.data.habs[0].date).toBe('2025-01-01');
+    expect(r.data.unit).toBeUndefined();
+    expect(p.avertissements[0].message).toMatch(/sans unité/);
     expect(r.data.conges).toHaveLength(1);
     const maj = preparerImport(lec, ctx({ intervenants: [ex] }), { onConflict: 'update' });
+    expect(maj.collections.intervenants[0].data).toMatchObject({ unit: 'Oran', nom: 'A' });
     expect(maj.collections.intervenants[0].data.habs[0].date).toBe('2026-01-01');
+  });
+  it('dans l\'import général, une ancienne feuille Intervenants est ignorée avec un message', async () => {
+    const p = preparerImport(await lire({ 'Intervenants': [['Matricule *', 'Nom *'], ['MT-1', 'A']], 'Organismes': [['Organisme *'], ['VERITAS']] }), ctx());
+    expect(p.collections.intervenants).toBeUndefined();
+    expect(p.avertissements[0].message).toMatch(/Intervenants et habilitations/);
+  });
+});
+
+const MH = ['Unité *', 'Désignation *', 'Date d\'étalonnage', 'Date de péremption', 'Organisme d\'étalonnage'];
+const CH = ['Unité *', 'Équipement *', 'Organisme de contrôle', 'Périodicité', 'Statut'];
+describe('imports séparés : appareils de mesure et contrôles réglementaires', () => {
+  it('modèles d\'une seule feuille, colonne Unité en tête', () => {
+    for (const [type, nom] of [['mesures', 'Appareils de mesure'], ['controles', 'Contrôles réglementaires']]) {
+      const wb = genererModele(ExcelJS, ctx(), type);
+      expect(wb.worksheets.map((w) => w.name)).toEqual([nom, 'Aide et valeurs']);
+      expect(wb.worksheets[0].getCell('A1').value).toBe('Unité *');
+      expect(IMPORTS[type].uneFeuille).toBe(true);
+    }
+  });
+  it('chaque appareil / contrôle va dans son unité ; reconnu par unité au rejeu', async () => {
+    const lec = await lire({ 'Feuil1': [MH, ['Alger', 'Pied à coulisse', '01/02/2026', '01/02/2027', ''], ['Oran', 'Pied à coulisse', '', '', '']] }, 'mesures');
+    const p = preparerImport(lec, ctx({ mesures: [{ code: 'M-03', nom: 'x' }] }));
+    expect(p.erreurs).toEqual([]);
+    expect(p.collections.mesures.map((r) => [r.id, r.data.unit])).toEqual([['M-04', 'Alger'], ['M-05', 'Oran']]);
+    const p2 = preparerImport(lec, ctx({ mesures: p.collections.mesures.map((r) => r.data) }));
+    expect(Object.keys(p2.collections)).toEqual([]);
+    const lc = await lire({ 'Contrôles réglementaires': [CH, ['Sétif', 'Pont roulant', 'APAVE', 'semestrielle', '']] }, 'controles');
+    const c = preparerImport(lc, ctx({ controles: [{ code: 'R-05', nom: 'y', organisme: '' }] }));
+    expect(c.collections.controles[0]).toMatchObject({ id: 'R-06', data: { unit: 'Sétif', periodicite: 'Semestrielle', statut: 'À contrôler', organisme: 'APAVE' } });
+  });
+  it('unité obligatoire et contrôlée', async () => {
+    const p = preparerImport(await lire({ 'Appareils de mesure': [MH, ['', 'A', '', '', ''], ['Paris', 'B', '', '', '']] }, 'mesures'), ctx());
+    expect(p.erreurs.map((e) => e.ligne)).toEqual([2, 3]);
   });
 });
 
@@ -399,8 +451,6 @@ describe('prestataires, organismes, appareils de mesure, contrôles', () => {
     const lec = await lire({
       'Prestataires': [['Prestataire *', 'Taux horaire (DA/h)', 'Début du contrat', 'Fin du contrat', 'Cahier des charges', 'Systèmes (codes séparés par ;)'], ['SOTEMA', 2000, '01/01/2026', '31/12/2027', 'validé', 'MR; cfo'], ['ENIEM', 1500, '', '', '', 'Billettique']],
       'Organismes': [['Organisme *', 'Domaines (séparés par ;)'], ['VERITAS', 'Étalonnage'], ['APAVE', '']],
-      'Appareils de mesure': [['Désignation *', 'Date d\'étalonnage', 'Date de péremption', 'Organisme d\'étalonnage'], ['Pied à coulisse', '01/02/2026', '01/02/2027', 'VERITAS']],
-      'Contrôles réglementaires': [['Équipement *', 'Organisme de contrôle', 'Périodicité', 'Statut'], ['Pont roulant', 'APAVE', 'semestrielle', '']],
     });
     const p = preparerImport(lec, ctx({ prestataires: [{ mat: 'EXT-04', nom: 'Autre' }], organismes: [{ code: 'ORG-02', nom: 'ALGERAC', domaines: ['Étalonnage'] }], mesures: [{ code: 'M-03', nom: 'x' }], controles: [{ code: 'R-05', nom: 'y', organisme: '' }] }));
     expect(p.erreurs).toEqual([]);
@@ -409,28 +459,26 @@ describe('prestataires, organismes, appareils de mesure, contrôles', () => {
     expect(p.collections.organismes.map((r) => r.id)).toEqual(['ORG-03', 'ORG-04']);
     expect(p.collections.organismes[0].data.domaines).toEqual(['Étalonnage']);
     expect(p.collections.organismes[1].data.domaines).toEqual(['Contrôle réglementaire', 'Étalonnage']);   // défaut de l'application
-    expect(p.collections.mesures[0]).toMatchObject({ id: 'M-04' });
-    expect(p.avertissements).toEqual([]);                                  // VERITAS et APAVE sont dans le fichier
-    expect(p.collections.controles[0]).toMatchObject({ id: 'R-06' });
-    expect(p.collections.controles[0].data).toMatchObject({ periodicite: 'Semestrielle', statut: 'À contrôler', organisme: 'APAVE' });
+    expect(p.avertissements).toEqual([]);
   });
   it('avertit (sans bloquer) pour un organisme inconnu ; refuse les dates incohérentes et systèmes inconnus', async () => {
     const lec = await lire({
-      'Appareils de mesure': [['Désignation *', 'Date d\'étalonnage', 'Date de péremption', 'Organisme d\'étalonnage'], ['A', '01/02/2026', '01/02/2027', 'INCONNU'], ['B', '01/02/2027', '01/02/2026', '']],
       'Prestataires': [['Prestataire *', 'Taux horaire (DA/h)', 'Systèmes (codes séparés par ;)'], ['P', 10, 'NIMPORTE'], ['Q', 10, ''], ['R', '', 'MR']],
     });
     const p = preparerImport(lec, ctx());
-    expect(p.avertissements).toHaveLength(1);
-    expect(p.avertissements[0].message).toMatch(/organisme « INCONNU » inconnu/);
-    expect(p.erreurs.map((e) => e.ligne).sort()).toEqual([3, 2, 3, 4].sort());
+    expect(p.erreurs.map((e) => e.ligne).sort()).toEqual([2, 3, 4]);
+    const lm = await lire({ 'Appareils de mesure': [MH, ['Alger', 'A', '01/02/2026', '01/02/2027', 'INCONNU'], ['Alger', 'B', '01/02/2027', '01/02/2026', '']] }, 'mesures');
+    const pm = preparerImport(lm, ctx());
+    expect(pm.avertissements).toHaveLength(1);
+    expect(pm.avertissements[0].message).toMatch(/organisme « INCONNU » inconnu/);
     expect(p.erreurs.some((e) => /système inconnu/.test(e.message))).toBe(true);
-    expect(p.erreurs.some((e) => /postérieure à la date d'étalonnage/.test(e.message))).toBe(true);
+    expect(pm.erreurs.some((e) => /postérieure à la date d'étalonnage/.test(e.message))).toBe(true);
   });
   it('rejeu : tout est reconnu par nom, aucun doublon', async () => {
-    const lec = await lire({ 'Organismes': [['Organisme *'], ['VERITAS'], ['APAVE']], 'Appareils de mesure': [['Désignation *'], ['Pied à coulisse']] });
+    const lec = await lire({ 'Organismes': [['Organisme *'], ['VERITAS'], ['APAVE']] });
     const p1 = preparerImport(lec, ctx());
-    const org = p1.collections.organismes.map((r) => r.data), mes = p1.collections.mesures.map((r) => r.data);
-    const p2 = preparerImport(lec, ctx({ organismes: org, mesures: mes }));
+    const org = p1.collections.organismes.map((r) => r.data);
+    const p2 = preparerImport(lec, ctx({ organismes: org }));
     expect(Object.keys(p2.collections)).toEqual([]);
     expect(p2.resume.every((r) => r.nouveaux === 0 && r.existants > 0)).toBe(true);
   });
