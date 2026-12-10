@@ -1,5 +1,30 @@
 # Journal des modifications
 
+## Non publié — Contrôles réglementaires et étalonnages : certificats, délais, états automatiques
+- **Certificats à chaque périodicité** (contrôles réglementaires et appareils de mesure) : date de réalisation effective, organisme ou
+  prestataire, n° de certificat, résultat (conforme / non conforme), validité, date du prochain contrôle, commentaire, 1 à 5 fichiers
+  (PDF, JPG, PNG ; 10 Mo maximum chacun, réglable par `CERTIFICAT_MAX_MO`). Le type de fichier est reconnu par son contenu.
+  Consultation et téléchargement depuis la fiche de l'équipement. Chaque ajout garde l'utilisateur, la date et l'heure.
+- **Historique non modifiable** : table `certificats` en ajout seul (aucune route de modification / suppression, fichiers figés,
+  trigger SQL qui refuse UPDATE / DELETE même par accès direct à la base). Journal `controle_journal` idem.
+- **Respect des délais** : par périodicité, « Réalisé dans les délais », « Réalisé en retard de N jours », « Non réalisé »
+  (échéance dépassée sans certificat). **Indicateur Direction** (Indicateurs → Tableau de bord) : taux réalisé dans les délais,
+  détail contrôles / étalonnages, liste des échéances non réalisées. API `GET /api/certificats/synthese`.
+- **États automatiques** : `Conforme` → `À contrôler` à la date de contrôle (minuit, heure `CONTROLES_FUSEAU`, Africa/Algiers par
+  défaut) → `Contrôle expiré` (tolérance `CONTROLE_TOLERANCE_JOURS`, 30 par défaut, ou validité du certificat terminée). Nouveau
+  certificat : retour à `Conforme` (ou `Non conforme` si tel est le résultat) et nouvelle échéance = date de réalisation + périodicité
+  (ou date saisie). État calculé **par le serveur** (jamais saisi) : tâche planifiée quotidienne + rattrapage au démarrage, et à
+  chaque enregistrement. Chaque changement est inscrit dans le journal (ancien état, nouvel état, date, cause).
+- **« Périmé » → « Contrôle expiré »** partout (listes, fiches, exports, import Excel, alertes). Migration 012 sans perte
+  (version et date de modification avancées pour que les postes se rechargent). Anciens libellés acceptés à l'import.
+- **Date de prochain contrôle obligatoire** sur chaque équipement soumis à contrôle (les appareils de mesure reprennent leur
+  « date de péremption » comme prochain étalonnage ; champ historique conservé). Colonne « Date du prochain contrôle » à l'import Excel.
+- **Alertes** au responsable maintenance (responsable système, administrateur UO, module Matériaux requis) à 30 / 15 / 7 jours,
+  puis à chaque passage à « À contrôler » / « Contrôle expiré », et à chaque certificat non conforme. Une seule alerte par palier.
+- **Droits** : ajout par le responsable maintenance et le technicien habilité (profil Technicien auquel le super administrateur
+  donne le module « Gestion et suivi des matériaux »), consultation par la Direction. Revérifiés par le serveur.
+- Tests : 8 scénarios serveur (`api.test.mjs`) et `certificatsControle.test.jsx` ; `server/public/` et `web/dist-demo/` recompilés.
+
 ## Non publié — TMP par tâches, régularisation des tâches « Non OK »
 - **TMP par nombre de tâches** : tâches préventives effectuées (OK) ÷ tâches des OT préventifs générés (hors annulés).
   Un OT sans liste de tâches compte pour une tâche (effectuée s'il est clôturé). Écran Indicateurs, export et définition mis à jour.

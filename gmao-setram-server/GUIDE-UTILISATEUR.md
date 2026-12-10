@@ -183,6 +183,19 @@ Chaque écran a un bouton **Exporter Excel**.
 
 - **Codification** : `SYSTÈME.UNITÉ.SOUS-SYSTÈME.N°`, par exemple `CFA.ALG.SLT.01`.
 - Les appareils de mesure, contrôles réglementaires et organismes sont dans le module **Gestion et suivi des matériaux**.
+
+### Contrôles réglementaires et étalonnages : certificats et états
+
+- Chaque équipement soumis à contrôle a une **date de prochain contrôle** (obligatoire) et une périodicité.
+- Son **état est automatique** : *Conforme* avant la date ; *À contrôler* à partir de la date (à minuit) ; *Contrôle expiré* quand le délai
+  de tolérance est dépassé ou que la validité du certificat est terminée. Vous ne le modifiez pas.
+- Dans la fiche de l'équipement, **Historique des contrôles et certificats** → **+ Enregistrer un contrôle réalisé** : date de réalisation,
+  organisme, n° de certificat, résultat, validité, prochain contrôle (calculé selon la périodicité, modifiable) et fichiers PDF / JPG / PNG
+  (10 Mo maximum). L'équipement repasse alors à *Conforme* avec sa nouvelle échéance.
+- Chaque ligne indique **Réalisé dans les délais**, **Réalisé en retard de N jours** ou **Non réalisé**, qui l'a ajouté et quand ;
+  les fichiers se **consultent** et se **téléchargent**. Un certificat enregistré **ne se modifie plus** : on ajoute le suivant.
+- Qui peut ajouter : le responsable maintenance et le technicien habilité ; la Direction consulte. Le taux de contrôles réalisés dans les
+  délais est dans *Indicateurs → Tableau de bord*.
 - **Clic** sur un équipement : fiche (caractéristiques, constructeur, fournisseurs, sous-équipements). **Clic droit** : créer une DI.
 - **Étiquettes QR** : planche imprimable des QR codes de l'unité, à coller sur les équipements.
 
