@@ -4,7 +4,8 @@ import {ORG_DOM} from "../constantes.js";
 import {MAX_ETIQUETTES,imprimerEtiquettesQr} from "../etiquettes.js";
 import {noeudsSelectionnables} from "../lib/arbre.js";
 import {exporterXlsx} from "../excel.js";
-import {PERIODICITES,dateFr,dateValide,infoEtat} from "../lib/controles.js";
+import {MAX_FICHIERS_PAR_CERTIFICAT,PERIODICITES,RESULTATS,dateFr,dateValide,infoEtat,nouvelUuid,tailleFr} from "../lib/controles.js";
+import {api} from "../api.js";
 import {UNIT_ABBR} from "../lib/unites.js";
 import {codeSysteme,codeSousSysteme,champsNoeud,nomComposeNoeud} from "../lib/arbre.js";
 import {enfantsDe,cleNiveauProfondeur,libelleProfondeur,prochainCodeEnfant} from "../../../server/src/arbre-core.js";
@@ -362,11 +363,73 @@ export function SubSystemForm({modal,onSubmit}){
  </div>);
 }
 
+
+// Premier certificat (contrôle réglementaire ou étalonnage) : joint à la fiche dès sa création.
+// Les fichiers sont déposés dès leur choix (rattachés à l'identifiant du futur certificat) ; le certificat est enregistré par le parent après la fiche.
+const TYPES_CERT=["application/pdf","image/jpeg","image/png"];
+const extCertOk=(f)=>TYPES_CERT.includes(f.type)||/\.(pdf|jpe?g|png)$/i.test(f.name||"");
+function useCertificatInitial(collection,tailleMaxMo=10){
+ const id=React.useRef(nouvelUuid());
+ const [c,setC]=useState({numero:"",resultat:"conforme",dateValidite:""});
+ const [fichiers,setFichiers]=useState([]); const [envoi,setEnvoi]=useState(false); const [err,setErr]=useState("");
+ async function choisir(e){
+  const liste=[...(e.target.files||[])]; e.target.value=""; if(!liste.length) return; setErr("");
+  let n=fichiers.length;
+  for(const fic of liste){
+   if(n>=MAX_FICHIERS_PAR_CERTIFICAT){setErr("Maximum "+MAX_FICHIERS_PAR_CERTIFICAT+" fichiers.");break;}
+   if(!extCertOk(fic)){setErr("« "+fic.name+" » : format non accepté (PDF, JPG ou PNG).");continue;}
+   if(fic.size>tailleMaxMo*1048576){setErr("« "+fic.name+" » : fichier trop volumineux (maximum "+tailleMaxMo+" Mo).");continue;}
+   setEnvoi(true);
+   try{const r=await api.uploadCertificat(collection,id.current,fic,fic.name); setFichiers(l=>[...l,r]); n++;}
+   catch(x){setErr(x.network?"Serveur injoignable : fichier non envoyé.":x.message);}
+   setEnvoi(false);
+  }
+ }
+ async function retirer(fid){try{await api.deleteFile(fid);setFichiers(l=>l.filter(x=>x.id!==fid));}catch(x){setErr(x.message);}}
+ return {id:id.current,c,setC,fichiers,envoi,err,setErr,choisir,retirer};
+}
+function BlocCertificatInitial({cert,titre,champDate}){
+ const inp="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1";
+ const {c,setC,fichiers,envoi,err,choisir,retirer}=cert;
+ return (<div className="rounded-lg border border-slate-600 bg-slate-900/40 p-3 mt-3" data-testid="certificat-initial">
+  <div className="text-sm font-medium text-slate-100">{titre}</div>
+  <div className="text-xs text-slate-500 mb-1">{champDate}</div>
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+   <Field label="Numéro du certificat *"><input value={c.numero} onChange={e=>setC({...c,numero:e.target.value})} aria-label="Numéro du certificat" placeholder="ex: APV-2026-01234" className={inp}/></Field>
+   <Field label="Résultat *"><select value={c.resultat} onChange={e=>setC({...c,resultat:e.target.value})} aria-label="Résultat" className={inp}>{RESULTATS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></Field>
+   <Field label="Validité du certificat (jusqu'au)"><input type="date" value={c.dateValidite} onChange={e=>setC({...c,dateValidite:e.target.value})} aria-label="Validité du certificat" className={inp}/></Field>
+  </div>
+  <div className="mt-2">
+   <div className="text-xs text-slate-400 mb-1">Fichier du certificat * (PDF, JPG, PNG)</div>
+   <label className="inline-block px-3 py-1.5 rounded-lg text-sm bg-slate-700 hover:bg-slate-600 text-slate-100 cursor-pointer">📎 Joindre le fichier
+    <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="hidden" onChange={choisir} disabled={envoi} aria-label="Joindre le fichier du certificat"/></label>
+   <ul className="mt-2 space-y-1">{fichiers.map(x=><li key={x.id} className="text-xs text-slate-300 flex items-center gap-2" data-testid="fichier-brouillon">
+    <span>📄 {x.name}</span><span className="text-slate-500">{tailleFr(x.size)}</span>
+    <button type="button" className="text-rose-400" aria-label={"Retirer "+x.name} onClick={()=>retirer(x.id)}>✕ Retirer</button></li>)}</ul>
+   {envoi&&<div className="text-xs text-slate-400 mt-1">Envoi du fichier…</div>}
+   {err&&<div role="alert" className="text-xs text-rose-300 mt-1">{err}</div>}
+  </div>
+ </div>);
+}
+// Contrôle commun aux deux fiches : message d'erreur ou chaîne vide
+function erreurCertificatInitial(cert,dateRealisation,prochain,organisme){
+ const auj=new Date().toISOString().slice(0,10);
+ if(!dateValide(dateRealisation)) return "Renseignez la date de réalisation du premier contrôle.";
+ if(dateRealisation>auj) return "La date de réalisation ne peut pas être dans le futur.";
+ if(dateValide(prochain)&&prochain<=dateRealisation) return "La date du prochain contrôle doit être postérieure à la date de réalisation.";
+ if(!String(organisme||"").trim()) return "Choisissez l'organisme qui a réalisé le contrôle.";
+ if(!cert.c.numero.trim()) return "Le numéro du certificat est obligatoire.";
+ if(cert.c.dateValidite&&(!dateValide(cert.c.dateValidite)||cert.c.dateValidite<dateRealisation)) return "La validité du certificat ne peut pas précéder la date de réalisation.";
+ if(!cert.fichiers.length) return "Joignez le fichier du premier certificat (PDF, JPG ou PNG).";
+ return "";
+}
+
 export function MesureForm({modal,count,organismes,onSubmit}){
  const isEdit=modal.mode==="edit"; const it=isEdit?modal.item:null;
  const code=isEdit?it.code:"M-"+String(count+1).padStart(2,"0");
  const [f,setF]=useState({nom:it?it.nom:"",etalonnage:it?it.etalonnage:new Date().toISOString().slice(0,10),prochainControle:it?(it.prochainControle||it.peremption||""):"",periodicite:it?(it.periodicite||"Annuelle"):"Annuelle",organisme:it?it.organisme:""});
  const [err,setErr]=useState("");
+ const cert=useCertificatInitial("mesures");
  const dateCls="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1";
  const PER=PERIODICITES.map(([n])=>n); if(f.periodicite&&!PER.includes(f.periodicite)) PER.push(f.periodicite);
  return (<div>
@@ -380,16 +443,21 @@ export function MesureForm({modal,count,organismes,onSubmit}){
   </div>
   {(()=>{const opts=(organismes||[]).filter(o=>(o.domaines||[]).includes("Étalonnage")).map(o=>o.nom); if(f.organisme&&!opts.includes(f.organisme)) opts.push(f.organisme);
    return <Field label="Organisme d'étalonnage (vérificateur)"><select value={f.organisme} onChange={e=>setF({...f,organisme:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1"><option value="">— Choisir un organisme —</option>{opts.map(x=><option key={x}>{x}</option>)}</select>{opts.length===0&&<div className="text-xs text-slate-500 mt-1">Aucun organisme d'étalonnage : ajoutez-en dans l'onglet « Organismes ».</div>}</Field>;})()}
+  {!isEdit&&<BlocCertificatInitial cert={cert} titre="Certificat du premier étalonnage" champDate="Date de réalisation = « Dernier étalonnage » ci-dessus. Le fichier est conservé dans l'historique de l'appareil."/>}
   {err && <div role="alert" className="text-xs text-rose-400 text-right mt-1">{err}</div>}
-  <div className="flex justify-end mt-3"><Btn onClick={()=>{ if(!dateValide(f.prochainControle)){setErr("Renseignez la date du prochain étalonnage.");return;} onSubmit({code,...f,peremption:f.prochainControle}); }}>{isEdit?"Enregistrer":"Ajouter l'appareil"}</Btn></div>
+  <div className="flex justify-end mt-3"><Btn disabled={cert.envoi} onClick={()=>{ if(!dateValide(f.prochainControle)){setErr("Renseignez la date du prochain étalonnage.");return;}
+   if(isEdit){ onSubmit({code,...f,peremption:f.prochainControle}); return; }
+   const e=erreurCertificatInitial(cert,f.etalonnage,f.prochainControle,f.organisme); if(e){setErr(e);return;}
+   setErr(""); onSubmit({code,...f,peremption:f.prochainControle},{certificat:{id:cert.id,collection:"mesures",code,dateRealisation:f.etalonnage,organisme:f.organisme,numero:cert.c.numero.trim(),resultat:cert.c.resultat,dateValidite:cert.c.dateValidite,dateProchainControle:f.prochainControle}}); }}>{isEdit?"Enregistrer":"Ajouter l'appareil"}</Btn></div>
  </div>);
 }
 
 export function CtrlForm({modal,list,organismes,equipements,onSubmit}){
  const isEdit=modal.mode==="edit"; const it=isEdit?modal.item:null;
  const code=isEdit?it.code:"R-"+String((list.reduce((m,c)=>Math.max(m,parseInt(String(c.code).slice(2),10)||0),0))+1).padStart(2,"0");
- const [f,setF]=useState({nom:it?it.nom:"",organisme:it?it.organisme:"",periodicite:it?it.periodicite:"Annuelle",prochainControle:it?(it.prochainControle||""):""});
+ const [f,setF]=useState({nom:it?it.nom:"",organisme:it?it.organisme:"",periodicite:it?it.periodicite:"Annuelle",dernierControle:new Date().toISOString().slice(0,10),prochainControle:it?(it.prochainControle||""):""});
  const [err,setErr]=useState("");
+ const cert=useCertificatInitial("controles");
  const sel="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1";
  const PER=PERIODICITES.map(([n])=>n); if(f.periodicite&&!PER.includes(f.periodicite)) PER.push(f.periodicite);
  return (<div>
@@ -400,11 +468,17 @@ export function CtrlForm({modal,list,organismes,equipements,onSubmit}){
    return <Field label="Organisme de contrôle"><select value={f.organisme} onChange={e=>setF({...f,organisme:e.target.value})} className={sel}><option value="">— Choisir un organisme —</option>{opts.map(x=><option key={x}>{x}</option>)}</select>{opts.length===0&&<div className="text-xs text-slate-500 mt-1">Aucun organisme de contrôle : ajoutez-en dans l'onglet « Organismes ».</div>}</Field>;})()}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
    <Field label="Périodicité légale"><select value={f.periodicite} onChange={e=>setF({...f,periodicite:e.target.value})} className={sel}>{PER.map(x=><option key={x}>{x}</option>)}</select></Field>
+   {!isEdit&&<Field label="Dernier contrôle (premier certificat) *"><input type="date" aria-label="Date du dernier contrôle" value={f.dernierControle} onChange={e=>setF({...f,dernierControle:e.target.value})} className={sel}/></Field>}
    <Field label="Prochain contrôle *"><input type="date" aria-label="Date du prochain contrôle" value={f.prochainControle} onChange={e=>setF({...f,prochainControle:e.target.value})} className={sel}/></Field>
    <Field label="État (automatique)"><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
   </div>
-  {err && <div className="text-xs text-rose-400 text-right mt-1">{err}</div>}
-  <div className="flex justify-end mt-3"><Btn onClick={()=>{ if(!f.nom.trim()){setErr("Renseignez l'équipement.");return;} if(!dateValide(f.prochainControle)){setErr("Renseignez la date du prochain contrôle.");return;} onSubmit({code,...f,nom:f.nom.trim()}); }}>{isEdit?"Enregistrer":"Ajouter le contrôle"}</Btn></div>
+  {!isEdit&&<BlocCertificatInitial cert={cert} titre="Certificat du premier contrôle" champDate="Date de réalisation = « Dernier contrôle » ci-dessus. Le fichier est conservé dans l'historique de l'équipement."/>}
+  {err && <div role="alert" className="text-xs text-rose-400 text-right mt-1">{err}</div>}
+  <div className="flex justify-end mt-3"><Btn disabled={cert.envoi} onClick={()=>{ if(!f.nom.trim()){setErr("Renseignez l'équipement.");return;} if(!dateValide(f.prochainControle)){setErr("Renseignez la date du prochain contrôle.");return;}
+   const {dernierControle,...fiche}=f;
+   if(isEdit){ onSubmit({code,...fiche,nom:f.nom.trim()}); return; }
+   const e=erreurCertificatInitial(cert,dernierControle,f.prochainControle,f.organisme); if(e){setErr(e);return;}
+   setErr(""); onSubmit({code,...fiche,nom:f.nom.trim()},{certificat:{id:cert.id,collection:"controles",code,dateRealisation:dernierControle,organisme:f.organisme,numero:cert.c.numero.trim(),resultat:cert.c.resultat,dateValidite:cert.c.dateValidite,dateProchainControle:f.prochainControle}}); }}>{isEdit?"Enregistrer":"Ajouter le contrôle"}</Btn></div>
  </div>);
 }
 
