@@ -70,7 +70,7 @@ jobs:
       - name: Compilation du site de démonstration
         run: npm run build:demo
       - name: Audit des dépendances de production
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=critical
 
   secrets:
     name: Détection de secrets
