@@ -7,6 +7,7 @@ import {frDate} from "../lib/dates.js";
 import {optimiserMaintenance,OPTI_SEUILS_DEFAUT} from "../lib/optimisation.js";
 import {predireMaintenance} from "../lib/predictif.js";
 import {ParametresKpi} from "./ParametresKpi.jsx";
+import {CarteControlesDelais} from "./CertificatsControle.jsx";
 import {KPI_CRIT,KPI_NORME_DEFAUT,KPI_PARETO_CRITERES,KPI_SEUILS,kpiParamsFusion,kpiAmdec,kpiCalc,kpiChargeCouts,kpiCollect,kpiEquipements,kpiIsNew,kpiObj,kpiPareto,kpiParetoEquipements,kpiPeriode,kpiRH,kpiRating,kpiStatus,kpiStock} from "../lib/kpi.js";
 import {UNITS} from "../lib/unites.js";
 import {Btn,Card,ExportBtn,Field,Inp,Modal,Segment,SubTabs} from "../ui/base.jsx";
@@ -312,6 +313,7 @@ export function IndicateursPage({unit,unitesRH,disTous,btsTous,planningTous,equi
   </Card>
   <SubTabs value={sub} onChange={setSub} items={SUBS.map(s=>[s,s])}/>
 
+  {sub==="Tableau de bord" && <CarteControlesDelais/>}
   {sub==="Tableau de bord" && <GraphiquesKPI kpiOk={kpiOk} pieces={pieces} unit={unit} dis={dis} bts={bts} planning={planning} equipements={equipements} per={per} start={start} end={end} parcMode={parcMode} flt={flt} fSys={fSys} subOpts={subOpts} sysOpts={sysOpts} K={K} O={O} eqRows={eqRows} unites={unites} effPeriode={effPeriode} chargeMois={chargeMois}/>}
   {sub==="Synthèse" && <div className="space-y-4">
    <div className="flex justify-between items-center"><div className="text-xs text-slate-500">{K.nbDI} DI correctives · {K.nbBTPrev} OT préventifs sur la période{K.nbPerturb>0?" · "+K.nbPerturb+" avec perturbation d'exploitation":""}</div><ExportBtn onClick={exportSynthese}/></div>

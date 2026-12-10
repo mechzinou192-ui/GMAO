@@ -4,7 +4,7 @@ import {ORG_DOM} from "../constantes.js";
 import {MAX_ETIQUETTES,imprimerEtiquettesQr} from "../etiquettes.js";
 import {noeudsSelectionnables} from "../lib/arbre.js";
 import {exporterXlsx} from "../excel.js";
-import {expStatus} from "../lib/echeances.js";
+import {PERIODICITES,dateFr,dateValide,infoEtat} from "../lib/controles.js";
 import {UNIT_ABBR} from "../lib/unites.js";
 import {codeSysteme,codeSousSysteme,champsNoeud,nomComposeNoeud} from "../lib/arbre.js";
 import {enfantsDe,cleNiveauProfondeur,libelleProfondeur,prochainCodeEnfant} from "../../../server/src/arbre-core.js";
@@ -77,14 +77,14 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
  };
  const exportArbo=()=>{
   if(tab==="mesure") return exporterXlsx({fichier:"Appareils_de_Mesure",feuilles:[{nom:"Appareils de mesure",titre:"Appareils de Mesure & Métrologie",
-   colonnes:[{h:"Code"},{h:"Désignation"},{h:"Date étalonnage",t:"date"},{h:"Date péremption",t:"date"},{h:"Organisme vérificateur"},{h:"État"}],
-   lignes:mesureList.map(m=>[m.code,m.nom,m.etalonnage,m.peremption,m.organisme,expStatus(m.peremption).c])}]});
+   colonnes:[{h:"Code"},{h:"Désignation"},{h:"Dernier étalonnage",t:"date"},{h:"Prochain étalonnage",t:"date"},{h:"Périodicité"},{h:"Organisme vérificateur"},{h:"État"}],
+   lignes:mesureList.map(m=>[m.code,m.nom,m.etalonnage,m.prochainControle||m.peremption,m.periodicite||"",m.organisme,infoEtat(m.statut).c])}]});
   if(tab==="org") return exporterXlsx({fichier:"Organismes",feuilles:[{nom:"Organismes",titre:"Organismes de contrôle et d'étalonnage",
    colonnes:[{h:"Code"},{h:"Organisme"},{h:"Domaines"},{h:"Contact"},{h:"Téléphone"},{h:"Email"}],
    lignes:organismes.map(o=>[o.code,o.nom,(o.domaines||[]).join(" / "),o.contact||"",o.tel||"",o.email||""])}]});
   if(tab==="ctrl") return exporterXlsx({fichier:"Controles_Reglementaires",feuilles:[{nom:"Contrôles réglementaires",titre:"Équipements soumis au Contrôle Réglementaire",
-   colonnes:[{h:"Code"},{h:"Équipement"},{h:"Organisme de contrôle"},{h:"Périodicité légale"},{h:"Statut / Registre sécurité"}],
-   lignes:ctrlList.map(c=>[c.code,c.nom,c.organisme,c.periodicite,c.statut])}]});
+   colonnes:[{h:"Code"},{h:"Équipement"},{h:"Organisme de contrôle"},{h:"Périodicité légale"},{h:"Dernier contrôle",t:"date"},{h:"Prochain contrôle",t:"date"},{h:"État"}],
+   lignes:ctrlList.map(c=>[c.code,c.nom,c.organisme,c.periodicite,c.dernierControle||"",c.prochainControle||"",infoEtat(c.statut).c])}]});
   const eqs=equipements.filter(e=>e.unit===unit&&e.system!=="MESURE"&&e.system!=="CTRL");
   const nomSys=(c)=>{const x=systemsList.find(y=>y[0]===c);return c+(x?" — "+x[1]:"");};
   const nomSub=(sys,c)=>{const x=(treeStruct[sys]||[]).find(y=>y.code===c);return c+(x?" — "+x.sub:"");};
@@ -170,10 +170,10 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
    <h2 className="font-semibold text-slate-100 mb-2">Appareils de Mesure & Métrologie</h2>
    <div className="text-xs text-slate-500 mb-2">Cliquez sur une ligne pour voir/modifier sa fiche.</div>
    <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Désignation</th><th>Date étalonnage</th><th>Date péremption</th><th>Organisme vérificateur</th><th>État</th><th></th></tr></thead>
-    <tbody>{mesureList.map(m=>{const s=expStatus(m.peremption);return(<tr key={m.code} onClick={()=>onEditMesure(m)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
+    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Désignation</th><th>Dernier étalonnage</th><th>Prochain étalonnage</th><th>Organisme vérificateur</th><th>État</th><th></th></tr></thead>
+    <tbody>{mesureList.map(m=>{const s=infoEtat(m.statut);return(<tr key={m.code} onClick={()=>onEditMesure(m)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
      <td className="py-1.5">{m.code}</td><td>{m.nom}</td><td className="text-xs text-slate-400">{m.etalonnage}</td>
-     <td className="text-xs text-slate-400">{m.peremption}</td><td className="text-xs text-slate-400">{m.organisme}</td>
+     <td className="text-xs text-slate-400">{m.prochainControle||m.peremption}</td><td className="text-xs text-slate-400">{m.organisme}</td>
      <td><span className={"px-2 py-0.5 rounded-full text-xs "+s.cl}>{s.c}</span></td>
      {onSupprimerMesure && <td className="text-right"><button type="button" aria-label={"Supprimer "+m.code} title="Supprimer (erreur de saisie)" className="text-rose-400 hover:text-rose-300 px-2 text-xs" onClick={(ev)=>{ev.stopPropagation();onSupprimerMesure(m);}}>✕ Supprimer</button></td>}
     </tr>);})}</tbody>
@@ -184,11 +184,12 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
    <h2 className="font-semibold text-slate-100 mb-2">Équipements soumis au Contrôle Réglementaire</h2>
    <div className="text-xs text-slate-500 mb-2">Cliquez sur une ligne pour voir/modifier sa fiche.</div>
    <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Équipement</th><th>Organisme de contrôle</th><th>Périodicité légale</th><th>Statut / Registre sécurité</th><th></th></tr></thead>
+    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Équipement</th><th>Organisme de contrôle</th><th>Périodicité légale</th><th>Prochain contrôle</th><th>État</th><th></th></tr></thead>
     <tbody>{ctrlList.map(c=><tr key={c.code} onClick={()=>onEditCtrl(c)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
      <td className="py-1.5">{c.code}</td><td>{c.nom}</td><td className="text-xs text-slate-400">{c.organisme}</td>
      <td className="text-xs text-slate-400">{c.periodicite}</td>
-     <td><span className={"px-2 py-0.5 rounded-full text-xs "+(c.statut==="Conforme"||c.statut==="Réserves levées"?"bg-emerald-600 text-emerald-50":c.statut==="Non conforme"?"bg-rose-600 text-rose-50":"bg-amber-600 text-amber-50")}>{c.statut}</span></td>
+     <td className="text-xs text-slate-400">{dateFr(c.prochainControle)}</td>
+     <td><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(c.statut).cl}>{infoEtat(c.statut).c}</span></td>
      {onSupprimerCtrl && <td className="text-right"><button type="button" aria-label={"Supprimer "+c.code} title="Supprimer (erreur de saisie)" className="text-rose-400 hover:text-rose-300 px-2 text-xs" onClick={(ev)=>{ev.stopPropagation();onSupprimerCtrl(c);}}>✕ Supprimer</button></td>}
     </tr>)}</tbody>
    </table></div>
@@ -364,28 +365,33 @@ export function SubSystemForm({modal,onSubmit}){
 export function MesureForm({modal,count,organismes,onSubmit}){
  const isEdit=modal.mode==="edit"; const it=isEdit?modal.item:null;
  const code=isEdit?it.code:"M-"+String(count+1).padStart(2,"0");
- const [f,setF]=useState({nom:it?it.nom:"",etalonnage:it?it.etalonnage:new Date().toISOString().slice(0,10),peremption:it?it.peremption:"",organisme:it?it.organisme:""});
+ const [f,setF]=useState({nom:it?it.nom:"",etalonnage:it?it.etalonnage:new Date().toISOString().slice(0,10),prochainControle:it?(it.prochainControle||it.peremption||""):"",periodicite:it?(it.periodicite||"Annuelle"):"Annuelle",organisme:it?it.organisme:""});
+ const [err,setErr]=useState("");
+ const dateCls="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1";
+ const PER=PERIODICITES.map(([n])=>n); if(f.periodicite&&!PER.includes(f.periodicite)) PER.push(f.periodicite);
  return (<div>
   <Field label="Code"><Inp value={code} disabled className="opacity-60"/></Field>
   <Field label="Désignation"><Inp value={f.nom} onChange={e=>setF({...f,nom:e.target.value})} placeholder="ex: Multimètre Fluke 117"/></Field>
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-   <Field label="Date étalonnage"><input type="date" value={f.etalonnage} onChange={e=>setF({...f,etalonnage:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1"/></Field>
-   <Field label="Date péremption"><input type="date" value={f.peremption} onChange={e=>setF({...f,peremption:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1"/></Field>
+   <Field label="Dernier étalonnage"><input type="date" value={f.etalonnage} onChange={e=>setF({...f,etalonnage:e.target.value})} className={dateCls}/></Field>
+   <Field label="Prochain étalonnage *"><input type="date" aria-label="Date du prochain étalonnage" value={f.prochainControle} onChange={e=>setF({...f,prochainControle:e.target.value})} className={dateCls}/></Field>
+   <Field label="Périodicité"><select value={f.periodicite} onChange={e=>setF({...f,periodicite:e.target.value})} className={dateCls}>{PER.map(x=><option key={x}>{x}</option>)}</select></Field>
+   <Field label="État (automatique)"><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
   </div>
   {(()=>{const opts=(organismes||[]).filter(o=>(o.domaines||[]).includes("Étalonnage")).map(o=>o.nom); if(f.organisme&&!opts.includes(f.organisme)) opts.push(f.organisme);
    return <Field label="Organisme d'étalonnage (vérificateur)"><select value={f.organisme} onChange={e=>setF({...f,organisme:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1"><option value="">— Choisir un organisme —</option>{opts.map(x=><option key={x}>{x}</option>)}</select>{opts.length===0&&<div className="text-xs text-slate-500 mt-1">Aucun organisme d'étalonnage : ajoutez-en dans l'onglet « Organismes ».</div>}</Field>;})()}
-  <div className="flex justify-end mt-3"><Btn onClick={()=>onSubmit({code,...f})}>{isEdit?"Enregistrer":"Ajouter l'appareil"}</Btn></div>
+  {err && <div role="alert" className="text-xs text-rose-400 text-right mt-1">{err}</div>}
+  <div className="flex justify-end mt-3"><Btn onClick={()=>{ if(!dateValide(f.prochainControle)){setErr("Renseignez la date du prochain étalonnage.");return;} onSubmit({code,...f,peremption:f.prochainControle}); }}>{isEdit?"Enregistrer":"Ajouter l'appareil"}</Btn></div>
  </div>);
 }
 
 export function CtrlForm({modal,list,organismes,equipements,onSubmit}){
  const isEdit=modal.mode==="edit"; const it=isEdit?modal.item:null;
  const code=isEdit?it.code:"R-"+String((list.reduce((m,c)=>Math.max(m,parseInt(String(c.code).slice(2),10)||0),0))+1).padStart(2,"0");
- const [f,setF]=useState({nom:it?it.nom:"",organisme:it?it.organisme:"",periodicite:it?it.periodicite:"Annuelle",statut:it?it.statut:"À contrôler"});
+ const [f,setF]=useState({nom:it?it.nom:"",organisme:it?it.organisme:"",periodicite:it?it.periodicite:"Annuelle",prochainControle:it?(it.prochainControle||""):""});
  const [err,setErr]=useState("");
  const sel="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1";
- const PER=["Mensuelle","Trimestrielle","Semestrielle","Annuelle","Biennale"]; if(f.periodicite&&!PER.includes(f.periodicite)) PER.push(f.periodicite);
- const STA=["Conforme","Réserves levées","À contrôler","Non conforme"]; if(f.statut&&!STA.includes(f.statut)) STA.push(f.statut);
+ const PER=PERIODICITES.map(([n])=>n); if(f.periodicite&&!PER.includes(f.periodicite)) PER.push(f.periodicite);
  return (<div>
   <Field label="Code"><Inp value={code} disabled className="opacity-60"/></Field>
   <Field label="Équipement"><Inp list="ctrl-eq-list" value={f.nom} onChange={e=>setF({...f,nom:e.target.value})} placeholder="ex: Pont roulant 10T Dépôt (saisie libre ou choix dans l'arborescence)"/></Field>
@@ -394,10 +400,11 @@ export function CtrlForm({modal,list,organismes,equipements,onSubmit}){
    return <Field label="Organisme de contrôle"><select value={f.organisme} onChange={e=>setF({...f,organisme:e.target.value})} className={sel}><option value="">— Choisir un organisme —</option>{opts.map(x=><option key={x}>{x}</option>)}</select>{opts.length===0&&<div className="text-xs text-slate-500 mt-1">Aucun organisme de contrôle : ajoutez-en dans l'onglet « Organismes ».</div>}</Field>;})()}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
    <Field label="Périodicité légale"><select value={f.periodicite} onChange={e=>setF({...f,periodicite:e.target.value})} className={sel}>{PER.map(x=><option key={x}>{x}</option>)}</select></Field>
-   <Field label="Statut / Registre sécurité"><select value={f.statut} onChange={e=>setF({...f,statut:e.target.value})} className={sel}>{STA.map(x=><option key={x}>{x}</option>)}</select></Field>
+   <Field label="Prochain contrôle *"><input type="date" aria-label="Date du prochain contrôle" value={f.prochainControle} onChange={e=>setF({...f,prochainControle:e.target.value})} className={sel}/></Field>
+   <Field label="État (automatique)"><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
   </div>
   {err && <div className="text-xs text-rose-400 text-right mt-1">{err}</div>}
-  <div className="flex justify-end mt-3"><Btn onClick={()=>{ if(!f.nom.trim()){setErr("Renseignez l'équipement.");return;} onSubmit({code,...f,nom:f.nom.trim()}); }}>{isEdit?"Enregistrer":"Ajouter le contrôle"}</Btn></div>
+  <div className="flex justify-end mt-3"><Btn onClick={()=>{ if(!f.nom.trim()){setErr("Renseignez l'équipement.");return;} if(!dateValide(f.prochainControle)){setErr("Renseignez la date du prochain contrôle.");return;} onSubmit({code,...f,nom:f.nom.trim()}); }}>{isEdit?"Enregistrer":"Ajouter le contrôle"}</Btn></div>
  </div>);
 }
 
