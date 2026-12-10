@@ -32,7 +32,7 @@ export const MAX_CERTIFICAT_MO_DEFAUT = 10;
 export const MAX_FICHIERS_PAR_CERTIFICAT = 5;
 
 // Périodicités proposées dans l'interface, en mois
-export const PERIODICITES = [['Mensuelle', 1], ['Trimestrielle', 3], ['Semestrielle', 6], ['Annuelle', 12], ['Biennale', 24]];
+export const PERIODICITES = [['Mensuelle', 1], ['Trimestrielle', 3], ['Semestrielle', 6], ['Annuelle', 12], ['Bisannuelle', 24], ['Trisannuelle', 36], ['Quinquennale', 60]];
 
 /* ───────────── dates ───────────── */
 const RE_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -68,7 +68,9 @@ export function moisPeriodicite(p) {
   if (t.startsWith('trimes')) return 3;
   if (t.startsWith('semes')) return 6;
   if (t.startsWith('annu')) return 12;
-  if (t.startsWith('bienn') || t.startsWith('bi-annu') || t.startsWith('biannu')) return 24;
+  if (t.startsWith('bienn') || t.startsWith('bisannu') || t.startsWith('bi-annu') || t.startsWith('biannu')) return 24;   // « Biennale » (ancien libellé) = Bisannuelle
+  if (t.startsWith('trisannu') || t.startsWith('triennal')) return 36;
+  if (t.startsWith('quinquennal')) return 60;
   const m = /^(\d{1,3})\s*mois$/.exec(t);
   return m && +m[1] > 0 ? +m[1] : null;
 }
