@@ -101,10 +101,10 @@ export function genererDemo(now = new Date(), graine = 2026) {
     col.organismes.push({ id: code, unit: '', system: null, data: { code, nom, domaines, contact: 'Bureau planning', tel: '021 00 00 00', email: 'planning@organisme.example' } });
   [['M-01', 'Multimètre Fluke 117', -300, 65, 'ALGERAC Métrologie'], ['M-02', 'Pince ampèremétrique', -120, 245, 'ALGERAC Métrologie'], ['M-03', 'Mégohmmètre 1000 V', -400, -35, 'VERITAS'],
     ['M-04', 'Clé dynamométrique 200 N·m', -50, 315, 'VERITAS'], ['M-05', 'Pied à coulisse numérique', -200, 20, 'ALGERAC Métrologie']]
-    .forEach(([code, nom, e, p, organisme]) => col.mesures.push({ id: code, unit: '', system: null, data: { code, nom, etalonnage: jourDe(e), peremption: jourDe(p), organisme } }));
-  [['R-01', 'Pont roulant 10T', 'APAVE Algérie', 'Annuelle', 'Conforme'], ['R-02', 'Extincteur Atelier', 'APAVE Algérie', 'Annuelle', 'À contrôler'], ['R-03', 'Groupe électrogène Dépôt', 'VERITAS', 'Semestrielle', 'Réserves levées'],
-    ['R-04', 'Tour en fosse Atelier', 'APAVE Algérie', 'Annuelle', 'Non conforme'], ['R-05', 'TGBT Atelier Central', 'VERITAS', 'Annuelle', 'Conforme']]
-    .forEach(([code, nom, organisme, periodicite, statut]) => col.controles.push({ id: code, unit: '', system: null, data: { code, nom, organisme, periodicite, statut } }));
+    .forEach(([code, nom, e, p, organisme]) => col.mesures.push({ id: code, unit: '', system: null, data: { code, nom, etalonnage: jourDe(e), peremption: jourDe(p), prochainControle: jourDe(p), periodicite: 'Annuelle', statut: p < -30 ? 'Contrôle expiré' : p < 0 ? 'À contrôler' : 'Conforme', organisme } }));
+  [['R-01', 'Pont roulant 10T', 'APAVE Algérie', 'Annuelle', 120], ['R-02', 'Extincteur Atelier', 'APAVE Algérie', 'Annuelle', -3], ['R-03', 'Groupe électrogène Dépôt', 'VERITAS', 'Semestrielle', 45],
+    ['R-04', 'Tour en fosse Atelier', 'APAVE Algérie', 'Annuelle', -50], ['R-05', 'TGBT Atelier Central', 'VERITAS', 'Annuelle', 200]]
+    .forEach(([code, nom, organisme, periodicite, j]) => col.controles.push({ id: code, unit: '', system: null, data: { code, nom, organisme, periodicite, prochainControle: jourDe(j), statut: j < -30 ? 'Contrôle expiré' : j < 0 ? 'À contrôler' : 'Conforme' } }));
 
   /* ───── Magasin ───── */
   const ART = [
