@@ -61,7 +61,24 @@ const apiReel = {
     return json;
   },
   deleteFile: (id) => call('DELETE', `/files/${id}`),
-  fileUrl: (id) => `/api/files/${id}`,
+  fileUrl: (id, { telecharger = false } = {}) => `/api/files/${id}` + (telecharger ? '?telecharger=1' : ''),
+
+  // contrôles réglementaires et étalonnages : certificats par périodicité (historique non modifiable)
+  certificats: (collection, code) => call('GET', `/certificats?collection=${collection}&code=${encodeURIComponent(code)}`),
+  journalControle: async (collection, code) => (await call('GET', `/certificats/journal?collection=${collection}&code=${encodeURIComponent(code)}`)).journal,
+  syntheseControles: ({ du = '', au = '' } = {}) => call('GET', '/certificats/synthese' + (du || au ? `?du=${du}&au=${au}` : '')),
+  creerCertificat: (body) => call('POST', '/certificats', body),
+  // dépôt d'un fichier AVANT l'enregistrement du certificat : certId = UUID choisi par le poste
+  uploadCertificat: async (collection, certId, blob, name) => {
+    let r;
+    try {
+      r = await fetch(`/api/files?collection=certificats&parent=${collection}&recordId=${certId}&name=${encodeURIComponent(name || 'certificat')}`, {
+        method: 'POST', credentials: 'same-origin', body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Requested-With': 'gmao' } });
+    } catch { throw Object.assign(new Error('Serveur injoignable.'), { network: true }); }
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error((json.error && json.error.message) || (typeof json.error === 'string' ? json.error : '') || 'Erreur ' + r.status), { status: r.status });
+    return json;
+  },
   // import Excel : une seule transaction pour toutes les collections (tout ou rien)
   importExcel: (body) => call('POST', '/import', body),
   bulkImport: (collection, items) => call('POST', `/data/${collection}/bulk`, { items }),

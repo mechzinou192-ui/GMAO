@@ -200,7 +200,7 @@ export const FEUILLES = [
       C('nom', 'Désignation', 'Multimètre Fluke 117', { req: true }),
       C('code', 'Code', 'laisser vide pour une création'),
       C('etalonnage', 'Date d\'étalonnage', '10/03/2026', { t: 'date' }),
-      C('peremption', 'Date de péremption', '10/03/2027', { t: 'date' }),
+      C('peremption', 'Date du prochain étalonnage', '10/03/2027', { t: 'date', alias: ['date de peremption', 'peremption', 'prochain etalonnage', 'prochain controle'] }),
       C('organisme', 'Organisme d\'étalonnage', 'ALGERAC'),
     ] },
   { cle: 'planning', nom: 'Planning préventif', collection: 'planning',
@@ -223,7 +223,8 @@ export const FEUILLES = [
       C('code', 'Code', 'laisser vide pour une création'),
       C('organisme', 'Organisme de contrôle', 'APAVE'),
       C('periodicite', 'Périodicité', 'Annuelle', { t: 'periodicite' }),
-      C('statut', 'Statut', 'À contrôler', { t: 'statut' }),
+      C('prochainControle', 'Date du prochain contrôle', '10/03/2027', { t: 'date', alias: ['prochain controle', 'prochaine echeance', 'echeance', 'date de prochain controle'] }),
+      C('statut', 'Statut', 'À contrôler', { t: 'statut' }),      // indicatif : l'état est recalculé par la GMAO d'après la date du prochain contrôle
     ] },
 ];
 
@@ -237,7 +238,9 @@ function lireVisite(v) {
   if (!hit) throw new Error(`« ${v} » : type de visite inconnu (choix : ${VISITES.join(', ')})`);
   return hit;
 }
-export const STATUTS_CONTROLE = ['Conforme', 'Réserves levées', 'À contrôler', 'Non conforme'];
+// États d'un contrôle : calculés par le serveur (date de contrôle, certificats). Anciens libellés acceptés à l'import.
+export const STATUTS_CONTROLE = ['Conforme', 'À contrôler', 'Contrôle expiré', 'Non conforme'];
+const ANCIENS_STATUTS = { perime: 'Contrôle expiré', 'reserves levees': 'Conforme' };
 export const CATEGORIES = ['Pièce', 'Outillage', 'Consommable'];
 
 // listes déroulantes du modèle (selon les référentiels de l'application)
@@ -433,7 +436,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
             case 'cdc': v[c.k] = lireChoix(raw, ctx.cdcEtats); break;
             case 'periodicite': v[c.k] = lireChoix(raw, PERIODICITES); break;
             case 'visite': v[c.k] = lireVisite(raw); break;
-            case 'statut': v[c.k] = lireChoix(raw, STATUTS_CONTROLE); break;
+            case 'statut': v[c.k] = lireChoix(raw, STATUTS_CONTROLE, ANCIENS_STATUTS); break;
             default: v[c.k] = c.lien ? String(raw).trim().slice(0, 1000) : lireTexte(raw);
           }
         } catch (e) { err(def.nom, ligne, c.h, e.message); ok = false; }
@@ -933,7 +936,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     let max = Math.max(0, ...ctx.mesures.map((m) => dernierNumero(m.code)), ...lignes.map((l) => dernierNumero(l.v.code || '')));
     const explicites = new Set();
     for (const { ligne, v } of lignes) {
-      if (v.etalonnage && v.peremption && v.peremption < v.etalonnage) { err(def.nom, ligne, 'Date de péremption', 'doit être postérieure à la date d\'étalonnage'); continue; }
+      if (v.etalonnage && v.peremption && v.peremption < v.etalonnage) { err(def.nom, ligne, 'Date du prochain étalonnage', 'doit être postérieure à la date d\'étalonnage'); continue; }
       if (v.organisme && !orgNoms().has(norm(v.organisme))) warn(def.nom, ligne, `organisme « ${v.organisme} » inconnu : enregistré tel quel (ajoutez-le dans la feuille Organismes pour le retrouver dans les listes)`);
       let ex = null;
       if (v.code) {
@@ -942,12 +945,12 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         ex = parCode.get(norm(v.code));
         if (!ex && !/^M-\d+$/i.test(v.code)) { err(def.nom, ligne, 'Code', `« ${v.code} » n'existe pas : laissez vide pour une création`); continue; }
       } else ex = prendre(parNom, norm(v.nom));
-      const champs = { nom: v.nom, ...(v.etalonnage ? { etalonnage: v.etalonnage } : {}), ...(v.peremption ? { peremption: v.peremption } : {}), ...(v.organisme ? { organisme: v.organisme } : {}) };
+      const champs = { nom: v.nom, ...(v.etalonnage ? { etalonnage: v.etalonnage } : {}), ...(v.peremption ? { peremption: v.peremption, prochainControle: v.peremption } : {}), ...(v.organisme ? { organisme: v.organisme } : {}) };
       if (ex) {
         if (maj) { ecrire('mesures', ex.code, { id: ex.code, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else s.existants++;
       } else {
         const code = v.code ? v.code.toUpperCase() : `M-${pad2(++max)}`;
-        ecrire('mesures', code, { id: code, unit: '', system: null, data: { code, nom: v.nom, etalonnage: v.etalonnage || '', peremption: v.peremption || '', organisme: v.organisme || '' } }); s.nouveaux++;
+        ecrire('mesures', code, { id: code, unit: '', system: null, data: { code, nom: v.nom, etalonnage: v.etalonnage || '', peremption: v.peremption || '', ...(v.peremption ? { prochainControle: v.peremption } : {}), organisme: v.organisme || '' } }); s.nouveaux++;
       }
     }
   }
@@ -969,12 +972,12 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         ex = parCode.get(norm(v.code));
         if (!ex && !/^R-\d+$/i.test(v.code)) { err(def.nom, ligne, 'Code', `« ${v.code} » n'existe pas : laissez vide pour une création`); continue; }
       } else ex = prendre(parNom, `${norm(v.nom)}|${norm(v.organisme)}`);
-      const champs = { nom: v.nom, ...(v.organisme ? { organisme: v.organisme } : {}), ...(v.periodicite ? { periodicite: v.periodicite } : {}), ...(v.statut ? { statut: v.statut } : {}) };
+      const champs = { nom: v.nom, ...(v.organisme ? { organisme: v.organisme } : {}), ...(v.periodicite ? { periodicite: v.periodicite } : {}), ...(v.prochainControle ? { prochainControle: v.prochainControle } : {}), ...(v.statut ? { statut: v.statut } : {}) };
       if (ex) {
         if (maj) { ecrire('controles', ex.code, { id: ex.code, unit: '', system: null, data: { ...clone(ex), ...champs }, ecrase: true }); s.modifies++; } else s.existants++;
       } else {
         const code = v.code ? v.code.toUpperCase() : `R-${pad2(++max)}`;
-        ecrire('controles', code, { id: code, unit: '', system: null, data: { code, nom: v.nom, organisme: v.organisme || '', periodicite: v.periodicite || 'Annuelle', statut: v.statut || 'À contrôler' } }); s.nouveaux++;
+        ecrire('controles', code, { id: code, unit: '', system: null, data: { code, nom: v.nom, organisme: v.organisme || '', periodicite: v.periodicite || 'Annuelle', ...(v.prochainControle ? { prochainControle: v.prochainControle } : {}), statut: v.statut || 'À contrôler' } }); s.nouveaux++;
       }
     }
   }

@@ -22,6 +22,8 @@ import {cheminDI,noeudsSelectionnables,champsNoeud,nomComposeNoeud} from "./lib/
 import {enfantsDe,trouverNoeud,appliquerSurEquipement,cleNiveauProfondeur,libelleProfondeur} from "../../server/src/arbre-core.js";
 import {RapportsPage} from "./pages/Rapports.jsx";
 import {posteCouvre} from "./lib/equipes.js";
+import {HistoriqueControle} from "./pages/CertificatsControle.jsx";
+import {refusEcritureControle} from "../../server/src/controles-droits.js";
 import {Arbo,CtrlForm,EquipForm,MesureForm,OrgForm,SousEquipForm,SousSousEquipForm,SubSystemForm,SystemForm} from "./pages/Arborescence.jsx";
 import {Splash} from "./pages/Connexion.jsx";
 import {DIDetail,DIForm} from "./pages/DemandesIntervention.jsx";
@@ -57,6 +59,8 @@ export function GmaoApp({session,onLogout}){
  const profil=sa?"Super administrateur":nomProfil(session.role);
  // actions permises par module (créer / modifier / supprimer), réglées par le super administrateur sur le profil
  const fait=(v,op)=>peutFaire(session,v,op);
+ // ajout de certificats : mêmes règles que le serveur (responsable maintenance, technicien habilité ; la Direction consulte)
+ const peutAjouterCertificat=(collection)=>!refusEcritureControle({...session,super_admin:!!session.superAdmin},collection);
  const capCloture=peutCloturer(session), capCreerOT=peutCreerOT(session)&&tabOk(2)&&fait(2,"creer");
  const lecture=enConsultation(session);
  const lectureArbo=lecture||!!profilDe(session)?.diSeulement||(!fait(0,"creer")&&!fait(0,"modifier")&&!fait(0,"supprimer"));
@@ -985,11 +989,13 @@ const [notice,setNotice]=useState(null);
 
   {ctrlModal && <Modal title={ctrlModal.mode==="edit"?"Modifier le contrôle — "+ctrlModal.item.code:"Ajouter un équipement au contrôle réglementaire"} onClose={()=>setCtrlModal(null)}>
    <CtrlForm modal={ctrlModal} list={ctrlList} organismes={organismes} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} onSubmit={saveCtrl}/>
+   {ctrlModal.mode==="edit" && <HistoriqueControle collection="controles" item={ctrlModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("controles")}/>}
    {ctrlModal.mode==="edit" && <ZoneSuppression ouverte={!!ctrlModal.supprimer} quoi={"le contrôle "+ctrlModal.item.code} bloque={null} onSupprimer={()=>supprimer.controle(ctrlModal.item.code)}/>}
   </Modal>}
 
   {mesureModal && <Modal title={mesureModal.mode==="edit"?"Modifier l'appareil — "+mesureModal.item.code:"Ajouter un appareil de mesure"} onClose={()=>setMesureModal(null)}>
    <MesureForm modal={mesureModal} count={mesureList.length} organismes={organismes} onSubmit={saveMesure}/>
+   {mesureModal.mode==="edit" && <HistoriqueControle collection="mesures" item={mesureModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("mesures")}/>}
    {mesureModal.mode==="edit" && <ZoneSuppression ouverte={!!mesureModal.supprimer} quoi={"l'appareil "+mesureModal.item.code} bloque={null} onSupprimer={()=>supprimer.mesure(mesureModal.item.code)}/>}
   </Modal>}
 

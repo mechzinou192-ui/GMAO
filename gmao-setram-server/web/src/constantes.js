@@ -28,9 +28,9 @@ export function seedEquipements(){
  })));
  return out;
 }
-export const MESURE_SEED=[{code:"M-01",nom:"Multimètre Fluke 117",etalonnage:"2026-03-10",peremption:"2027-03-10",organisme:"ALGERAC"},
- {code:"M-02",nom:"Clé dynamométrique 40Nm",etalonnage:"2025-11-05",peremption:"2026-11-05",organisme:"VERITAS"},
- {code:"M-03",nom:"Mesureur usure caténaire",etalonnage:"2026-01-20",peremption:"2027-01-20",organisme:"APAVE"}];
+export const MESURE_SEED=[{code:"M-01",nom:"Multimètre Fluke 117",etalonnage:"2026-03-10",peremption:"2027-03-10",prochainControle:"2027-03-10",periodicite:"Annuelle",organisme:"ALGERAC"},
+ {code:"M-02",nom:"Clé dynamométrique 40Nm",etalonnage:"2025-11-05",peremption:"2026-11-05",prochainControle:"2026-11-05",periodicite:"Annuelle",organisme:"VERITAS"},
+ {code:"M-03",nom:"Mesureur usure caténaire",etalonnage:"2026-01-20",peremption:"2027-01-20",prochainControle:"2027-01-20",periodicite:"Annuelle",organisme:"APAVE"}];
 export const ORG_DOM=["Contrôle réglementaire","Étalonnage"];
 export const ORG_SEED=[
  {code:"ORG-01",nom:"VERITAS",domaines:["Contrôle réglementaire","Étalonnage"],contact:"",tel:"",email:""},
@@ -38,9 +38,9 @@ export const ORG_SEED=[
  {code:"ORG-03",nom:"ALGERAC",domaines:["Étalonnage","Contrôle réglementaire"],contact:"",tel:"",email:""}];
 export const PRESTA_SEED=[
  {nom:"SOTEMA Services",mat:"EXT-01",poste:"Prestataire — Matériel roulant",role:"Prestataire",externe:true,systemes:["MR"],taux:2200,contact:"Service maintenance",tel:"",email:"",contrat:"MP-2025-014",dateDebut:"2025-02-01",dateFin:"2027-01-31",cdc:"À préparer",habs:[],conges:[]}];
-export const CTRL=[{code:"R-01",nom:"Pont roulant 10T Dépôt",organisme:"VERITAS",periodicite:"Annuelle",statut:"Conforme"},
- {code:"R-02",nom:"Réservoir air comprimé Atelier",organisme:"APAVE",periodicite:"Trimestrielle",statut:"Réserves levées"},
- {code:"R-03",nom:"Extincteur Atelier Central",organisme:"ALGERAC",periodicite:"Semestrielle",statut:"À contrôler"}];
+export const CTRL=[{code:"R-01",nom:"Pont roulant 10T Dépôt",organisme:"VERITAS",periodicite:"Annuelle",prochainControle:"2027-06-30",statut:"Conforme"},
+ {code:"R-02",nom:"Réservoir air comprimé Atelier",organisme:"APAVE",periodicite:"Trimestrielle",prochainControle:"2027-03-31",statut:"Conforme"},
+ {code:"R-03",nom:"Extincteur Atelier Central",organisme:"ALGERAC",periodicite:"Semestrielle",prochainControle:"2026-12-01",statut:"À contrôler"}];
 
 export const ROLES=["Technicien","Exploitation","Chargé de Maintenance","Responsable","Magasinier","Directeur"];
 
