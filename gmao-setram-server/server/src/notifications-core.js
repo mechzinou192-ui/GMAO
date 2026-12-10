@@ -6,6 +6,22 @@ import { evenementsRapport } from './rapports-core.js';
 
 const CHARGES = ['Chargé système', 'Responsable système'];
 const EXPERTS = ['Expert DG'];
+// Contrôles réglementaires et étalonnages : le responsable maintenance (volet 8 « Gestion et suivi des matériaux » requis)
+export const RESPONSABLES_MAINTENANCE = ['Responsable système', 'Administrateur UO'];
+const NOMS_CONTROLE = { controles: 'Contrôle réglementaire', mesures: 'Étalonnage' };
+const objetControle = (collection, d) => `${NOMS_CONTROLE[collection] || 'Contrôle'} ${d.code}${d.nom ? ' — ' + d.nom : ''}`;
+
+// Alertes des contrôles : type 'controle_echeance' (30 / 15 / 7 jours avant), 'controle_a_controler', 'controle_expire', 'controle_non_conforme'
+export function evenementControle(type, collection, d, extra = {}) {
+  const o = objetControle(collection, d);
+  const texte = {
+    controle_echeance: `${o} : échéance dans ${extra.jours} jour(s), le ${extra.date}`,
+    controle_a_controler: `${o} : passé à l'état « À contrôler » (date de contrôle atteinte : ${extra.date})`,
+    controle_expire: `${o} : passé à l'état « Contrôle expiré »${extra.cause ? ' — ' + extra.cause : ''}`,
+    controle_non_conforme: `${o} : certificat n° ${extra.numero} enregistré avec le résultat NON CONFORME`,
+  }[type];
+  return { type, cibles: RESPONSABLES_MAINTENANCE, volet: 8, texte };
+}
 
 // -> [{ type, cibles: [profils], texte }]
 export function evenements(collection, cur, next, auteur) {
@@ -44,6 +60,7 @@ export function estDestinataire(u, evt, unit, system, auteurId) {
   if (!u || !u.actif || u.id === auteurId || u.super_admin) return false;
   if (evt.ids) return evt.ids.includes(u.id);                        // destinataires désignés (experts attendus d'un rapport)
   const nom = nomProfil(u.role), p = catalogue()[nom];
+  if (evt.volet !== undefined && !Object.values(u.droits || {}).some((g) => Array.isArray(g?.volets) && g.volets.includes(evt.volet))) return false;
   const parProfil = (evt.cibles || []).includes(nom)
     || (evt.capaciteRapports && p?.rapports === evt.capaciteRapports)
     // profils créés par le super admin : prévenus des OT à clôturer s'ils clôturent (hors périmètre « tous systèmes »)

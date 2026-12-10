@@ -7,6 +7,8 @@ import { q, audit } from './db.js';
 import { canRead, canWrite } from './rights.js';
 import { roleRapports, depotDemandeRefuse } from './profils-core.js';
 import { detectDocumentOctets } from './fichiers-core.js';
+import { COLLECTIONS_CONTROLE, MAX_FICHIERS_PAR_CERTIFICAT, detectCertificatOctets, estCollectionControle } from './controles-core.js';
+import { refusEcritureControle } from './controles-droits.js';
 
 export const filesRouter = Router();     // monté derrière authRequired + mustNotChangePw
 
@@ -15,9 +17,9 @@ export const MAX_DOC_BYTES = 25 * 1024 * 1024;                  // rapports d'ac
 export const MAX_FILE_BYTES = MAX_DOC_BYTES;                     // limite de lecture du corps (la limite par type est vérifiée ensuite)
 export const MAX_FILES_PER_RECORD = 12;
 const MAX_DOCS_PAR_RAPPORT = 30;
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'certificats']);
 const DOCUMENTS = new Set(['rapports', 'demandes']);     // Excel / Word / PDF (pas de photos)
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Le type du fichier est déterminé par son CONTENU (signature), jamais par ce qu'annonce le navigateur.
 // Seuls JPEG, PNG et WebP sont acceptés : ni SVG, ni HTML, ni GIF animé, ni exécutable.
@@ -32,6 +34,14 @@ export function detectImage(buf) {
 // Documents des rapports : Excel (.xlsx), Word (.docx) ou PDF, reconnus par leur CONTENU. Les fichiers à macros
 // (vbaProject.bin) et les anciens formats binaires (.xls / .doc) sont refusés.
 export const detectDocument = (buf) => (Buffer.isBuffer(buf) ? detectDocumentOctets(new Uint8Array(buf.buffer, buf.byteOffset, buf.length)) : null);
+// Certificats de contrôle / d'étalonnage : PDF, JPEG ou PNG (reconnus par leur contenu), taille limitée par CERTIFICAT_MAX_MO.
+// Les fichiers sont déposés AVANT l'enregistrement du certificat (rattachés à l'UUID que le poste a choisi) ; une fois le certificat
+// enregistré, ils sont figés (ni ajout, ni suppression) : l'historique ne se modifie pas. Fichiers jamais rattachés : purgés après 24 h.
+export const detectCertificat = (buf) => (Buffer.isBuffer(buf) ? detectCertificatOctets(new Uint8Array(buf.buffer, buf.byteOffset, buf.length)) : null);
+async function certificatOf(id) {
+  const { rows } = await q('SELECT id, collection FROM certificats WHERE id=$1', [id]);
+  return rows[0] || null;
+}
 const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'application/pdf': 'pdf',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' };
 
@@ -51,6 +61,7 @@ export const cleanName = (n) => {
 };
 
 const fileOnDisk = (f) => path.join(config.filesDir, `${f.id}.${EXT[f.mime] || 'bin'}`);
+export const retirerFichierDisque = (f) => fs.rmSync(fileOnDisk(f), { force: true });
 
 async function recordOf(collection, recordId) {
   const { rows } = await q('SELECT unit, system, data FROM records WHERE collection=$1 AND id=$2 AND NOT deleted', [collection, recordId]);
@@ -63,6 +74,7 @@ async function load(req, res, need) {
   if (!UUID.test(id)) { res.status(404).json({ error: 'Fichier introuvable.' }); return null; }
   const { rows } = await q('SELECT * FROM files WHERE id=$1 AND NOT deleted', [id]);
   const f = rows[0];
+  if (f && f.collection === 'certificats') return loadCertificat(req, res, f, need);
   const rec = f && await recordOf(f.collection, f.record_id);
   if (!f || !rec) { res.status(404).json({ error: 'Fichier introuvable.' }); return null; }
   const ok = need === 'write' ? canWrite(req.user, f.collection, rec.unit, rec.system) : canRead(req.user, f.collection, rec.unit, rec.system);
@@ -71,35 +83,59 @@ async function load(req, res, need) {
   return { f, rec };
 }
 
+// Fichier de certificat : enregistré -> lisible par qui peut lire l'équipement, jamais modifiable ; pas encore enregistré -> son auteur seul
+async function loadCertificat(req, res, f, need) {
+  const cert = await certificatOf(f.record_id);
+  const parent = cert ? cert.collection : f.parent;
+  if (!estCollectionControle(parent)) { res.status(404).json({ error: 'Fichier introuvable.' }); return null; }
+  if (cert) {
+    if (need === 'write') { res.status(403).json({ error: 'Historique non modifiable : un certificat enregistré ne peut plus être changé.' }); return null; }
+    if (!canRead(req.user, parent, '', null)) { res.status(403).json({ error: "Vous n'avez pas accès à ce fichier." }); return null; }
+  } else if (f.uploaded_by !== req.user.id) { res.status(403).json({ error: "Vous n'avez pas accès à ce fichier." }); return null; }
+  return { f, rec: { unit: '', system: null, data: {} } };
+}
+
 const meta = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, createdAt: f.created_at });
 
 // POST /api/files?collection=dis&recordId=DI-ALG-2026-0001&name=photo.jpg   (corps = image brute)
 filesRouter.post('/', async (req, res) => {
   const { collection, recordId } = req.query;
   if (!ATTACHABLE.has(collection) || typeof recordId !== 'string' || !recordId) return res.status(400).json({ error: 'Collection ou enregistrement invalide.' });
-  const rec = await recordOf(collection, recordId);
+  const certif = collection === 'certificats';
+  let parent = null;
+  let rec;
+  if (certif) {
+    // dépôt AVANT l'enregistrement du certificat : recordId = UUID choisi par le poste, parent = controles | mesures
+    parent = String(req.query.parent ?? '');
+    if (!estCollectionControle(parent) || !UUID.test(recordId)) return res.status(400).json({ error: 'Certificat invalide : parent (controles ou mesures) et identifiant UUID attendus.' });
+    const refus = refusEcritureControle(req.user, parent);
+    if (refus) return res.status(403).json({ error: refus });
+    if (await certificatOf(recordId)) return res.status(403).json({ error: 'Historique non modifiable : ce certificat est déjà enregistré.' });
+    rec = { unit: '', system: null, data: {} };
+  } else rec = await recordOf(collection, recordId);
   if (!rec) return res.status(404).json({ error: "Enregistrement introuvable (a-t-il bien été enregistré ?)." });
-  if (!canWrite(req.user, collection, rec.unit, rec.system)) return res.status(403).json({ error: "Vous n'avez pas le droit d'ajouter une pièce jointe ici." });
+  if (!certif && !canWrite(req.user, collection, rec.unit, rec.system)) return res.status(403).json({ error: "Vous n'avez pas le droit d'ajouter une pièce jointe ici." });
   const doc = DOCUMENTS.has(collection);
   if (doc) { const refus = depotRapportRefuse(req.user, rec, collection); if (refus) return res.status(403).json({ error: refus }); }
   const body = req.body;
   if (!Buffer.isBuffer(body) || body.length === 0) return res.status(400).json({ error: 'Aucun fichier reçu.' });
-  if (!doc && body.length > MAX_IMAGE_BYTES) return res.status(413).json({ error: 'Fichier ou envoi trop volumineux.' });
-  const kind = doc ? detectDocument(body) : detectImage(body);
+  const maxOctets = certif ? config.controles.certificatMaxMo * 1024 * 1024 : MAX_IMAGE_BYTES;
+  if (!doc && body.length > maxOctets) return res.status(413).json({ error: certif ? `Fichier trop volumineux (maximum ${config.controles.certificatMaxMo} Mo).` : 'Fichier ou envoi trop volumineux.' });
+  const kind = certif ? detectCertificat(body) : doc ? detectDocument(body) : detectImage(body);
   if (kind?.refus) return res.status(415).json({ error: kind.refus });
-  if (!kind) return res.status(415).json({ error: doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
-  const max = doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
+  if (!kind) return res.status(415).json({ error: certif ? 'Format non accepté : PDF, JPG ou PNG uniquement.' : doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
+  const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
   const n = (await q('SELECT count(*)::int AS n FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted', [collection, recordId])).rows[0].n;
   if (n >= max) return res.status(409).json({ error: `Maximum ${max} pièces jointes par élément.` });
 
   const id = crypto.randomUUID();
-  const f = { id, collection, record_id: recordId, name: cleanName(req.query.name), mime: kind.mime, size: body.length, uploaded_by: req.user.id };
+  const f = { id, collection, record_id: recordId, name: cleanName(req.query.name), mime: kind.mime, size: body.length, uploaded_by: req.user.id, parent };
   fs.mkdirSync(config.filesDir, { recursive: true });
   const dest = fileOnDisk(f);
   fs.writeFileSync(dest, body, { flag: 'wx', mode: 0o640 });
   try {
-    await q('INSERT INTO files (id, collection, record_id, name, mime, size, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [f.id, f.collection, f.record_id, f.name, f.mime, f.size, f.uploaded_by]);
+    await q('INSERT INTO files (id, collection, record_id, name, mime, size, uploaded_by, parent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [f.id, f.collection, f.record_id, f.name, f.mime, f.size, f.uploaded_by, f.parent]);
   } catch (e) { fs.rmSync(dest, { force: true }); throw e; }
   await audit(req, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: f.name, size: f.size } });
   const { rows } = await q('SELECT * FROM files WHERE id=$1', [id]);
@@ -110,6 +146,13 @@ filesRouter.post('/', async (req, res) => {
 filesRouter.get('/', async (req, res) => {
   const { collection, recordId } = req.query;
   if (!ATTACHABLE.has(collection) || typeof recordId !== 'string') return res.status(400).json({ error: 'Collection ou enregistrement invalide.' });
+  if (collection === 'certificats') {
+    // fichiers d'un certificat : enregistré -> droit de lecture sur l'équipement ; en cours de saisie -> son auteur seul
+    const cert = await certificatOf(recordId);
+    const { rows } = await q('SELECT * FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted ORDER BY created_at, id', [collection, recordId]);
+    const visibles = cert ? (canRead(req.user, cert.collection, '', null) ? rows : null) : rows.filter((f) => f.uploaded_by === req.user.id);
+    return visibles ? res.json({ files: visibles.map(meta) }) : res.status(403).json({ error: "Vous n'avez pas accès à ces données." });
+  }
   const rec = await recordOf(collection, recordId);
   if (!rec) return res.json({ files: [] });
   if (!canRead(req.user, collection, rec.unit, rec.system)) return res.status(403).json({ error: "Vous n'avez pas accès à ces données." });
@@ -126,7 +169,8 @@ filesRouter.get('/:id', async (req, res) => {
     'Content-Type': ctx.f.mime,
     'Content-Length': String(ctx.f.size),
     // documents : toujours téléchargés (jamais ouverts dans la page) ; photos : affichées
-    'Content-Disposition': `${ctx.f.mime.startsWith('image/') ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(ctx.f.name)}`,
+    // ?telecharger=1 : téléchargement forcé, même pour une image (consultation = affichage dans la page)
+    'Content-Disposition': `${ctx.f.mime.startsWith('image/') && req.query.telecharger !== '1' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(ctx.f.name)}`,
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'Cache-Control': 'private, max-age=3600',

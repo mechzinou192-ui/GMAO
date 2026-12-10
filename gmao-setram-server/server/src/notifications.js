@@ -6,23 +6,32 @@ import { log } from './logger.js';
 
 export const notificationsRouter = Router(); // monté derrière authRequired
 
-// Crée les notifications d'un changement d'état (appelé après l'enregistrement) ; e-mail en plus si configuré.
-export async function notifier(auteur, collection, recordId, unit, system, cur, next) {
+// Diffuse des événements déjà établis (cloche + e-mail facultatif) : utilisé après un enregistrement, et par la tâche planifiée
+// des contrôles (sans auteur). Un échec est journalisé, jamais bloquant.
+export async function diffuser(evts, { collection, recordId, unit, system, auteurId = null }) {
   try {
-    const evts = evenements(collection, cur, next, auteur);
-    if (!evts.length) return;
+    if (!evts.length) return 0;
     const { rows: comptes } = await q('SELECT id, role, actif, droits, super_admin, email FROM users WHERE actif');
+    let n = 0;
     for (const evt of evts) {
-      const dest = comptes.filter((u) => estDestinataire(u, evt, unit, system, auteur.id));
+      const dest = comptes.filter((u) => estDestinataire(u, evt, unit, system, auteurId));
       if (!dest.length) continue;
       await q(`INSERT INTO notifications (user_id, type, collection, record_id, unit, texte)
                SELECT x, $2, $3, $4, $5, $6 FROM unnest($1::text[]) AS x`,
       [dest.map((u) => u.id), evt.type, collection, recordId, unit || null, evt.texte]);
       envoyerNotification(dest.map((u) => u.email).filter(Boolean), evt.texte);   // sans attendre : n'allonge pas la requête
+      n += dest.length;
     }
+    return n;
   } catch (e) {
     log.error('notification non créée', { erreur: e.message });
+    return 0;
   }
+}
+
+// Crée les notifications d'un changement d'état (appelé après l'enregistrement) ; e-mail en plus si configuré.
+export async function notifier(auteur, collection, recordId, unit, system, cur, next) {
+  await diffuser(evenements(collection, cur, next, auteur), { collection, recordId, unit, system, auteurId: auteur.id });
 }
 
 // GET /api/notifications -> { items: [ 50 dernières ], nonLues }

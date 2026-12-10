@@ -25,6 +25,8 @@ import { COLLECTIONS, canRead, canWrite } from './rights.js';
 import { SEQUENCES, sequenceKey, reserveCodes, MAX_BATCH } from './numbering.js';
 import { ARCHIVABLES, lireFenetre, limiteFenetre } from './archives-core.js';
 import { log } from './logger.js';
+import { estCollectionControle } from './controles-core.js';
+import { ajusterEtatControle } from './controles.js';
 
 export const dataRouter = Router(); // monté derrière authRequired + mustNotChangePw
 
@@ -180,6 +182,12 @@ dataRouter.put('/:collection/:id', collectionOf, async (req, res) => {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: 'Aucun expert DG n’a accès aux rapports de cette unité : le rapport ne peut pas être envoyé. Contactez le super administrateur.', code: 'SANS_EXPERT' });
       }
+    }
+    if (estCollectionControle(collection)) {
+      // contrôles réglementaires / étalonnages : l'état est calculé par le serveur (date de contrôle, certificats), jamais saisi
+      const r = await ajusterEtatControle(client, collection, id, avant, b.data, req.user);
+      if (r.erreur) { await client.query('ROLLBACK'); return res.status(400).json({ error: r.erreur }); }
+      b.data = r.data;
     }
     let out;
     if (cur && !cur.deleted) {

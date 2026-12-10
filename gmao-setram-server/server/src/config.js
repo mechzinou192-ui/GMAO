@@ -67,12 +67,21 @@ export const config = {
     from: env.SMTP_FROM || 'GMAO SETRAM <gmao@setram.local>',
     url: env.GMAO_URL || '',                                  // adresse de la GMAO rappelée dans l'e-mail
   },
+  // Contrôles réglementaires et étalonnages (v1.20)
+  controles: {
+    tolerance: entier('CONTROLE_TOLERANCE_JOURS', 30, 0, 365),     // jours après la date de contrôle avant « Contrôle expiré » (à fixer avec le service maintenance)
+    certificatMaxMo: entier('CERTIFICAT_MAX_MO', 10, 1, 25),        // taille maximale d'un fichier de certificat
+    fuseau: env.CONTROLES_FUSEAU || 'Africa/Algiers',               // le changement d'état se fait à minuit, heure de ce fuseau
+    tacheActive: env.CONTROLES_TACHE !== 'off',                     // tâche planifiée quotidienne (désactivable pour les tests)
+  },
   shutdownTimeoutSec: entier('SHUTDOWN_TIMEOUT_SEC', 10, 1, 120),
   maxFailedAttempts: 5,
   lockMinutes: 15,
   minPasswordLength: 10,
 };
 
+try { new Intl.DateTimeFormat('en-CA', { timeZone: config.controles.fuseau }); }
+catch { throw new Error(`CONTROLES_FUSEAU invalide : « ${config.controles.fuseau} » (ex. Africa/Algiers)`); }
 if (!NIVEAUX_LOG.includes(config.logLevel)) throw new Error(`LOG_LEVEL invalide : « ${config.logLevel} » (${NIVEAUX_LOG.join(', ')})`);
 if (!localMode && /changez-moi/i.test(config.databaseUrl || '')) {
   throw new Error('DATABASE_URL contient encore le mot de passe d\'exemple : personnalisez DB_PASSWORD');
