@@ -852,7 +852,7 @@ const [notice,setNotice]=useState(null);
   {btDetail && (()=>{const b=bts.find(x=>x.code===btDetail); if(!b) return null;
    const plb=b.plan?planning.find(p=>p.code===b.plan):null; const cptB=plb&&isCompteurPlan(plb)?cptDe(plb)||null:null;
    return <Modal wide title={"Ordre de Travail — "+b.code} onClose={()=>setBtDetail(null)}>
-    <BTDetail key={b.code} bt={b} dsOuvertes={dsOuvertesDe(b.code)} compteur={cptB} pieces={piecesDe(uniteDeOT(b.code))} inter={interAll} equipements={equipements} onSave={(data)=>unSeul(saveBT)(b.code,data)} onCloturer={(data)=>unSeul(cloturerBT)(b.code,data)} onTerminer={(data)=>unSeul(terminerSaisie)(b.code,data)} peutCloturer={capCloture} peutRegulariser={capCloture} etatDI={(c)=>dis.find(d=>d.code===c)?.etat} onRegulariser={(i,com)=>regulariserTache(b.code,i,com)}
+    <BTDetail key={b.code} dateEvtDI={(c)=>dis.find(d=>d.code===c)?.dateEvt} bt={b} dsOuvertes={dsOuvertesDe(b.code)} compteur={cptB} pieces={piecesDe(uniteDeOT(b.code))} inter={interAll} equipements={equipements} onSave={(data)=>unSeul(saveBT)(b.code,data)} onCloturer={(data)=>unSeul(cloturerBT)(b.code,data)} onTerminer={(data)=>unSeul(terminerSaisie)(b.code,data)} peutCloturer={capCloture} peutRegulariser={capCloture} etatDI={(c)=>dis.find(d=>d.code===c)?.etat} onRegulariser={(i,com)=>regulariserTache(b.code,i,com)}
      onStatut={sa?(e,m)=>setBts(l=>l.map(x=>x.code===b.code?avecStatut(x,e,user,m):x)):undefined}
      dsDeLOT={dss.filter(d=>d.bt===b.code)}
      onCreateDS={(items)=>{const reste=piecesRestantAdemander(items,dss.filter(d=>d.bt===b.code));setBtDetail(null);setDsModal({prefill:{eq:b.eq,nom:b.nom,lignes:(reste.length?reste:items).map(x=>({piece:x.code,qte:x.qte})),bt:b.code}});}}/>
