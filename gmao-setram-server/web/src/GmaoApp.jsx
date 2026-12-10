@@ -227,7 +227,7 @@ export function GmaoApp({session,onLogout}){
   setMesureList(list=>{
    const exists=list.some(m=>m.code===payload.code);
    if(exists) return list.map(m=>m.code===payload.code?{...m,...payload}:m);
-   return [...list,payload];
+   return [...list,{...payload,unit}];      // appareil rattaché à l'unité affichée
   });
   setMesureModal(null);
  }
@@ -236,7 +236,7 @@ export function GmaoApp({session,onLogout}){
   setCtrlList(list=>{
    const exists=list.some(c=>c.code===payload.code);
    if(exists) return list.map(c=>c.code===payload.code?{...c,...payload}:c);
-   return [...list,payload];
+   return [...list,{...payload,unit}];      // contrôle rattaché à l'unité affichée
   });
   setCtrlModal(null);
  }
@@ -283,7 +283,8 @@ export function GmaoApp({session,onLogout}){
 
  const [interModal,setInterModal]=useState(null);
  const [inter,setInter,sInt]=useSynced("intervenants");
- const interAll=[...inter,...prestataires]; // internes + prestataires externes (ces derniers ne sont proposés que sur leurs équipements)
+ const interUnite=inter.filter(i=>!i.unit||i.unit===unit);   // intervenants rattachés à l'unité affichée (+ anciens sans unité)
+ const interAll=[...interUnite,...prestataires]; // internes + prestataires externes (ces derniers ne sont proposés que sur leurs équipements)
 
  // DS créée par le Technicien/Chargé depuis un OT (ou seule) ; état initial "Transmis au Magasinier"
  // sauf rupture de stock -> "En attente pièce" (et l'OT lié passe alors aussi "En attente pièce")
@@ -553,8 +554,8 @@ const [notice,setNotice]=useState(null);
  }
 
  function saveInter(f){
-  if(f.mode==="edit") setInter(l=>l.map(x=>x.mat===f.data.mat?f.data:x));
-  else setInter(l=>[...l,f.data]);
+  if(f.mode==="edit") setInter(l=>l.map(x=>x.mat===f.data.mat?{...x,...f.data}:x));   // garde l'unité de rattachement
+  else setInter(l=>[...l,{...f.data,unit}]);                                          // intervenant rattaché à l'unité affichée
   setInterModal(null);
  }
 
@@ -661,7 +662,8 @@ const [notice,setNotice]=useState(null);
  const visBts=sa?bts:bts.filter(b=>inScope(b.eq));
  const sysAll=sa||grant.systems.includes("*")||systemsList.every(([c])=>grant.systems.includes(c));
  const interOk=(p)=>sysAll||(p.externe?(p.systemes||[]).some(sysOk):grant.systems.some(c=>posteCouvre(p.poste,c)));
- const visInter=inter.filter(interOk), visPresta=prestataires.filter(interOk);
+ const rattacheUnite=(x)=>!x.unit||x.unit===unit;   // intervenants, appareils de mesure, contrôles : ceux de l'unité affichée (+ anciens sans unité)
+ const visInter=inter.filter(p=>interOk(p)&&rattacheUnite(p)), visPresta=prestataires.filter(interOk);
  const critStock = piecesU.filter(p=>p.stock<p.min);   // alerte : magasin de l'unité affichée
  const ctAl=visPresta.map(contratInfo).filter(c=>c.alerte); const ctRouge=ctAl.filter(c=>c.niveau==="rouge").length, ctOrange=ctAl.length-ctRouge;
  const habAl=habListe(visInter); const habRouge=habAl.filter(x=>x.niveau==="rouge").length, habOrange=habAl.filter(x=>x.niveau==="orange").length;
@@ -788,7 +790,7 @@ const [notice,setNotice]=useState(null);
      onEditSystem={sa?(code,nom)=>setSystemModal({mode:"edit",code,nom}):undefined}
      onAddSubSystem={!arboModif?undefined:(systemCode)=>setSubSystemModal({mode:"add",systemCode,code:"",nom:""})}
      onEditSubSystem={!arboModif?undefined:(systemCode,code,nom)=>setSubSystemModal({mode:"edit",systemCode,code,nom})}
-     mesureList={mesureList} ctrlList={ctrlList} onAddCtrl={()=>setCtrlModal({mode:"add"})} onEditCtrl={(c)=>setCtrlModal({mode:"edit",item:c})} organismes={organismes} onAddOrg={()=>setOrgModal({mode:"add"})} onEditOrg={(o)=>setOrgModal({mode:"edit",item:o})}
+     mesureList={mesureList.filter(rattacheUnite)} ctrlList={ctrlList.filter(rattacheUnite)} onAddCtrl={()=>setCtrlModal({mode:"add"})} onEditCtrl={(c)=>setCtrlModal({mode:"edit",item:c})} organismes={organismes} onAddOrg={()=>setOrgModal({mode:"add"})} onEditOrg={(o)=>setOrgModal({mode:"edit",item:o})}
          onAddMesure={()=>setMesureModal({mode:"add"})}
      onEditMesure={(item)=>setMesureModal({mode:"edit",item})}
      onSupprimerMesure={(item)=>setMesureModal({mode:"edit",item,supprimer:true})} onSupprimerCtrl={(item)=>setCtrlModal({mode:"edit",item,supprimer:true})} onSupprimerOrg={(item)=>setOrgModal({mode:"edit",item,supprimer:true})}/>}
@@ -1026,7 +1028,7 @@ const [notice,setNotice]=useState(null);
   </Modal>}
 
   {dechargeModal && <Modal title="Décharge — Outillage / Consommable" onClose={()=>setDechargeModal(null)}>
-   <DechargeForm pieces={piecesU.filter(p=>p.categorie!=="Pièce")} inter={inter} bts={bts.filter(b=>b.etat!=="Clôturé"&&kpiUnitOf(b.eq,equipements)===unit)} prefill={dechargeModal.prefill} onSubmit={unSeul(addDecharge)}/>
+   <DechargeForm pieces={piecesU.filter(p=>p.categorie!=="Pièce")} inter={interUnite} bts={bts.filter(b=>b.etat!=="Clôturé"&&kpiUnitOf(b.eq,equipements)===unit)} prefill={dechargeModal.prefill} onSubmit={unSeul(addDecharge)}/>
   </Modal>}
 
   {pieceForm && <Modal wide title={pieceForm.mode==="edit"?"Modifier — "+pieceForm.piece.code+" "+pieceForm.piece.nom:"Ajouter — "+pieceForm.categorie} onClose={()=>setPieceForm(null)}>
