@@ -11,6 +11,7 @@ import {interDuSysteme,interPourSys,systemeDe} from "../lib/equipes.js";
 import {btImprimableHtml} from "../lib/impression.js";
 import {congeAt,libConge,nonOuvre} from "../lib/jours.js";
 import {avancement,tRes,tRegul} from "../lib/preventif.js";
+import {DISPO_EQ,dispoEqLib} from "../lib/kpi.js";
 import {Badge,Btn,Card,EquipSelect,ExportBtn,Field,HoraireConsignation,Info,Inp,KPI,LienFMP,MateriauxSection,MultiInter,ProgressBar,typeLabel,ETATS_MANUELS,StatutManuel} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {DureeMin} from "../ui/DureeMin.jsx";
@@ -21,8 +22,8 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
  const [filtre,setFiltre]=useState("Tous");
  const liste=bts.filter(b=>filtre==="Tous"||b.etat===filtre);
  const exportBT=()=>exporterXlsx({fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre:titre+(filtre!=="Tous"?" — "+filtre:""),
-  colonnes:[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"Assigné à"},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne / Panne",max:50},{h:"Avancement",t:"pct"},{h:"Coût total (DA)",t:"num"},{h:"État"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"}],
-  lignes:liste.map(b=>[b.code,b.di||"",b.plan||"",b.eq,b.nom,b.type,b.assigne||((b.intervenants||[])[0]?.nom)||"",b.horaire||"Jour",b.consignation||"Non",b.exc?(b.motifExc||"Oui"):"",(b.consigne&&b.consigne!=="-")?b.consigne:((b.panne&&b.panne!=="-")?b.panne:""),avancement(b)===null?"":avancement(b),coutBT(b,pieces).total,b.etat,b.dateGeneration||"",b.dateCloture||""])}]});
+  colonnes:[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"Assigné à"},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne / Panne",max:50},{h:"Avancement",t:"pct"},{h:"Coût total (DA)",t:"num"},{h:"État"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"}],
+  lignes:liste.map(b=>[b.code,b.di||"",b.plan||"",b.eq,b.nom,b.type,b.assigne||((b.intervenants||[])[0]?.nom)||"",b.horaire||"Jour",b.consignation||"Non",b.exc?(b.motifExc||"Oui"):"",(b.consigne&&b.consigne!=="-")?b.consigne:((b.panne&&b.panne!=="-")?b.panne:""),avancement(b)===null?"":avancement(b),coutBT(b,pieces).total,b.etat,b.dateGeneration||"",b.dateCloture||"",dispoEqLib(b.dispoEq),b.dispoEq==="indispo_avant"?(b.finIntervention||""):""])}]});
  return (<div className="space-y-5">
   <KPI items={[
    ["OT en cours",bts.filter(b=>b.etat==="En cours").length,"text-amber-400"],
@@ -95,6 +96,8 @@ export function BTReadOnly({bt,pieces,etatDI,peutRegulariser=false,onRegulariser
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {!(bt.type==="Préventive"||bt.plan) && <><Info l="Panne">{bt.panne}</Info><Info l="Cause">{bt.cause}</Info>
    <Info l="Solution">{bt.effet}</Info><Info l="Détection / Gravité">{bt.detection}/4 — {bt.gravite}/4</Info></>}
+   {!(bt.type==="Préventive"||bt.plan) && bt.dispoEq && <Info l="Disponibilité de l'équipement">{dispoEqLib(bt.dispoEq)}</Info>}
+   {!(bt.type==="Préventive"||bt.plan) && bt.dispoEq==="indispo_avant" && bt.finIntervention && <Info l="Fin d'intervention">{frDate(String(bt.finIntervention).slice(0,10))} {String(bt.finIntervention).slice(11,16)}</Info>}
    {bt.dateIntervention && <Info l="Date d'intervention">{frDate(bt.dateIntervention)}</Info>}{bt.heureIntervention && <Info l="Heure d'intervention">{bt.heureIntervention}</Info>}
    <Info l="Durée d'intervention">{fmtDuree(bt.dureeIntervention)}</Info><Info l="Temps logistique">{fmtDuree(bt.tempsLogistique)}</Info>
   </div>
@@ -120,7 +123,7 @@ export function BandeauValidation({v}){
  </div>;
 }
 
-export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser}){
+export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
  const clos=bt.etat==="Clôturé";
  return (<div>
   <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mb-3">
@@ -145,7 +148,7 @@ export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equi
    <b>Saisie terminée</b>{bt.saisieTerminee?" par "+bt.saisieTerminee.par+" le "+String(bt.saisieTerminee.le||"").slice(0,16).replace("T"," "):""} — {peutCloturer?"à contrôler puis clôturer.":"en attente de clôture par le chargé ou le responsable du système."}
   </div>}
   {bt.consigne && bt.consigne!=="-" && <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 mb-2"><span className="text-slate-500">Consigne de la Maintenance : </span>{bt.consigne}</div>}
-  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
+  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm dateEvtDI={dateEvtDI} bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
   <PiecesJointes collection="bts" recordId={bt.code}/>
  </div>);
 }
@@ -182,14 +185,14 @@ export function BTCreateForm({di,inter,equipements,pieces,onSubmit}){
 }
 
 /* Étape 2 — Saisie par l'intervenant puis clôture */
-export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser}){
+export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
  const [releveCpt,setReleveCpt]=useState(bt.releveCompteur!==undefined?String(bt.releveCompteur):"");
  const sysBT=systemeDe(bt.eq,bt.nom,equipements);
  const interEq=interPourSys(inter,sysBT);
  const interSys=interDuSysteme(interEq,sysBT);
  const [ajoutInter,setAjoutInter]=useState(false);
  const clean=(v)=>v==="-"?"":(v||"");
- const [f,setF]=useState({panne:clean(bt.panne),cause:clean(bt.cause),effet:clean(bt.effet),detection:bt.detection||(bt.type==="Préventive"||bt.plan?0:1),gravite:bt.gravite||(bt.type==="Préventive"||bt.plan?0:1),dureeIntervention:bt.dureeIntervention||1,tempsLogistique:bt.tempsLogistique||0,dateIntervention:bt.dateIntervention||"",heureIntervention:bt.heureIntervention||""});
+ const [f,setF]=useState({panne:clean(bt.panne),cause:clean(bt.cause),effet:clean(bt.effet),detection:bt.detection||(bt.type==="Préventive"||bt.plan?0:1),gravite:bt.gravite||(bt.type==="Préventive"||bt.plan?0:1),dureeIntervention:bt.dureeIntervention||1,tempsLogistique:bt.tempsLogistique||0,dateIntervention:bt.dateIntervention||"",heureIntervention:bt.heureIntervention||"",dispoEq:bt.dispoEq||"",finIntervention:bt.finIntervention||""});
  const [intervenants,setIntervenants]=useState(bt.intervenants||[]);
  const [piecesBT,setPiecesBT]=useState(bt.pieces||[]);
  const [outillageBT,setOutillageBT]=useState(bt.outillage||[]);
@@ -232,7 +235,19 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
  const coutLot=(lot)=>lot.reduce((s,it)=>{const pc=pieces.find(p=>p.code===it.code);return s+(pc?pc.prix*it.qte:0);},0);
  const coutOutil=(lot)=>lot.reduce((s,it)=>{const pc=pieces.find(p=>p.code===it.code);return s+(pc?coutOutillageUnitaire(pc.prix)*it.qte:0);},0);   // outillage : prix ÷ 1095 par OT
  const coutMat=coutLot(piecesBT)+coutOutil(outillageBT)+coutLot(consommablesBT);
- const data=()=>({...f,...(dureeParTache?{dureeIntervention:dureeTaches}:{}),assignes:intervenants.length?intervenants.map(x=>x.nom):(bt.assignes||[]),taches,panne:f.panne||"-",cause:f.cause||"-",effet:f.effet||"-",intervenants,pieces:piecesBT,outillage:outillageBT,consommables:consommablesBT});
+ const dispoOK=(d)=>{ if(isPrev){delete d.dispoEq;delete d.finIntervention;return d;} if(d.dispoEq!=="indispo_avant") d.finIntervention=""; return d; };   // préventif : champs sans objet ; fin d'intervention : seulement si indisponible avant travaux
+ const data=()=>dispoOK({...f,...(dureeParTache?{dureeIntervention:dureeTaches}:{}),assignes:intervenants.length?intervenants.map(x=>x.nom):(bt.assignes||[]),taches,panne:f.panne||"-",cause:f.cause||"-",effet:f.effet||"-",intervenants,pieces:piecesBT,outillage:outillageBT,consommables:consommablesBT});
+ // disponibilité de l'équipement (OT correctif) : choix obligatoire ; si indisponible avant travaux, la fin d'intervention est obligatoire
+ function controleDispo(){
+  if(isPrev) return "";
+  if(!f.dispoEq) return "Indiquez la disponibilité de l'équipement (disponible durant les travaux, indisponible durant les travaux ou indisponible avant travaux).";
+  if(f.dispoEq==="indispo_avant"){
+   if(!f.finIntervention) return "Équipement indisponible avant travaux : saisissez la date et l'heure de fin d'intervention.";
+   const evt=dateEvtDI?dateEvtDI(bt.di):"";
+   if(evt && String(f.finIntervention).replace("T"," ")<=String(evt)) return "La fin d'intervention doit être postérieure à la date et l'heure de l'événement ("+String(evt).slice(0,16).replace("T"," ")+").";
+  }
+  return "";
+ }
  // contrôles communs à « Terminer la saisie » (technicien) et à « Clôturer » (chargé / responsable)
  function controleSaisie(){
   if(taches.length>0 && pct<100) return "Saisie incomplète : "+taches.filter(t=>tRes(t)).length+"/"+taches.length+" tâches contrôlées ("+pct+" %). Chaque tâche doit être cochée OK ou Non OK.";
@@ -240,6 +255,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   if(nokSansChoix()) return "Pour chaque tâche « Non OK », indiquez si une DI doit être créée ou non.";
   if(tacheSansDuree()) return MSG_DUREE_TACHE;
   if(!isPrev && taches.length===0 && !f.panne.trim()) return "Renseignez la panne / le constat.";
+  { const ed=controleDispo(); if(ed) return ed; }
   if(intervenants.length===0) return "Ajoutez au moins un intervenant.";
   { const ei=controleIntervenants(); if(ei) return ei; }
   if(compteur){ const e=controleReleve(compteur,{date:todayStr(),valeur:releveCpt}); if(e) return "Relevé du compteur : "+e; }
@@ -257,6 +273,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   if(nokSansChoix()){setErr("Pour chaque tâche « Non OK », indiquez si une DI doit être créée ou non.");return;}
   if(tacheSansDuree()){setErr(MSG_DUREE_TACHE);return;}
   if(!isPrev && taches.length===0 && !f.panne.trim()){setErr("Renseignez la panne / le constat avant de clôturer.");return;}
+  { const ed=controleDispo(); if(ed){setErr(ed);return;} }
   if(blocageDS){setErr("Clôture impossible : "+blocageDS);return;}
   if(dsOuvertes.length){setErr("Clôture impossible : la sortie magasin n'est pas traitée ("+dsOuvertes.map(d=>d.code+" — "+d.etat).join(", ")+").");return;}
   if(intervenants.length===0){setErr("Ajoutez au moins un intervenant avant de clôturer.");return;}
@@ -322,6 +339,13 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
    <Field label="Date d'intervention"><Inp type="date" value={f.dateIntervention} onChange={e=>setF({...f,dateIntervention:e.target.value})} data-testid="bt-date-interv"/></Field>
    <Field label="Heure d'intervention"><Inp type="time" value={f.heureIntervention} onChange={e=>setF({...f,heureIntervention:e.target.value})} data-testid="bt-heure-interv"/></Field>
   </div>
+ {!isPrev && <>
+  <Field label="Disponibilité de l'équipement *"><div className="flex flex-wrap gap-2 mt-1" data-testid="bt-dispo-eq">{DISPO_EQ.map(([k,l])=><button key={k} type="button" onClick={()=>setF({...f,dispoEq:k})} aria-pressed={f.dispoEq===k} data-testid={"bt-dispo-"+k} className={"px-3 py-1.5 rounded-lg text-sm font-medium "+(f.dispoEq===k?"bg-sky-600 text-white":"bg-slate-700 text-slate-300")}>{l}</button>)}</div></Field>
+  {f.dispoEq==="indispo_avant" && <Field label="Fin d'intervention (date et heure) *"><Inp type="datetime-local" value={String(f.finIntervention||"").replace(" ","T")} onChange={e=>setF({...f,finIntervention:e.target.value.replace("T"," ")})} data-testid="bt-fin-interv"/>
+   <div className="text-[11px] text-slate-500 mt-1">L'indisponibilité est calculée depuis la date et l'heure de l'événement (DI) jusqu'à cette date et heure.</div></Field>}
+  {f.dispoEq==="indispo_durant" && <div className="text-[11px] text-slate-500">L'indisponibilité est calculée d'après la durée d'intervention saisie ci-dessous.</div>}
+  {f.dispoEq==="dispo" && <div className="text-[11px] text-slate-500">Équipement disponible : aucune indisponibilité n'est comptée.</div>}
+  </>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
    <Field label={dureeParTache?"Durée d'intervention (min) — somme des tâches":"Durée d'intervention (min)"}><div className="mt-1"><DureeMin heures={dureeParTache?dureeTaches:f.dureeIntervention} disabled={dureeParTache} className={dureeParTache?"opacity-60":""} testId="bt-duree-interv" ariaLabel="Durée d'intervention (minutes)" onChange={h=>setF({...f,dureeIntervention:h||0})}/></div></Field>
    <Field label="Temps logistique (min)"><div className="mt-1"><DureeMin heures={f.tempsLogistique} testId="bt-temps-logistique" ariaLabel="Temps logistique (minutes)" onChange={h=>setF({...f,tempsLogistique:h||0})}/></div></Field>
