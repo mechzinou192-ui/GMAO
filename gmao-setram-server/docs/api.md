@@ -167,3 +167,22 @@ modification d'un équipement, plan ou sous-système, et à la clôture d'un OT)
 |---|---|---|---|
 | GET | `/config` | connecté | Liste des unités configurées |
 | GET | `/demo` | public | 404 hors mode démonstration |
+
+
+## Certificats de contrôle et d'étalonnage (`/api/certificats`)
+
+Historique **non modifiable** : il n'existe ni `PUT` ni `DELETE`. Droits : lecture = module Matériaux ou Indicateurs ; écriture = responsable
+maintenance ou technicien habilité (volet 8), jamais les profils de consultation.
+
+| Route | Rôle |
+|---|---|
+| `GET /api/certificats?collection=controles\|mesures&code=R-01` | Certificats de l'équipement (avec fichiers et suivi des délais), échéance en cours, état |
+| `GET /api/certificats/journal?collection=&code=` | Journal des changements d'état (ancien, nouveau, date, cause, auteur ou tâche planifiée) |
+| `GET /api/certificats/synthese?du=&au=` | Taux réalisé dans les délais (global, contrôles, étalonnages), échéances non réalisées |
+| `POST /api/certificats` | Enregistre un certificat : `{ id (UUID), collection, code, dateRealisation, organisme, numero, resultat, dateValidite?, dateProchainControle?, commentaire? }` |
+| `POST /api/certificats/verifier` | Relance la vérification quotidienne (super administrateur) |
+
+Fichiers : `POST /api/files?collection=certificats&parent=controles&recordId=<UUID du futur certificat>&name=…` (corps brut ; PDF, JPG ou PNG,
+`CERTIFICAT_MAX_MO`). Au moins un fichier est exigé à l'enregistrement ; les fichiers jamais rattachés sont purgés après 24 h.
+`GET /api/files/:id[?telecharger=1]` consulte ou télécharge. L'état (`statut`) des collections `controles` et `mesures` est calculé par le
+serveur ; `prochainControle` y est obligatoire.
