@@ -1496,6 +1496,107 @@ test('contrôles : historique non modifiable (API, fichiers, base de données)',
   assert.equal((await resp.call('DELETE', '/files/' + f.body.id)).status, 200);
 });
 
+test('contrôles : le super administrateur corrige ou annule un certificat saisi par erreur (historique tracé)', async () => {
+  const resp = await newUser('c.resp4', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  await putCtrl(admin, 'R-X1', { prochainControle: decaler(20) });
+  const c1 = nouveauCertif({ dateRealisation: decaler(-3) }); await upCertif(resp, 'controles', c1.id);
+  assert.equal((await resp.call('POST', '/certificats', { ...c1, collection: 'controles', code: 'R-X1' })).status, 201);
+  const prevu1 = CTRL.ajouterMois(decaler(-3), 12);
+  // réservé au super administrateur : le responsable maintenance n'a ni la correction ni l'annulation
+  assert.equal((await resp.call('POST', `/certificats/${c1.id}/corriger`, { ...c1, numero: 'Z', motif: 'erreur de saisie' })).status, 403);
+  assert.equal((await resp.call('POST', `/certificats/${c1.id}/annuler`, { motif: 'erreur de saisie' })).status, 403);
+  // motif obligatoire, mêmes règles de saisie, aucune modification identique
+  const corps = { ...c1, collection: undefined, code: undefined, dateProchainControle: prevu1 };
+  assert.equal((await admin.call('POST', `/certificats/${c1.id}/corriger`, { ...corps, numero: 'CORRIGE-1' })).status, 400);
+  assert.equal((await admin.call('POST', `/certificats/${c1.id}/corriger`, { ...corps, numero: 'CORRIGE-1', motif: 'abc' })).status, 400);
+  assert.equal((await admin.call('POST', `/certificats/${c1.id}/corriger`, { ...corps, organisme: '', motif: 'organisme manquant' })).status, 400);
+  assert.equal((await admin.call('POST', `/certificats/${c1.id}/corriger`, { ...corps, motif: 'rien ne change' })).status, 400);
+  assert.equal((await admin.call('POST', '/certificats/pas-un-uuid/corriger', { ...corps, motif: 'motif valable' })).status, 400);
+  assert.equal((await admin.call('POST', `/certificats/${cryptoT.randomUUID()}/corriger`, { ...corps, motif: 'motif valable' })).status, 404);
+  // correction : résultat et numéro faux -> l'état et la fiche suivent le certificat
+  const ok = await admin.call('POST', `/certificats/${c1.id}/corriger`, { ...corps, numero: 'CORRIGE-1', resultat: 'non_conforme', motif: 'résultat mal saisi' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.certificat.numero, 'CORRIGE-1'); assert.equal(ok.body.certificat.resultat, 'non_conforme');
+  assert.equal(ok.body.equipement.data.statut, 'Non conforme'); assert.equal(ok.body.equipement.data.dernierCertificat.numero, 'CORRIGE-1');
+  const cor = ok.body.certificat.corrections;
+  assert.equal(cor.length, 1); assert.equal(cor[0].type, 'correction'); assert.equal(cor[0].motif, 'résultat mal saisi');
+  assert.equal(cor[0].avant.numero, c1.numero); assert.equal(cor[0].apres.numero, 'CORRIGE-1'); assert.equal(cor[0].avant.resultat, 'conforme');
+  const j = await etatsJournal('R-X1');
+  assert.match(j.at(-1).cause, /corrigé par .*résultat mal saisi/); assert.equal(j.at(-1).nouvel_etat, 'Non conforme');
+  assert.equal((await q("SELECT count(*)::int AS n FROM audit_log WHERE action='certificat_corrige'")).rows[0].n >= 1, true);
+  // le certificat n'est jamais supprimé ; la base refuse toujours toute modification hors correction du serveur
+  await assert.rejects(q("UPDATE certificats SET numero='falsifié' WHERE id=$1", [c1.id]), /non modifiable/);
+  await assert.rejects(q('DELETE FROM certificats WHERE id=$1', [c1.id]), /non modifiable/);
+  await assert.rejects(q('UPDATE certificat_corrections SET motif=$1', ['x']), /non modifiable/);
+  // 2e certificat, puis annulation du dernier : la fiche revient au certificat précédent et à l'échéance qu'il clôturait
+  const c2 = nouveauCertif({ dateRealisation: decaler(-1) }); await upCertif(resp, 'controles', c2.id);
+  const r2 = await resp.call('POST', '/certificats', { ...c2, collection: 'controles', code: 'R-X1' }); assert.equal(r2.status, 201);
+  assert.equal(r2.body.equipement.data.statut, 'Conforme');
+  const avantAnnulation = (await admin.call('GET', '/certificats/synthese')).body.indicateur.controles.total;
+  const an = await admin.call('POST', `/certificats/${c2.id}/annuler`, { motif: 'doublon saisi par erreur' });
+  assert.equal(an.status, 200); assert.equal(an.body.certificat.annule, true); assert.equal(an.body.certificat.corrections[0].type, 'annulation');
+  assert.equal(an.body.equipement.data.dernierCertificat.numero, 'CORRIGE-1'); assert.equal(an.body.equipement.data.prochainControle, prevu1);
+  assert.equal(an.body.equipement.data.statut, 'Non conforme');
+  assert.equal((await admin.call('POST', `/certificats/${c2.id}/annuler`, { motif: 'encore une fois' })).status, 409);
+  assert.equal((await admin.call('POST', `/certificats/${c2.id}/corriger`, { ...c2, motif: 'certificat annulé' })).status, 409);
+  assert.equal((await admin.call('POST', `/certificats/${c1.id}/annuler`, {})).status, 400);           // motif obligatoire
+  const h = (await admin.call('GET', '/certificats?collection=controles&code=R-X1')).body;
+  assert.equal(h.certificats.length, 2); assert.equal(h.certificats.find((x) => x.id === c2.id).annule, true);   // l'annulé reste visible
+  // un certificat annulé ne compte plus dans l'indicateur de délais
+  assert.equal((await admin.call('GET', '/certificats/synthese')).body.indicateur.controles.total, avantAnnulation - 1);
+  // annuler le seul certificat restant : plus de dernier contrôle, l'échéance prévue à l'époque redevient l'échéance en cours
+  const an1 = await admin.call('POST', `/certificats/${c1.id}/annuler`, { motif: 'certificat d\'un autre appareil' });
+  assert.equal(an1.status, 200); assert.equal(an1.body.equipement.data.dernierCertificat, undefined); assert.equal(an1.body.equipement.data.dernierControle, undefined);
+  assert.equal(an1.body.equipement.data.prochainControle, decaler(20));
+  assert.equal(an1.body.equipement.data.statut, 'Conforme');
+});
+
+test('contrôles : le super administrateur force l\'état à la main (motif, durée, levée, nouveau certificat)', async () => {
+  const resp = await newUser('c.resp5', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  await putCtrl(admin, 'R-F1', { prochainControle: decaler(40) });
+  assert.equal((await lireEq('R-F1')).data.statut, 'Conforme');
+  const corps = { collection: 'controles', code: 'R-F1', etat: 'Contrôle expiré', motif: 'équipement hors service en attente de pièces' };
+  assert.equal((await resp.call('POST', '/certificats/forcer-etat', corps)).status, 403);                      // super administrateur seul
+  assert.equal((await resp.call('POST', '/certificats/lever-forcage', { collection: 'controles', code: 'R-F1' })).status, 403);
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', { ...corps, motif: '' })).status, 400);
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', { ...corps, etat: 'Périmé' })).status, 400);
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', { ...corps, jusqua: decaler(-1) })).status, 400);
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', { ...corps, etat: 'Conforme' })).status, 400);   // identique à l'état calculé
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', { ...corps, code: 'INCONNU' })).status, 404);
+  assert.equal((await admin.call('POST', '/certificats/lever-forcage', { collection: 'controles', code: 'R-F1' })).status, 409);   // rien à lever
+  const f = await admin.call('POST', '/certificats/forcer-etat', { ...corps, jusqua: decaler(10) });
+  assert.equal(f.status, 200); assert.equal(f.body.equipement.data.statut, 'Contrôle expiré');
+  assert.equal(f.body.equipement.data.forcage.motif, corps.motif); assert.equal(f.body.equipement.data.forcage.jusqua, decaler(10));
+  const j = await etatsJournal('R-F1');
+  assert.match(j.at(-1).cause, /État forcé à « Contrôle expiré » par .*état calculé : Conforme/); assert.equal(j.at(-1).user_id, 'admin');
+  const hist = (await resp.call('GET', '/certificats?collection=controles&code=R-F1')).body;
+  assert.equal(hist.etat, 'Contrôle expiré'); assert.equal(hist.etatCalcule, 'Conforme'); assert.equal(hist.forcage.etat, 'Contrôle expiré');
+  // l'état forcé résiste à l'enregistrement de la fiche (même par le super administrateur) et à la tâche quotidienne
+  const put = await admin.call('PUT', '/data/controles/R-F1', { version: (await lireEq('R-F1')).version, data: { code: 'R-F1', nom: 'Renommé', organisme: 'APAVE', periodicite: 'Annuelle', prochainControle: decaler(40), forcage: null, statut: 'Conforme' } });
+  assert.equal(put.status, 200);
+  assert.equal((await lireEq('R-F1')).data.statut, 'Contrôle expiré'); assert.equal((await lireEq('R-F1')).data.forcage.etat, 'Contrôle expiré');
+  await verifierEtats(); assert.equal((await lireEq('R-F1')).data.statut, 'Contrôle expiré');
+  // forçage arrivé à échéance : la tâche quotidienne rend la main au calcul
+  await q("UPDATE records SET data = jsonb_set(data, '{forcage,jusqua}', to_jsonb($1::text)) WHERE collection='controles' AND id='R-F1'", [decaler(-1)]);
+  const bilan = await verifierEtats();
+  assert.ok(bilan.changements.some((x) => x.code === 'R-F1' && x.nouveau === 'Conforme'));
+  assert.equal((await lireEq('R-F1')).data.statut, 'Conforme'); assert.equal((await lireEq('R-F1')).data.forcage, undefined);
+  assert.match((await etatsJournal('R-F1')).at(-1).cause, /Forçage arrivé à échéance/);
+  // forçage sans date, puis levée manuelle
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', { ...corps, etat: 'Non conforme' })).status, 200);
+  const lev = await admin.call('POST', '/certificats/lever-forcage', { collection: 'controles', code: 'R-F1' });
+  assert.equal(lev.status, 200); assert.equal(lev.body.equipement.data.statut, 'Conforme'); assert.equal(lev.body.equipement.data.forcage, undefined);
+  assert.match((await etatsJournal('R-F1')).at(-1).cause, /Forçage de l'état levé par/);
+  // un nouveau certificat est une information nouvelle : il lève le forçage
+  assert.equal((await admin.call('POST', '/certificats/forcer-etat', corps)).status, 200);
+  const c = nouveauCertif(); await upCertif(resp, 'controles', c.id);
+  const ajout = await resp.call('POST', '/certificats', { ...c, collection: 'controles', code: 'R-F1' });
+  assert.equal(ajout.status, 201); assert.equal(ajout.body.equipement.data.statut, 'Conforme'); assert.equal(ajout.body.equipement.data.forcage, undefined);
+  assert.match((await etatsJournal('R-F1')).at(-1).cause, /forçage de l'état levé/);
+  // un équipement sans date de contrôle n'a pas d'état calculé : rien à forcer
+  assert.equal((await q("SELECT count(*)::int AS n FROM audit_log WHERE action IN ('etat_force','etat_force_leve')")).rows[0].n >= 3, true);
+});
+
 test('contrôles : droits (responsable maintenance et technicien habilité ajoutent, la Direction consulte)', async () => {
   // technicien « habilité » = profil Technicien auquel le super administrateur a donné le module Matériaux
   assert.equal((await admin.call('PUT', '/data/profils/Technicien', { data: { nom: 'Technicien', volets: [2, 8] } })).status, 200);
