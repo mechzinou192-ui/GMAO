@@ -1013,13 +1013,13 @@ const [notice,setNotice]=useState(null);
 
   {ctrlModal && <Modal title={ctrlModal.mode==="edit"?"Modifier le contrôle — "+ctrlModal.item.code:"Ajouter un équipement au contrôle réglementaire"} onClose={()=>setCtrlModal(null)}>
    <CtrlForm modal={ctrlModal} list={ctrlList} organismes={organismes.filter(rattacheUnite)} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} onSubmit={saveCtrl}/>
-   {ctrlModal.mode==="edit" && <HistoriqueControle collection="controles" item={ctrlModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("controles")}/>}
+   {ctrlModal.mode==="edit" && <HistoriqueControle collection="controles" item={ctrlModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("controles")} superAdmin={!!sa}/>}
    {ctrlModal.mode==="edit" && <ZoneSuppression ouverte={!!ctrlModal.supprimer} quoi={"le contrôle "+ctrlModal.item.code} bloque={null} onSupprimer={()=>supprimer.controle(ctrlModal.item.code)}/>}
   </Modal>}
 
   {mesureModal && <Modal title={mesureModal.mode==="edit"?"Modifier l'appareil — "+mesureModal.item.code:"Ajouter un appareil de mesure"} onClose={()=>setMesureModal(null)}>
    <MesureForm modal={mesureModal} count={mesureList.length} organismes={organismes.filter(rattacheUnite)} onSubmit={saveMesure}/>
-   {mesureModal.mode==="edit" && <HistoriqueControle collection="mesures" item={mesureModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("mesures")}/>}
+   {mesureModal.mode==="edit" && <HistoriqueControle collection="mesures" item={mesureModal.item} organismes={organismes} peutAjouter={peutAjouterCertificat("mesures")} superAdmin={!!sa}/>}
    {mesureModal.mode==="edit" && <ZoneSuppression ouverte={!!mesureModal.supprimer} quoi={"l'appareil "+mesureModal.item.code} bloque={null} onSupprimer={()=>supprimer.mesure(mesureModal.item.code)}/>}
   </Modal>}
 

@@ -68,6 +68,11 @@ const apiReel = {
   journalControle: async (collection, code) => (await call('GET', `/certificats/journal?collection=${collection}&code=${encodeURIComponent(code)}`)).journal,
   syntheseControles: ({ du = '', au = '' } = {}) => call('GET', '/certificats/synthese' + (du || au ? `?du=${du}&au=${au}` : '')),
   creerCertificat: (body) => call('POST', '/certificats', body),
+  // super administrateur : correction / annulation d'un certificat saisi par erreur, forçage manuel de l'état (motif obligatoire)
+  corrigerCertificat: (id, body) => call('POST', `/certificats/${encodeURIComponent(id)}/corriger`, body),
+  annulerCertificat: (id, body) => call('POST', `/certificats/${encodeURIComponent(id)}/annuler`, body),
+  forcerEtat: (body) => call('POST', '/certificats/forcer-etat', body),
+  leverForcage: (body) => call('POST', '/certificats/lever-forcage', body),
   // dépôt d'un fichier AVANT l'enregistrement du certificat : certId = UUID choisi par le poste
   uploadCertificat: async (collection, certId, blob, name) => {
     let r;
