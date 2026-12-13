@@ -186,3 +186,9 @@ Fichiers : `POST /api/files?collection=certificats&parent=controles&recordId=<UU
 `CERTIFICAT_MAX_MO`). Au moins un fichier est exigé à l'enregistrement ; les fichiers jamais rattachés sont purgés après 24 h.
 `GET /api/files/:id[?telecharger=1]` consulte ou télécharge. L'état (`statut`) des collections `controles` et `mesures` est calculé par le
 serveur ; `prochainControle` y est obligatoire.
+
+## Certificats : corrections et forçage (super administrateur uniquement)
+- `POST /api/certificats/:id/corriger` — corps = rubriques du certificat + `motif` (≥ 5 car.) ; trace dans `certificat_corrections`.
+- `POST /api/certificats/:id/annuler` — `{ motif }` ; le certificat reste en base (`annule = true`).
+- `POST /api/certificats/forcer-etat` — `{ collection, code, etat, motif, jusqua? }`.
+- `POST /api/certificats/lever-forcage` — `{ collection, code }`.
