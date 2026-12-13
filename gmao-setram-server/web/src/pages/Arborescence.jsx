@@ -175,7 +175,7 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
     <tbody>{mesureList.map(m=>{const s=infoEtat(m.statut);return(<tr key={m.code} onClick={()=>onEditMesure(m)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
      <td className="py-1.5">{m.code}</td><td>{m.nom}</td><td className="text-xs text-slate-400">{m.etalonnage}</td>
      <td className="text-xs text-slate-400">{m.prochainControle||m.peremption}</td><td className="text-xs text-slate-400">{m.organisme}</td>
-     <td><span className={"px-2 py-0.5 rounded-full text-xs "+s.cl}>{s.c}</span></td>
+     <td><span className={"px-2 py-0.5 rounded-full text-xs "+s.cl}>{s.c}</span>{m.forcage&&<span className="ml-1 text-amber-400 text-xs" title={"État forcé par le super administrateur : "+m.forcage.motif} data-testid="marqueur-force">⚑</span>}</td>
      {onSupprimerMesure && <td className="text-right"><button type="button" aria-label={"Supprimer "+m.code} title="Supprimer (erreur de saisie)" className="text-rose-400 hover:text-rose-300 px-2 text-xs" onClick={(ev)=>{ev.stopPropagation();onSupprimerMesure(m);}}>✕ Supprimer</button></td>}
     </tr>);})}</tbody>
    </table></div>
@@ -190,7 +190,7 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
      <td className="py-1.5">{c.code}</td><td>{c.nom}</td><td className="text-xs text-slate-400">{c.organisme}</td>
      <td className="text-xs text-slate-400">{c.periodicite}</td>
      <td className="text-xs text-slate-400">{dateFr(c.prochainControle)}</td>
-     <td><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(c.statut).cl}>{infoEtat(c.statut).c}</span></td>
+     <td><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(c.statut).cl}>{infoEtat(c.statut).c}</span>{c.forcage&&<span className="ml-1 text-amber-400 text-xs" title={"État forcé par le super administrateur : "+c.forcage.motif} data-testid="marqueur-force">⚑</span>}</td>
      {onSupprimerCtrl && <td className="text-right"><button type="button" aria-label={"Supprimer "+c.code} title="Supprimer (erreur de saisie)" className="text-rose-400 hover:text-rose-300 px-2 text-xs" onClick={(ev)=>{ev.stopPropagation();onSupprimerCtrl(c);}}>✕ Supprimer</button></td>}
     </tr>)}</tbody>
    </table></div>
@@ -439,7 +439,7 @@ export function MesureForm({modal,count,organismes,onSubmit}){
    <Field label="Dernier étalonnage"><input type="date" value={f.etalonnage} onChange={e=>setF({...f,etalonnage:e.target.value})} className={dateCls}/></Field>
    <Field label="Prochain étalonnage *"><input type="date" aria-label="Date du prochain étalonnage" value={f.prochainControle} onChange={e=>setF({...f,prochainControle:e.target.value})} className={dateCls}/></Field>
    <Field label="Périodicité"><select value={f.periodicite} onChange={e=>setF({...f,periodicite:e.target.value})} className={dateCls}>{PER.map(x=><option key={x}>{x}</option>)}</select></Field>
-   <Field label="État (automatique)"><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
+   <Field label={it&&it.forcage?"État (forcé par le super administrateur)":"État (automatique)"}><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
   </div>
   {(()=>{const opts=(organismes||[]).filter(o=>(o.domaines||[]).includes("Étalonnage")).map(o=>o.nom); if(f.organisme&&!opts.includes(f.organisme)) opts.push(f.organisme);
    return <Field label="Organisme d'étalonnage (vérificateur)"><select value={f.organisme} onChange={e=>setF({...f,organisme:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1"><option value="">— Choisir un organisme —</option>{opts.map(x=><option key={x}>{x}</option>)}</select>{opts.length===0&&<div className="text-xs text-slate-500 mt-1">Aucun organisme d'étalonnage : ajoutez-en dans l'onglet « Organismes ».</div>}</Field>;})()}
@@ -470,7 +470,7 @@ export function CtrlForm({modal,list,organismes,equipements,onSubmit}){
    <Field label="Périodicité légale"><select value={f.periodicite} onChange={e=>setF({...f,periodicite:e.target.value})} className={sel}>{PER.map(x=><option key={x}>{x}</option>)}</select></Field>
    {!isEdit&&<Field label="Dernier contrôle (premier certificat) *"><input type="date" aria-label="Date du dernier contrôle" value={f.dernierControle} onChange={e=>setF({...f,dernierControle:e.target.value})} className={sel}/></Field>}
    <Field label="Prochain contrôle *"><input type="date" aria-label="Date du prochain contrôle" value={f.prochainControle} onChange={e=>setF({...f,prochainControle:e.target.value})} className={sel}/></Field>
-   <Field label="État (automatique)"><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
+   <Field label={it&&it.forcage?"État (forcé par le super administrateur)":"État (automatique)"}><div className="mt-2"><span className={"px-2 py-0.5 rounded-full text-xs "+infoEtat(it?it.statut:"").cl}>{it?infoEtat(it.statut).c:"calculé à l'enregistrement"}</span></div></Field>
   </div>
   {!isEdit&&<BlocCertificatInitial cert={cert} titre="Certificat du premier contrôle" champDate="Date de réalisation = « Dernier contrôle » ci-dessus. Le fichier est conservé dans l'historique de l'équipement."/>}
   {err && <div role="alert" className="text-xs text-rose-400 text-right mt-1">{err}</div>}
