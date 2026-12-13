@@ -1,5 +1,18 @@
 # Journal des modifications
 
+## Non publié — Contrôles et étalonnages : correction, annulation d'un certificat et forçage de l'état (super administrateur)
+- **Corriger un certificat saisi par erreur** (fiche de l'équipement → Historique → « ✎ Corriger ») : date de réalisation, organisme,
+  n° de certificat, résultat, validité, prochain contrôle, commentaire. **Motif obligatoire**. Chaque correction est conservée
+  (valeurs avant / après, motif, auteur, date) dans `certificat_corrections` (table non modifiable) et consultable dans l'historique.
+  Si le certificat corrigé est le dernier, l'échéance, le dernier contrôle et l'état de la fiche sont recalculés.
+- **Annuler un certificat** (« ✕ Annuler », motif obligatoire) : il reste visible (barré, « Annulé ») mais ne compte plus (dernier certificat,
+  indicateur de délais) ; s'il était le dernier, la fiche revient à la situation d'avant (échéance qu'il clôturait, état recalculé).
+- **Forcer l'état à la main** (« ⚑ Forcer l'état ») : état au choix, motif obligatoire, date de fin facultative. L'état forcé résiste à
+  l'enregistrement de la fiche et à la tâche quotidienne ; il prend fin à la date indiquée, par « Lever le forçage », ou à l'enregistrement
+  d'un nouveau certificat. Bandeau visible de tous, pastille ⚑ dans les listes, entrée au journal des changements d'état.
+- Migration `013_corrections_certificats.sql` : la suppression d'un certificat reste impossible ; sa modification n'est possible que par la correction du serveur.
+- API : `POST /api/certificats/:id/corriger`, `/:id/annuler`, `/forcer-etat`, `/lever-forcage` (super administrateur uniquement).
+
 ## Non publié — OT correctifs : disponibilité de l'équipement et nouveau calcul de l'indicateur de disponibilité
 - **Nouveau champ « Disponibilité de l'équipement »** sur chaque OT correctif (obligatoire pour terminer la saisie et clôturer) :
   « Disponible durant les travaux », « Indisponible durant les travaux », « Indisponible avant travaux ».

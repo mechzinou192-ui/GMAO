@@ -193,7 +193,10 @@ Chaque écran a un bouton **Exporter Excel**.
   organisme, n° de certificat, résultat, validité, prochain contrôle (calculé selon la périodicité, modifiable) et fichiers PDF / JPG / PNG
   (10 Mo maximum). L'équipement repasse alors à *Conforme* avec sa nouvelle échéance.
 - Chaque ligne indique **Réalisé dans les délais**, **Réalisé en retard de N jours** ou **Non réalisé**, qui l'a ajouté et quand ;
-  les fichiers se **consultent** et se **téléchargent**. Un certificat enregistré **ne se modifie plus** : on ajoute le suivant.
+  les fichiers se **consultent** et se **téléchargent**. Un certificat enregistré **ne se modifie plus** : on ajoute le suivant. En cas d'erreur de saisie, **seul le super administrateur** peut :
+  - **corriger** le certificat (✎ Corriger) ou **l'annuler** (✕ Annuler), avec un **motif obligatoire** ; l'historique garde les valeurs avant / après, le motif, l'auteur et la date ;
+  - **forcer l'état** de l'équipement (⚑ Forcer l'état) avec un motif, éventuellement jusqu'à une date. L'état forcé est signalé par un bandeau et un ⚑ ; il se lève
+    par « Lever le forçage » ou dès qu'un nouveau certificat est enregistré.
 - Qui peut ajouter : le responsable maintenance et le technicien habilité ; la Direction consulte. Le taux de contrôles réalisés dans les
   délais est dans *Indicateurs → Tableau de bord*.
 - **Clic** sur un équipement : fiche (caractéristiques, constructeur, fournisseurs, sous-équipements). **Clic droit** : créer une DI.
