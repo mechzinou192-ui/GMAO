@@ -1497,7 +1497,7 @@ test('contrôles : historique non modifiable (API, fichiers, base de données)',
 });
 
 test('contrôles : le super administrateur corrige ou annule un certificat saisi par erreur (historique tracé)', async () => {
-  const resp = await newUser('c.resp4', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  const resp = await newUser('c.corr1', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
   await putCtrl(admin, 'R-X1', { prochainControle: decaler(20) });
   const c1 = nouveauCertif({ dateRealisation: decaler(-3) }); await upCertif(resp, 'controles', c1.id);
   assert.equal((await resp.call('POST', '/certificats', { ...c1, collection: 'controles', code: 'R-X1' })).status, 201);
@@ -1552,7 +1552,7 @@ test('contrôles : le super administrateur corrige ou annule un certificat saisi
 });
 
 test('contrôles : le super administrateur force l\'état à la main (motif, durée, levée, nouveau certificat)', async () => {
-  const resp = await newUser('c.resp5', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
+  const resp = await newUser('c.force1', { Alger: { systems: ['CFO'], volets: [8] } }, undefined, 'Responsable système');
   await putCtrl(admin, 'R-F1', { prochainControle: decaler(40) });
   assert.equal((await lireEq('R-F1')).data.statut, 'Conforme');
   const corps = { collection: 'controles', code: 'R-F1', etat: 'Contrôle expiré', motif: 'équipement hors service en attente de pièces' };
