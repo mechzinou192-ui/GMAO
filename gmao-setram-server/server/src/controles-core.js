@@ -116,6 +116,54 @@ export function etatControle({ prochainControle, dernier = null, aujourdhui: jou
   return { etat: ETAT_CONFORME, cause: `Avant la date de contrôle (${prochainControle})` };
 }
 
+/* ───────────── corrections et forçage (super administrateur) ───────────── */
+export const MOTIF_MIN = 5;
+export const MOTIF_MAX = 500;
+const motifValide = (m) => { const t = String(m ?? '').trim().slice(0, MOTIF_MAX); return t.length >= MOTIF_MIN ? t : null; };
+
+// Correction d'un certificat saisi par erreur : mêmes règles que la saisie + motif obligatoire.
+export function validerCorrection(b, { periodicite = '', aujourdhui: jour }) {
+  const motif = motifValide(b?.motif);
+  if (!motif) return { erreur: `Le motif de la correction est obligatoire (${MOTIF_MIN} caractères minimum).` };
+  const v = validerCertificat(b, { periodicite, aujourdhui: jour });
+  return v.erreur ? v : { valeur: v.valeur, motif };
+}
+export function validerAnnulation(b) {
+  const motif = motifValide(b?.motif);
+  return motif ? { motif } : { erreur: `Le motif de l'annulation est obligatoire (${MOTIF_MIN} caractères minimum).` };
+}
+
+// Forçage manuel de l'état : { etat, motif, jusqua? } — « jusqua » (AAAA-MM-JJ, facultatif) : date jusqu'à laquelle (incluse) l'état forcé est maintenu ;
+// sans date, il est maintenu jusqu'à sa levée manuelle ou jusqu'à l'enregistrement d'un nouveau certificat.
+export function validerForcage(b, { aujourdhui: jour }) {
+  const etat = String(b?.etat ?? '').trim();
+  if (!ETATS_CONTROLE.includes(etat)) return { erreur: `État attendu : ${ETATS_CONTROLE.join(', ')}.` };
+  const motif = motifValide(b?.motif);
+  if (!motif) return { erreur: `Le motif du forçage est obligatoire (${MOTIF_MIN} caractères minimum).` };
+  const jusqua = String(b?.jusqua ?? '').trim();
+  if (jusqua) {
+    if (!dateValide(jusqua)) return { erreur: 'Date de fin du forçage invalide (format AAAA-MM-JJ).' };
+    if (dateValide(jour) && jusqua < jour) return { erreur: 'La date de fin du forçage ne peut pas être dans le passé.' };
+  }
+  return { valeur: { etat, motif, jusqua } };
+}
+export const forcageActif = (forcage, jour) => !!(forcage && ETATS_CONTROLE.includes(forcage.etat) && (!forcage.jusqua || !dateValide(jour) || forcage.jusqua >= jour));
+
+/*
+ * État EFFECTIF = état calculé, sauf forçage actif du super administrateur.
+ *   -> { etat, cause, force, calcule, expire } ou null (sans date de contrôle). « expire » : le forçage a pris fin, l'appelant le retire.
+ */
+export function etatEffectif({ prochainControle, dernier = null, aujourdhui: jour, tolerance = TOLERANCE_DEFAUT_JOURS, forcage = null }) {
+  const calc = etatControle({ prochainControle, dernier, aujourdhui: jour, tolerance });
+  if (!calc) return null;
+  if (!forcage) return { ...calc, force: false, calcule: calc.etat, expire: false };
+  if (forcageActif(forcage, jour)) {
+    return { etat: forcage.etat, force: true, calcule: calc.etat, expire: false,
+      cause: `État forcé par ${forcage.parNom || forcage.par || 'le super administrateur'} (${forcage.motif})${forcage.jusqua ? ` jusqu'au ${forcage.jusqua}` : ''}` };
+  }
+  return { ...calc, force: false, calcule: calc.etat, expire: true, cause: `Forçage arrivé à échéance (${forcage.jusqua}) — ${calc.cause}` };
+}
+
 /* ───────────── respect des délais ───────────── */
 export const SUIVI = {
   dans_les_delais: 'Réalisé dans les délais',

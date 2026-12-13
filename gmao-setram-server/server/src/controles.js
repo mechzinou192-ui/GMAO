@@ -9,7 +9,7 @@ import { log } from './logger.js';
 import { diffuser } from './notifications.js';
 import { evenementControle } from './notifications-core.js';
 import {
-  COLLECTIONS_CONTROLE, ETAT_A_CONTROLER, ETAT_EXPIRE, aujourdhui, dateValide, etatControle, joursEntre, normaliserControle, palierAlerte,
+  COLLECTIONS_CONTROLE, ETAT_A_CONTROLER, ETAT_EXPIRE, aujourdhui, dateValide, etatEffectif, joursEntre, normaliserControle, palierAlerte,
 } from './controles-core.js';
 import { retirerFichierDisque } from './files.js';
 
@@ -19,7 +19,7 @@ const D = (col) => `to_char(${col}, 'YYYY-MM-DD')`;
 export async function dernierCertificat(db, collection, code) {
   const { rows } = await db.query(
     `SELECT id, numero, resultat, ${D('date_validite')} AS date_validite, ${D('date_realisation')} AS date_realisation
-       FROM certificats WHERE collection=$1 AND equip_code=$2 ORDER BY created_at DESC, id DESC LIMIT 1`, [collection, code]);
+       FROM certificats WHERE collection=$1 AND equip_code=$2 AND NOT annule ORDER BY created_at DESC, id DESC LIMIT 1`, [collection, code]);
   const r = rows[0];
   return r ? { id: r.id, numero: r.numero, resultat: r.resultat, dateValidite: r.date_validite || '', dateRealisation: r.date_realisation } : null;
 }
@@ -41,13 +41,14 @@ export async function ajusterEtatControle(client, collection, id, avant, data, u
   const d = normaliserControle(collection, data);
   if (!dateValide(d.prochainControle)) return { erreur: 'Chaque équipement soumis à contrôle doit comporter une date de prochain contrôle (AAAA-MM-JJ).' };
   const prec = avant ? normaliserControle(collection, avant) : null;
-  // rubriques gérées par le serveur (certificats) : non modifiables depuis la fiche
-  for (const k of ['dernierControle', 'dernierCertificat']) { if (prec && prec[k] !== undefined) d[k] = prec[k]; else delete d[k]; }
+  // rubriques gérées par le serveur (certificats, forçage du super administrateur) : non modifiables depuis la fiche
+  for (const k of ['dernierControle', 'dernierCertificat', 'forcage']) { if (prec && prec[k] !== undefined) d[k] = prec[k]; else delete d[k]; }
   if (collection === 'mesures' && prec?.etalonnage && d.dernierControle) d.etalonnage = prec.etalonnage;
   const jour = aujourdhui(now, fuseau);
-  const calc = etatControle({ prochainControle: d.prochainControle, dernier: await dernierCertificat(client, collection, id), aujourdhui: jour, tolerance });
+  const calc = etatEffectif({ prochainControle: d.prochainControle, dernier: await dernierCertificat(client, collection, id), aujourdhui: jour, tolerance, forcage: d.forcage });
+  if (calc.expire) delete d.forcage;
   d.statut = calc.etat;
-  if (calc.etat !== (prec?.statut ?? null)) {
+  if (calc.etat !== (prec?.statut ?? null) || calc.expire) {
     await ecrireJournal(client, {
       collection, code: id, ancien: prec?.statut ?? null, nouveau: calc.etat, userId: user?.id ?? null,
       cause: prec ? `${calc.cause} — fiche modifiée par ${user?.nom || user?.id || 'un utilisateur'}` : `Création de la fiche — ${calc.cause}`,
@@ -75,14 +76,15 @@ export async function verifierEtats({ now = new Date() } = {}) {
         const { rows: [r] } = await client.query('SELECT * FROM records WHERE collection=$1 AND id=$2 AND NOT deleted FOR UPDATE', [collection, id]);
         if (!r) { await client.query('ROLLBACK'); continue; }
         const d = normaliserControle(collection, r.data);
-        const calc = etatControle({ prochainControle: d.prochainControle, dernier: await dernierCertificat(client, collection, id), aujourdhui: jour, tolerance });
+        const calc = etatEffectif({ prochainControle: d.prochainControle, dernier: await dernierCertificat(client, collection, id), aujourdhui: jour, tolerance, forcage: d.forcage });
         const ancien = d.statut ?? null;
-        if (calc && calc.etat !== ancien) {
+        if (calc?.expire) delete d.forcage;                // forçage du super administrateur arrivé à échéance : le calcul reprend
+        if (calc && (calc.etat !== ancien || calc.expire)) {
           d.statut = calc.etat;
           await ecrireJournal(client, { collection, code: id, ancien, nouveau: calc.etat, cause: calc.cause });
           bilan.changements.push({ collection, code: id, ancien, nouveau: calc.etat, cause: calc.cause });
-          if (calc.etat === ETAT_A_CONTROLER) evts.push(evenementControle('controle_a_controler', collection, d, { date: d.prochainControle }));
-          if (calc.etat === ETAT_EXPIRE) evts.push(evenementControle('controle_expire', collection, d, { cause: calc.cause }));
+          if (calc.etat === ETAT_A_CONTROLER && !calc.force) evts.push(evenementControle('controle_a_controler', collection, d, { date: d.prochainControle }));
+          if (calc.etat === ETAT_EXPIRE && !calc.force) evts.push(evenementControle('controle_expire', collection, d, { cause: calc.cause }));
         }
         if (JSON.stringify(d) !== JSON.stringify(r.data)) {
           await client.query(`UPDATE records SET data=$3, version=version+1, updated_at=now(), updated_by='système' WHERE collection=$1 AND id=$2`, [collection, id, JSON.stringify(d)]);
