@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 vi.mock('../api.js', () => ({
   api: {
     certificats: vi.fn(), journalControle: vi.fn(), syntheseControles: vi.fn(), creerCertificat: vi.fn(), uploadCertificat: vi.fn(), deleteFile: vi.fn(),
+    corrigerCertificat: vi.fn(), annulerCertificat: vi.fn(), forcerEtat: vi.fn(), leverForcage: vi.fn(),
     fileUrl: (id, o = {}) => `/api/files/${id}` + (o.telecharger ? '?telecharger=1' : ''),
   },
 }));
@@ -74,6 +75,94 @@ describe('Historique des certificats (fiche)', () => {
   });
 });
 
+describe('Super administrateur : corriger, annuler, forcer l’état', () => {
+  const rendre = (superAdmin = true, extra = {}) => render(<HistoriqueControle collection="controles" item={ITEM} organismes={[{ nom: 'APAVE', domaines: ['Contrôle réglementaire'] }]} peutAjouter superAdmin={superAdmin} {...extra} />);
+  it('les boutons n’existent que pour le super administrateur', async () => {
+    rendre(false);
+    await screen.findByTestId('certificat');
+    expect(screen.queryByLabelText(/Corriger le certificat/)).toBeNull();
+    expect(screen.queryByLabelText(/Annuler le certificat/)).toBeNull();
+    expect(screen.queryByText(/Forcer l'état/)).toBeNull();
+    cleanup(); rendre(true);
+    await screen.findByTestId('certificat');
+    expect(screen.getByLabelText('Corriger le certificat APV-001')).toBeTruthy();
+    expect(screen.getByLabelText('Annuler le certificat APV-001')).toBeTruthy();
+    expect(screen.getByText(/Forcer l'état/)).toBeTruthy();
+  });
+  it('correction : motif obligatoire, puis envoi des valeurs corrigées et du motif', async () => {
+    api.corrigerCertificat.mockResolvedValue({ certificat: CERT, equipement: {} });
+    rendre();
+    fireEvent.click(await screen.findByLabelText('Corriger le certificat APV-001'));
+    fireEvent.change(screen.getByLabelText('Numéro du certificat corrigé'), { target: { value: 'APV-002' } });
+    fireEvent.change(screen.getByLabelText('Résultat corrigé'), { target: { value: 'non_conforme' } });
+    fireEvent.click(screen.getByText('Enregistrer la correction'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/motif de la correction est obligatoire/);
+    expect(api.corrigerCertificat).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Motif de la correction'), { target: { value: 'numéro mal recopié' } });
+    fireEvent.click(screen.getByText('Enregistrer la correction'));
+    await waitFor(() => expect(api.corrigerCertificat).toHaveBeenCalledTimes(1));
+    const [id, corps] = api.corrigerCertificat.mock.calls[0];
+    expect(id).toBe('c1');
+    expect(corps).toMatchObject({ numero: 'APV-002', resultat: 'non_conforme', organisme: 'APAVE', dateRealisation: '2026-01-15', dateProchainControle: '2027-01-15', motif: 'numéro mal recopié' });
+    await waitFor(() => expect(api.certificats.mock.calls.length).toBeGreaterThan(1));       // historique rechargé
+  });
+  it('annulation : motif obligatoire ; un certificat annulé est barré, marqué et non modifiable', async () => {
+    api.annulerCertificat.mockResolvedValue({ certificat: { ...CERT, annule: true }, equipement: {} });
+    rendre();
+    fireEvent.click(await screen.findByLabelText('Annuler le certificat APV-001'));
+    fireEvent.click(screen.getByText('Annuler le certificat', { selector: 'button' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/motif de l'annulation est obligatoire/);
+    fireEvent.change(screen.getByLabelText("Motif de l'annulation"), { target: { value: 'mauvais équipement' } });
+    fireEvent.click(screen.getByText('Annuler le certificat', { selector: 'button' }));
+    await waitFor(() => expect(api.annulerCertificat).toHaveBeenCalledWith('c1', { motif: 'mauvais équipement' }));
+    cleanup();
+    api.certificats.mockResolvedValue({ ...DONNEES, certificats: [{ ...CERT, annule: true, corrections: [{ id: 1, at: '2026-02-01T10:00:00Z', type: 'annulation', motif: 'mauvais équipement', par: 'Super', avant: { annule: false }, apres: { annule: true } }] }] });
+    rendre();
+    const c = await screen.findByTestId('certificat');
+    expect(c.getAttribute('data-annule')).toBe('1'); expect(screen.getByTestId('pastille-annule').textContent).toBe('Annulé');
+    expect(screen.queryByLabelText('Corriger le certificat APV-001')).toBeNull();
+    fireEvent.click(screen.getByText(/Afficher les corrections/));
+    expect(screen.getByTestId('corrections').textContent).toMatch(/Annulé par Super.*mauvais équipement/);
+  });
+  it('une correction passée est consultable (avant → après, motif, auteur)', async () => {
+    api.certificats.mockResolvedValue({ ...DONNEES, certificats: [{ ...CERT, numero: 'APV-002', corrections: [{ id: 1, at: '2026-02-01T10:00:00Z', type: 'correction', motif: 'numéro mal recopié', par: 'Super', avant: { numero: 'APV-001', resultat: 'conforme' }, apres: { numero: 'APV-002', resultat: 'conforme' } }] }] });
+    rendre(false);
+    await screen.findByTestId('pastille-corrige');
+    fireEvent.click(screen.getByText(/Afficher les corrections/));
+    const t = screen.getByTestId('corrections').textContent;
+    expect(t).toMatch(/Corrigé par Super/); expect(t).toMatch(/numéro mal recopié/); expect(t).toMatch(/APV-001.*→.*APV-002/);
+  });
+  it('forçage : l’état calculé est exclu des choix, motif obligatoire, envoi, puis levée avec confirmation', async () => {
+    api.forcerEtat.mockResolvedValue({ equipement: {} }); api.leverForcage.mockResolvedValue({ equipement: {} });
+    api.certificats.mockResolvedValue({ ...DONNEES, etatCalcule: 'Conforme' });
+    rendre();
+    fireEvent.click(await screen.findByText(/Forcer l'état/));
+    const options = [...screen.getByLabelText('État forcé').querySelectorAll('option')].map((o) => o.value);
+    expect(options).not.toContain('Conforme'); expect(options).toContain('Contrôle expiré');
+    const valider = screen.getAllByText("Forcer l'état").find((b) => b.closest('[data-testid="form-forcage"]') && b.tagName === 'BUTTON');
+    fireEvent.click(valider);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/motif du forçage est obligatoire/);
+    fireEvent.change(screen.getByLabelText('État forcé'), { target: { value: 'Contrôle expiré' } });
+    fireEvent.change(screen.getByLabelText('Motif du forçage'), { target: { value: 'consigné en attente de pièces' } });
+    fireEvent.change(screen.getByLabelText("Forçage maintenu jusqu'au"), { target: { value: '2999-01-01' } });
+    fireEvent.click(valider);
+    await waitFor(() => expect(api.forcerEtat).toHaveBeenCalledWith({ collection: 'controles', code: 'R-01', etat: 'Contrôle expiré', motif: 'consigné en attente de pièces', jusqua: '2999-01-01' }));
+  });
+  it('un état forcé est signalé à tous ; seul le super administrateur peut lever le forçage', async () => {
+    api.leverForcage.mockResolvedValue({ equipement: {} });
+    const forcage = { etat: 'Contrôle expiré', motif: 'consigné', par: 'admin', parNom: 'Super', le: '2026-03-01T08:00:00Z', jusqua: '2999-01-01' };
+    api.certificats.mockResolvedValue({ ...DONNEES, etat: 'Contrôle expiré', etatCalcule: 'Conforme', forcage });
+    rendre(false);
+    expect((await screen.findByTestId('bandeau-forcage')).textContent).toMatch(/État forcé « Contrôle expiré » par Super.*Motif : consigné.*état calculé : Conforme/);
+    expect(screen.queryByText('Lever le forçage')).toBeNull();
+    cleanup(); rendre(true);
+    fireEvent.click(await screen.findByText('Lever le forçage'));
+    expect(api.leverForcage).not.toHaveBeenCalled();                      // confirmation demandée
+    fireEvent.click(screen.getByText('Oui, lever'));
+    await waitFor(() => expect(api.leverForcage).toHaveBeenCalledWith({ collection: 'controles', code: 'R-01' }));
+  });
+});
+
 describe('Indicateur de la Direction', () => {
   it('affiche le taux global, le détail et les échéances non réalisées', async () => {
     const z = { dansLesDelais: 0, enRetard: 0, nonRealise: 0, total: 0, taux: null, retardMoyenJours: 0 };
@@ -120,5 +209,45 @@ describe('Démonstration navigateur : mêmes règles que le serveur', () => {
     // plus aucun « Périmé » dans les données
     expect(JSON.stringify((await demo.list('mesures')).items)).not.toContain('Périmé');
     expect(ajouterJours(jour, 1) > jour).toBe(true);
+  });
+  it('super administrateur : correction, annulation et forçage (refusés aux autres comptes)', async () => {
+    const demo = nouvelle(); const jour = aujourdhui(new Date(), 'Africa/Algiers');
+    const comptes = (await demo.demo()).comptes;
+    const sa = comptes.find((c) => c.id === 'demo.admin'), resp = comptes.find((c) => c.id === 'demo.responsable');
+    await demo.login(sa.id, sa.motDePasse);
+    const id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    await demo.uploadCertificat('controles', id, fichier('%PDF-1.7 contenu de test'), 'certificat.pdf');
+    const c = { id, collection: 'controles', code: 'R-02', dateRealisation: jour, organisme: 'APAVE', numero: 'N1', resultat: 'conforme' };
+    const r = await demo.creerCertificat(c);
+    const corps = { dateRealisation: jour, organisme: 'APAVE', numero: 'N1', resultat: 'conforme', dateValidite: '', dateProchainControle: r.certificat.dateProchainControle, commentaire: '' };
+    // refus aux autres comptes
+    await demo.login(resp.id, resp.motDePasse);
+    await expect(demo.corrigerCertificat(id, { ...corps, numero: 'X', motif: 'motif valable' })).rejects.toThrow(/super administrateur/);
+    await expect(demo.annulerCertificat(id, { motif: 'motif valable' })).rejects.toThrow(/super administrateur/);
+    await expect(demo.forcerEtat({ collection: 'controles', code: 'R-02', etat: 'Contrôle expiré', motif: 'motif valable' })).rejects.toThrow(/super administrateur/);
+    await demo.login(sa.id, sa.motDePasse);
+    // correction : motif obligatoire, valeurs identiques refusées, état suivi
+    await expect(demo.corrigerCertificat(id, { ...corps, numero: 'N2' })).rejects.toThrow(/motif de la correction/);
+    await expect(demo.corrigerCertificat(id, { ...corps, motif: 'rien ne change' })).rejects.toThrow(/Aucune modification/);
+    const ok = await demo.corrigerCertificat(id, { ...corps, numero: 'N2', resultat: 'non_conforme', motif: 'résultat mal saisi' });
+    expect(ok.certificat.numero).toBe('N2'); expect(ok.certificat.corrections).toHaveLength(1); expect(ok.certificat.corrections[0].avant.numero).toBe('N1');
+    expect(ok.equipement.data.statut).toBe('Non conforme');
+    // forçage : état calculé refusé, motif obligatoire ; maintenu après lecture ; levée
+    await expect(demo.forcerEtat({ collection: 'controles', code: 'R-02', etat: 'Non conforme', motif: 'motif valable' })).rejects.toThrow(/déjà/);
+    await expect(demo.forcerEtat({ collection: 'controles', code: 'R-02', etat: 'Contrôle expiré' })).rejects.toThrow(/motif du forçage/);
+    const f = await demo.forcerEtat({ collection: 'controles', code: 'R-02', etat: 'Contrôle expiré', motif: 'consigné en attente de pièces' });
+    expect(f.equipement.data.statut).toBe('Contrôle expiré');
+    expect((await demo.list('controles')).items.find((i) => i.id === 'R-02').data.statut).toBe('Contrôle expiré');
+    const h = await demo.certificats('controles', 'R-02');
+    expect(h.etat).toBe('Contrôle expiré'); expect(h.etatCalcule).toBe('Non conforme'); expect(h.forcage.motif).toBe('consigné en attente de pièces');
+    const lev = await demo.leverForcage({ collection: 'controles', code: 'R-02' });
+    expect(lev.equipement.data.statut).toBe('Non conforme'); expect(lev.equipement.data.forcage).toBeUndefined();
+    await expect(demo.leverForcage({ collection: 'controles', code: 'R-02' })).rejects.toThrow(/Aucun forçage/);
+    // annulation : retour à la situation d'avant, certificat conservé et marqué
+    const an = await demo.annulerCertificat(id, { motif: 'mauvais équipement' });
+    expect(an.certificat.annule).toBe(true); expect(an.equipement.data.dernierCertificat).toBeUndefined();
+    expect(an.equipement.data.statut).toBe('À contrôler');
+    expect((await demo.certificats('controles', 'R-02')).certificats).toHaveLength(1);
+    await expect(demo.annulerCertificat(id, { motif: 'encore une fois' })).rejects.toThrow(/déjà annulé/);
   });
 });
