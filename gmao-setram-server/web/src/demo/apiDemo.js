@@ -21,7 +21,7 @@ import { evenements, estDestinataire } from '../../../server/src/notifications-c
 import { preparerReinitialisation, enregistrementConcerne } from '../../../server/src/reinitialisation-core.js';
 import {
   COLLECTIONS_CONTROLE, MAX_FICHIERS_PAR_CERTIFICAT, TOLERANCE_DEFAUT_JOURS, aujourdhui, dateValide, detectCertificatOctets, echeancesSuivies, estCollectionControle,
-  etatControle, indicateurDelais, normaliserControle, suiviDelai, validerCertificat,
+  etatControle, etatEffectif, indicateurDelais, normaliserControle, suiviDelai, validerAnnulation, validerCertificat, validerCorrection, validerForcage,
 } from '../../../server/src/controles-core.js';
 import { refusEcritureControle, peutConsulterControles } from '../../../server/src/controles-droits.js';
 import { SEQUENCES, MAX_BATCH, sequenceKey, unitAbbr, currentYear, formatCode } from '../../../server/src/numbering-core.js';
@@ -124,7 +124,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
   const jourCtrl = () => aujourdhui(new Date(), 'Africa/Algiers');
   const certifs = () => (etat.certificats ||= []);
   const journalCtrl = () => (etat.journalControles ||= []);
-  const dernierCertif = (c, code) => { const l = certifs().filter((x) => x.collection === c && x.code === code); const x = l[l.length - 1]; return x ? { resultat: x.resultat, dateValidite: x.dateValidite } : null; };
+  const dernierCertif = (c, code) => { const l = certifs().filter((x) => x.collection === c && x.code === code && !x.annule); const x = l[l.length - 1]; return x ? { resultat: x.resultat, dateValidite: x.dateValidite } : null; };
   const noterEtat = (collection, code, ancien, nouveau, cause, par) => journalCtrl().unshift({ id: journalCtrl().length + 1, at: new Date().toISOString(), collection, code, ancienEtat: ancien, nouvelEtat: nouveau, cause, par });
   // tâche quotidienne simulée : recalculée à chaque lecture (dans le navigateur, il n'y a pas de serveur qui tourne à minuit)
   const recalculerEtats = () => {
@@ -132,15 +132,16 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
     for (const c of Object.keys(COLLECTIONS_CONTROLE)) for (const r of Object.values(etat.records[c] || {})) {
       if (r.deleted) continue;
       const d = normaliserControle(c, r.data);
-      const calc = etatControle({ prochainControle: d.prochainControle, dernier: dernierCertif(c, r.id), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS });
+      const calc = etatEffectif({ prochainControle: d.prochainControle, dernier: dernierCertif(c, r.id), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS, forcage: d.forcage });
       const ancien = d.statut ?? null;
-      if (calc && calc.etat !== ancien) { d.statut = calc.etat; noterEtat(c, r.id, ancien, calc.etat, calc.cause, 'Tâche planifiée (système)'); }
+      if (calc?.expire) delete d.forcage;
+      if (calc && (calc.etat !== ancien || calc.expire)) { d.statut = calc.etat; noterEtat(c, r.id, ancien, calc.etat, calc.cause, 'Tâche planifiée (système)'); }
       if (JSON.stringify(d) !== JSON.stringify(r.data)) { Object.assign(r, { data: d, version: r.version + 1, updatedAt: tick() }); change = true; }
     }
     if (change) sauver();
   };
   const metaFichier = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploadedBy, createdAt: f.createdAt });
-  const certifApi = (x, jour) => ({ ...x, fichiers: x.fichiers.map(metaFichier), suivi: suiviDelai({ echeancePrevue: x.echeancePrevue, dateRealisation: x.dateRealisation, aujourdhui: jour }) });
+  const certifApi = (x, jour) => ({ ...x, annule: !!x.annule, corrections: x.corrections || [], fichiers: x.fichiers.map(metaFichier), suivi: suiviDelai({ echeancePrevue: x.echeancePrevue, dateRealisation: x.dateRealisation, aujourdhui: jour }) });
   const lectureControle = (user, collection) => {
     if (!estCollectionControle(collection)) throw err(400, 'collection attendue : controles ou mesures.');
     if (!peutConsulterControles(user, collection)) throw err(403, "Vous n'avez pas accès à ces données.");
@@ -194,10 +195,11 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
         const d = normaliserControle(collection, data);
         if (!dateValide(d.prochainControle)) throw err(400, 'Chaque équipement soumis à contrôle doit comporter une date de prochain contrôle (AAAA-MM-JJ).');
         const prec = avant ? normaliserControle(collection, avant) : null;
-        for (const k of ['dernierControle', 'dernierCertificat']) { if (prec && prec[k] !== undefined) d[k] = prec[k]; else delete d[k]; }
-        const calc = etatControle({ prochainControle: d.prochainControle, dernier: dernierCertif(collection, id), aujourdhui: jourCtrl(), tolerance: TOLERANCE_DEFAUT_JOURS });
+        for (const k of ['dernierControle', 'dernierCertificat', 'forcage']) { if (prec && prec[k] !== undefined) d[k] = prec[k]; else delete d[k]; }
+        const calc = etatEffectif({ prochainControle: d.prochainControle, dernier: dernierCertif(collection, id), aujourdhui: jourCtrl(), tolerance: TOLERANCE_DEFAUT_JOURS, forcage: d.forcage });
+        if (calc.expire) delete d.forcage;
         d.statut = calc.etat;
-        if (calc.etat !== (prec?.statut ?? null)) noterEtat(collection, id, prec?.statut ?? null, calc.etat, prec ? calc.cause + ' — fiche modifiée par ' + user.nom : 'Création de la fiche — ' + calc.cause, user.nom);
+        if (calc.etat !== (prec?.statut ?? null) || calc.expire) noterEtat(collection, id, prec?.statut ?? null, calc.etat, prec ? calc.cause + ' — fiche modifiée par ' + user.nom : 'Création de la fiche — ' + calc.cause, user.nom);
         data = d;
       }
       let out;
@@ -406,8 +408,9 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       certifs().push(x);
       const calc = etatControle({ prochainControle: c.dateProchainControle, dernier: { resultat: c.resultat, dateValidite: c.dateValidite }, aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS });
       const suivant = { ...d, prochainControle: c.dateProchainControle, dernierControle: c.dateRealisation, statut: calc.etat, dernierCertificat: { id, numero: c.numero, resultat: c.resultat, dateValidite: c.dateValidite } };
+      const forcageLeve = !!d.forcage; delete suivant.forcage;
       if (collection === 'mesures') { suivant.etalonnage = c.dateRealisation; suivant.peremption = c.dateProchainControle; }
-      if (calc.etat !== (d.statut ?? null)) noterEtat(collection, code, d.statut ?? null, calc.etat, `Certificat n° ${c.numero} enregistré — prochaine échéance le ${c.dateProchainControle}`, user.nom);
+      if (calc.etat !== (d.statut ?? null) || forcageLeve) noterEtat(collection, code, d.statut ?? null, calc.etat, `Certificat n° ${c.numero} enregistré — prochaine échéance le ${c.dateProchainControle}${forcageLeve ? ' — forçage de l\'état levé' : ''}`, user.nom);
       Object.assign(rec, { data: suivant, version: rec.version + 1, updatedAt: tick() });
       journal(user, 'certificat_added', { collection, recordId: code, detail: { id, numero: c.numero, resultat: c.resultat } });
       sauver();
@@ -420,7 +423,98 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
         certificats: certifs().filter((x) => x.collection === collection && x.code === code).sort((a, b) => (a.dateRealisation < b.dateRealisation ? 1 : a.dateRealisation > b.dateRealisation ? -1 : a.ajouteLe < b.ajouteLe ? 1 : -1)).map((x) => certifApi(x, jour)),
         echeanceEnCours: d && dateValide(d.prochainControle) ? { echeancePrevue: d.prochainControle, suivi: suiviDelai({ echeancePrevue: d.prochainControle, dateRealisation: null, aujourdhui: jour }) } : null,
         etat: d?.statut ?? null, prochainControle: d?.prochainControle ?? '', periodicite: d?.periodicite ?? '', aujourdhui: jour, toleranceJours: TOLERANCE_DEFAUT_JOURS, tailleMaxMo: 10,
+        forcage: d?.forcage ?? null, etatCalcule: d ? (etatControle({ prochainControle: d.prochainControle, dernier: dernierCertif(collection, code), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS })?.etat ?? null) : null,
       };
+    },
+    /* ───── corrections, annulation et forçage de l'état : super administrateur seul (mêmes règles que le serveur) ───── */
+    corrigerCertificat: async (id, b = {}) => {
+      const user = actuel(); if (!user.superAdmin) throw err(403, 'Réservé au super administrateur.');
+      const x = certifs().find((c) => c.id === id); if (!x) throw err(404, 'Certificat introuvable.');
+      const rec = (etat.records[x.collection] || {})[x.code]; if (!rec || rec.deleted) throw err(404, 'Équipement introuvable.');
+      if (x.annule) throw err(409, 'Ce certificat est annulé : il ne peut plus être corrigé.');
+      const jour = jourCtrl(); const d = normaliserControle(x.collection, rec.data);
+      const v = validerCorrection(b, { periodicite: d.periodicite, aujourdhui: jour }); if (v.erreur) throw err(400, v.erreur);
+      const c = v.valeur; const val = (o) => ({ dateRealisation: o.dateRealisation, organisme: o.organisme, numero: o.numero, resultat: o.resultat, dateValidite: o.dateValidite || '', dateProchainControle: o.dateProchainControle, commentaire: o.commentaire || '' });
+      const avant = val(x);
+      if (JSON.stringify(avant) === JSON.stringify(c)) throw err(400, 'Aucune modification : les valeurs saisies sont identiques à celles du certificat.');
+      const dernier = certifs().filter((y) => y.collection === x.collection && y.code === x.code && !y.annule).pop();
+      Object.assign(x, c);
+      (x.corrections ||= []).push({ id: x.corrections.length + 1, at: new Date().toISOString(), type: 'correction', motif: v.motif, par: user.nom, avant, apres: { ...c } });
+      const suivant = { ...d };
+      if (dernier?.id === id) {
+        Object.assign(suivant, { prochainControle: c.dateProchainControle, dernierControle: c.dateRealisation, dernierCertificat: { id, numero: c.numero, resultat: c.resultat, dateValidite: c.dateValidite } });
+        if (x.collection === 'mesures') { suivant.etalonnage = c.dateRealisation; suivant.peremption = c.dateProchainControle; }
+      }
+      const calc = etatEffectif({ prochainControle: suivant.prochainControle, dernier: dernierCertif(x.collection, x.code), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS, forcage: suivant.forcage });
+      if (calc?.expire) delete suivant.forcage; if (calc) suivant.statut = calc.etat;
+      noterEtat(x.collection, x.code, d.statut ?? null, suivant.statut ?? d.statut, `Certificat n° ${c.numero} corrigé par ${user.nom} (motif : ${v.motif})${calc ? ` — état : ${calc.etat}${calc.force ? ' (forcé)' : ''}` : ''}`, user.nom);
+      Object.assign(rec, { data: suivant, version: rec.version + 1, updatedAt: tick() });
+      journal(user, 'certificat_corrige', { collection: x.collection, recordId: x.code, detail: { id, motif: v.motif } });
+      sauver();
+      return { certificat: certifApi(x, jour), equipement: toApi(rec) };
+    },
+    annulerCertificat: async (id, b = {}) => {
+      const user = actuel(); if (!user.superAdmin) throw err(403, 'Réservé au super administrateur.');
+      const v = validerAnnulation(b); if (v.erreur) throw err(400, v.erreur);
+      const x = certifs().find((c) => c.id === id); if (!x) throw err(404, 'Certificat introuvable.');
+      const rec = (etat.records[x.collection] || {})[x.code]; if (!rec || rec.deleted) throw err(404, 'Équipement introuvable.');
+      if (x.annule) throw err(409, 'Ce certificat est déjà annulé.');
+      const jour = jourCtrl(); const d = normaliserControle(x.collection, rec.data);
+      const avant = { dateRealisation: x.dateRealisation, organisme: x.organisme, numero: x.numero, resultat: x.resultat, dateValidite: x.dateValidite || '', dateProchainControle: x.dateProchainControle, commentaire: x.commentaire || '' };
+      const estDernier = certifs().filter((y) => y.collection === x.collection && y.code === x.code && !y.annule).pop()?.id === id;
+      x.annule = true;
+      (x.corrections ||= []).push({ id: x.corrections.length + 1, at: new Date().toISOString(), type: 'annulation', motif: v.motif, par: user.nom, avant: { ...avant, annule: false }, apres: { ...avant, annule: true } });
+      const suivant = { ...d };
+      if (estDernier) {
+        const prec = certifs().filter((y) => y.collection === x.collection && y.code === x.code && !y.annule).pop();
+        if (prec) {
+          suivant.dernierControle = prec.dateRealisation;
+          suivant.dernierCertificat = { id: prec.id, numero: prec.numero, resultat: prec.resultat, dateValidite: prec.dateValidite || '' };
+          if (x.collection === 'mesures') suivant.etalonnage = prec.dateRealisation;
+        } else { delete suivant.dernierControle; delete suivant.dernierCertificat; }
+        suivant.prochainControle = dateValide(x.echeancePrevue) ? x.echeancePrevue : (prec?.dateProchainControle || d.prochainControle);
+        if (x.collection === 'mesures') suivant.peremption = suivant.prochainControle;
+      }
+      const calc = etatEffectif({ prochainControle: suivant.prochainControle, dernier: dernierCertif(x.collection, x.code), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS, forcage: suivant.forcage });
+      if (calc?.expire) delete suivant.forcage; if (calc) suivant.statut = calc.etat;
+      noterEtat(x.collection, x.code, d.statut ?? null, suivant.statut ?? d.statut, `Certificat n° ${x.numero} annulé par ${user.nom} (motif : ${v.motif})${calc ? ` — état : ${calc.etat}${calc.force ? ' (forcé)' : ''}` : ''}`, user.nom);
+      Object.assign(rec, { data: suivant, version: rec.version + 1, updatedAt: tick() });
+      journal(user, 'certificat_annule', { collection: x.collection, recordId: x.code, detail: { id, numero: x.numero, motif: v.motif } });
+      sauver();
+      return { certificat: certifApi(x, jour), equipement: toApi(rec) };
+    },
+    forcerEtat: async (b = {}) => {
+      const user = actuel(); if (!user.superAdmin) throw err(403, 'Réservé au super administrateur.');
+      const { collection, code } = b;
+      if (!estCollectionControle(collection)) throw err(400, 'collection attendue : controles ou mesures.');
+      const jour = jourCtrl(); const v = validerForcage(b, { aujourdhui: jour }); if (v.erreur) throw err(400, v.erreur);
+      const rec = (etat.records[collection] || {})[code]; if (!rec || rec.deleted) throw err(404, 'Équipement introuvable.');
+      const d = normaliserControle(collection, rec.data);
+      const calcule = etatControle({ prochainControle: d.prochainControle, dernier: dernierCertif(collection, code), aujourdhui: jour, tolerance: TOLERANCE_DEFAUT_JOURS });
+      if (!calcule) throw err(400, "Renseignez d'abord la date de prochain contrôle de l'équipement : sans elle, aucun état n'est calculé.");
+      if (v.valeur.etat === calcule.etat) throw err(400, `L'état calculé est déjà « ${calcule.etat} » : aucun forçage nécessaire.`);
+      const forcage = { ...v.valeur, par: user.id, parNom: user.nom, le: new Date().toISOString() };
+      noterEtat(collection, code, d.statut ?? null, forcage.etat, `État forcé à « ${forcage.etat} » par ${forcage.parNom} (état calculé : ${calcule.etat}) — motif : ${forcage.motif} — ${forcage.jusqua ? `maintenu jusqu'au ${forcage.jusqua}` : 'maintenu jusqu\'à sa levée'}`, user.nom);
+      Object.assign(rec, { data: { ...d, forcage, statut: forcage.etat }, version: rec.version + 1, updatedAt: tick() });
+      journal(user, 'etat_force', { collection, recordId: code, detail: { etat: forcage.etat, calcule: calcule.etat, motif: forcage.motif, jusqua: forcage.jusqua } });
+      sauver();
+      return { equipement: toApi(rec) };
+    },
+    leverForcage: async (b = {}) => {
+      const user = actuel(); if (!user.superAdmin) throw err(403, 'Réservé au super administrateur.');
+      const { collection, code } = b;
+      if (!estCollectionControle(collection)) throw err(400, 'collection attendue : controles ou mesures.');
+      const rec = (etat.records[collection] || {})[code]; if (!rec || rec.deleted) throw err(404, 'Équipement introuvable.');
+      const d = normaliserControle(collection, rec.data);
+      if (!d.forcage) throw err(409, 'Aucun forçage en cours sur cet équipement.');
+      const suivant = { ...d }; delete suivant.forcage;
+      const calc = etatEffectif({ prochainControle: suivant.prochainControle, dernier: dernierCertif(collection, code), aujourdhui: jourCtrl(), tolerance: TOLERANCE_DEFAUT_JOURS });
+      if (calc) suivant.statut = calc.etat;
+      noterEtat(collection, code, d.statut ?? null, suivant.statut ?? d.statut, `Forçage de l'état levé par ${user.nom}${calc ? ` — état : ${calc.etat}` : ''}`, user.nom);
+      Object.assign(rec, { data: suivant, version: rec.version + 1, updatedAt: tick() });
+      journal(user, 'etat_force_leve', { collection, recordId: code, detail: { etatForce: d.forcage.etat, nouvelEtat: suivant.statut } });
+      sauver();
+      return { equipement: toApi(rec) };
     },
     journalControle: async (collection, code) => { const user = actuel(); lectureControle(user, collection); return journalCtrl().filter((j) => j.collection === collection && j.code === code).map(({ collection: c0, code: c1, ...j }) => { void c0; void c1; return j; }); },
     syntheseControles: async ({ du = '', au = '' } = {}) => {
@@ -431,7 +525,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       const jour = jourCtrl();
       const equipements = permises.flatMap((c) => Object.values(etat.records[c] || {}).filter((r) => !r.deleted).map((r) => { const d = normaliserControle(c, r.data); return { collection: c, code: r.id, nom: d.nom || '', prochainControle: d.prochainControle || '', statut: d.statut || '' }; }));
       const vivants = new Set(equipements.map((e) => `${e.collection}|${e.code}`));
-      const lignes = echeancesSuivies({ certificats: certifs().filter((x) => vivants.has(`${x.collection}|${x.code}`)).map((x) => ({ collection: x.collection, equipCode: x.code, echeancePrevue: x.echeancePrevue, dateRealisation: x.dateRealisation })), equipements, aujourdhui: jour });
+      const lignes = echeancesSuivies({ certificats: certifs().filter((x) => !x.annule && vivants.has(`${x.collection}|${x.code}`)).map((x) => ({ collection: x.collection, equipCode: x.code, echeancePrevue: x.echeancePrevue, dateRealisation: x.dateRealisation })), equipements, aujourdhui: jour });
       const noms = new Map(equipements.map((e) => [`${e.collection}|${e.code}`, e.nom]));
       return { aujourdhui: jour, indicateur: indicateurDelais(lignes, { du, au }),
         nonRealises: lignes.filter((l) => l.code === 'non_realise').sort((a, b) => b.joursRetard - a.joursRetard).slice(0, 50).map((l) => ({ collection: l.collection, code: l.equipCode, nom: noms.get(`${l.collection}|${l.equipCode}`) || '', echeancePrevue: l.echeancePrevue, joursRetard: l.joursRetard })),
