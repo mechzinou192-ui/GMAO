@@ -98,7 +98,7 @@ describe('Recherche dans la liste des utilisateurs', () => {
     render(<App />);
     fireEvent.click(await screen.findByText('Administration', { selector: 'nav button' }));
     await screen.findByText('Amine Benali');
-    expect(screen.getByTestId('compteur-utilisateurs').textContent).toBe('3 utilisateurs');
+    expect((await screen.findByTestId('compteur-utilisateurs')).textContent).toBe('3 utilisateurs');
     fireEvent.change(screen.getByLabelText('Rechercher un utilisateur'), { target: { value: 'said' } });
     expect(screen.queryByText('Amine Benali')).toBeNull(); expect(screen.getByText('Karim Saïd')).toBeTruthy();
     expect(screen.getByTestId('compteur-utilisateurs').textContent).toBe('1 sur 3 utilisateurs');
