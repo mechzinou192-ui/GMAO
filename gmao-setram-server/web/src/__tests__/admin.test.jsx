@@ -89,3 +89,25 @@ describe('Profils et délégation', () => {
     expect(Object.values(d).every((g) => g.volets.length === 1 && g.volets[0] === 2)).toBe(true);
   });
 });
+
+describe('Recherche dans la liste des utilisateurs', () => {
+  it('filtre la liste en tapant, par profil et par état, avec compteur et effacement', async () => {
+    const mk = (id, nom, role, actif = true) => ({ id, nom, role, actif, superAdmin: false, droits: { Alger: { systems: ['CFO'], volets: [1] } } });
+    api.users.mockResolvedValue({ users: [mk('a.benali', 'Amine Benali', 'Technicien'), mk('k.said', 'Karim Saïd', 'Technicien', false), mk('y.hamidi', 'Yasmine Hamidi', 'Responsable système')] });
+    api.me.mockResolvedValue({ user: SA });
+    render(<App />);
+    fireEvent.click(await screen.findByText('Administration', { selector: 'nav button' }));
+    await screen.findByText('Amine Benali');
+    expect(screen.getByTestId('compteur-utilisateurs').textContent).toBe('3 utilisateurs');
+    fireEvent.change(screen.getByLabelText('Rechercher un utilisateur'), { target: { value: 'said' } });
+    expect(screen.queryByText('Amine Benali')).toBeNull(); expect(screen.getByText('Karim Saïd')).toBeTruthy();
+    expect(screen.getByTestId('compteur-utilisateurs').textContent).toBe('1 sur 3 utilisateurs');
+    fireEvent.change(screen.getByLabelText('Rechercher un utilisateur'), { target: { value: 'zzz' } });
+    expect(screen.getByTestId('aucun-utilisateur')).toBeTruthy();
+    fireEvent.click(screen.getByText('Effacer les filtres'));
+    expect(screen.getByText('Amine Benali')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Filtrer par profil'), { target: { value: 'Technicien' } });
+    fireEvent.change(screen.getByLabelText('Filtrer par état'), { target: { value: 'actifs' } });
+    expect(screen.getByText('Amine Benali')).toBeTruthy(); expect(screen.queryByText('Karim Saïd')).toBeNull(); expect(screen.queryByText('Yasmine Hamidi')).toBeNull();
+  });
+});
