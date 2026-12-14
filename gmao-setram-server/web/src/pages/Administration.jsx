@@ -5,6 +5,7 @@ import ImportUtilisateurs from "../ImportUtilisateurs.jsx";
 import {api} from "../api.js";
 import {KPI_ALL,KPI_BLOCS,KPI_VUES,VOLETS} from "../constantes.js";
 import {UNITS} from "../lib/unites.js";
+import {filtrerUtilisateurs,profilsPresents,unitesPresentes} from "../lib/filtreUtilisateurs.js";
 import {Btn,Card,Chk,Field,Inp,SubTabs} from "../ui/base.jsx";
 import {PROFILS,catalogue,nomsProfils,profilsDelegables,nomProfil,NIVEAUX_DI,CLES_NIVEAUX_DI,ACTIONS,CLES_ACTIONS,VOLETS_ACTIONS,normaliserActions} from "../../../server/src/profils-core.js";
 import {PHRASE_REINITIALISATION,COLLECTIONS_METIER,COLLECTIONS_REFERENTIELS,REFERENTIELS_PAR_SYSTEME,phraseCorrecte} from "../../../server/src/reinitialisation-core.js";
@@ -42,6 +43,8 @@ export function AdminAcces({systemsList,me,superAdmin=true,unites=UNITS}){
  const normId=(s)=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g,".").replace(/[^a-z0-9._-]/g,"");
  const pwProblem=(p)=>p.length<10?"Mot de passe : 10 caractères minimum.":(!/[A-Za-z]/.test(p)||!/[0-9]/.test(p))?"Le mot de passe doit contenir au moins une lettre ET un chiffre.":"";
  const [sel,setSel]=useState(null); const [open,setOpen]=useState({}); const [msg,setMsg]=useState("");
+ const [filtre,setFiltre]=useState({q:"",profil:"",unite:"",etat:""});
+ const visibles=filtrerUtilisateurs(users,filtre); const filtreActif=!!(filtre.q||filtre.profil||filtre.unite||filtre.etat);
  const allSys=systemsList.map(s=>s[0]);
  const edit=(u)=>{setSel({...u,role:nomProfil(u.role),id0:u.id,pw:"",_new:false,email:u.email||"",gestionComptes:!!u.gestionComptes,droits:JSON.parse(JSON.stringify(u.droits||{}))});setMsg("");};
  const add=()=>{setSel({id:"",nom:"",role:"Technicien",pw:"",email:"",actif:true,superAdmin:false,gestionComptes:false,droits:{},_new:true});setMsg("");};
@@ -79,7 +82,17 @@ export function AdminAcces({systemsList,me,superAdmin=true,unites=UNITS}){
   <div className="space-y-2">
    <Btn onClick={add}>+ Nouvel utilisateur</Btn>
     {loadErr&&<div className="text-xs text-rose-400">{loadErr}</div>}
-   {users.map(u=><Card key={u.id} cls={"cursor-pointer "+(sel&&sel.id0===u.id?"border-sky-500":"")}>
+   {users.length>0&&<div className="space-y-1" data-testid="filtre-utilisateurs">
+    <input type="search" value={filtre.q} onChange={e=>setFiltre({...filtre,q:e.target.value})} aria-label="Rechercher un utilisateur" placeholder="Rechercher : nom, identifiant, e-mail, profil, unité…" className="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-sm text-slate-100"/>
+    <div className="grid grid-cols-3 gap-1">
+     <select value={filtre.profil} onChange={e=>setFiltre({...filtre,profil:e.target.value})} aria-label="Filtrer par profil" className="bg-slate-900 border border-slate-600 rounded px-1 py-1 text-xs text-slate-200"><option value="">Tous profils</option>{profilsPresents(users).map(p=><option key={p} value={p}>{p}</option>)}</select>
+     <select value={filtre.unite} onChange={e=>setFiltre({...filtre,unite:e.target.value})} aria-label="Filtrer par unité" className="bg-slate-900 border border-slate-600 rounded px-1 py-1 text-xs text-slate-200"><option value="">Toutes unités</option>{unitesPresentes(users).map(x=><option key={x} value={x}>{x}</option>)}</select>
+     <select value={filtre.etat} onChange={e=>setFiltre({...filtre,etat:e.target.value})} aria-label="Filtrer par état" className="bg-slate-900 border border-slate-600 rounded px-1 py-1 text-xs text-slate-200"><option value="">Tous états</option><option value="actifs">Actifs</option><option value="desactives">Désactivés</option></select>
+    </div>
+    <div className="flex justify-between text-xs text-slate-400"><span data-testid="compteur-utilisateurs">{filtreActif?visibles.length+" sur "+users.length+" utilisateurs":users.length+" utilisateurs"}</span>{filtreActif&&<button type="button" className="text-sky-400 hover:underline" onClick={()=>setFiltre({q:"",profil:"",unite:"",etat:""})}>Effacer les filtres</button>}</div>
+   </div>}
+   {filtreActif&&visibles.length===0&&<div className="text-sm text-slate-400" data-testid="aucun-utilisateur">Aucun utilisateur ne correspond à la recherche.</div>}
+   {visibles.map(u=><Card key={u.id} cls={"cursor-pointer "+(sel&&sel.id0===u.id?"border-sky-500":"")}>
     <div onClick={()=>edit(u)}>
      <div className="flex justify-between items-center"><b className="text-slate-100 text-sm">{u.nom}</b>{!u.actif&&<span className="text-xs text-rose-400">Désactivé</span>}</div>
      <div className="text-xs text-slate-500">{u.id} · {u.superAdmin?"Super admin":nomProfil(u.role)}{u.gestionComptes?" · gère les comptes":""}</div>
