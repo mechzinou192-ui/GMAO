@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## Non publié — Administration : recherche dans la liste des utilisateurs
+- Champ de recherche (nom, identifiant, e-mail, profil, unité ; sans accents ni majuscules, plusieurs mots possibles), filtres par profil, unité et état (actifs / désactivés), compteur « n sur N utilisateurs » et « Effacer les filtres ».
+
 ## Non publié — Contrôles et étalonnages : correction, annulation d'un certificat et forçage de l'état (super administrateur)
 - **Corriger un certificat saisi par erreur** (fiche de l'équipement → Historique → « ✎ Corriger ») : date de réalisation, organisme,
   n° de certificat, résultat, validité, prochain contrôle, commentaire. **Motif obligatoire**. Chaque correction est conservée
