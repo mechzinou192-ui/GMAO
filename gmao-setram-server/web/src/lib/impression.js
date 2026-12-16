@@ -26,9 +26,14 @@ th{background:#f3f3f3;font-size:11px}
 td.n,th.n{text-align:right;white-space:nowrap}
 .id td:nth-child(odd){background:#f7f7f7;font-weight:bold;width:16%}
 .box{display:inline-block;width:12px;height:12px;border:1.5px solid #111;margin-right:6px;vertical-align:middle;text-align:center;line-height:10px;font-size:11px}
-.cmt{height:16px}
+.cmt{min-height:56px}
+.taches{table-layout:fixed}
+.taches th.n{white-space:normal}
 .vide td{height:26px}
-.ecrire{height:34px}
+.constat{table-layout:fixed}
+.constat th{font-size:12px;vertical-align:middle}
+.constat .h-moyen{height:60px}
+.constat .h-grand{height:120px}
 .consigne{border:1px solid #888;padding:5px 7px;background:#fafafa}
 .sign{display:flex;gap:8px;margin-top:14px;page-break-inside:avoid}
 .sign div{flex:1;border:1px solid #888;height:70px;padding:3px 5px;font-size:11px}
@@ -52,7 +57,7 @@ export function btImprimableHtml(bt,{pieces=[],equipements=[],imprimeLe=new Date
  const prev=bt.type==="Préventive"||!!bt.plan;
  const lignesTaches=taches.length?taches.map((t,i)=>{
   const r=tRes(t);
-  return `<tr><td class="n" style="width:24px">${i+1}</td><td>${esc(t.lib)}</td><td style="width:92px;white-space:nowrap"><span class="box">${r==="OK"?"✓":""}</span>OK &nbsp;<span class="box">${r==="NOK"?"✗":""}</span>Non OK</td><td class="n" style="width:92px;white-space:nowrap">${Number(t.duree)>0?esc(dureeTxt(t.duree)):"…… min"}</td><td style="width:30%"><div class="cmt">${esc(t.com||"")}</div></td></tr>`;
+  return `<tr><td class="n">${i+1}</td><td>${esc(t.lib)}</td><td style="white-space:nowrap;padding-left:3px;padding-right:0;font-size:11px"><span class="box">${r==="OK"?"✓":""}</span>OK &nbsp;<span class="box">${r==="NOK"?"✗":""}</span>Non OK</td><td class="n" style="white-space:normal">${Number(t.duree)>0?esc(dureeTxt(t.duree)):"…… min"}</td><td><div class="cmt">${esc(t.com||"")}</div></td></tr>`;
  }).join(""):`<tr><td colspan="5">Aucune tâche définie.</td></tr>`;
  // Intervenants : ceux déjà assignés sont pré-remplis (nom, fonction), les heures sont à écrire à la main.
  const inter=bt.intervenants||[];
@@ -87,11 +92,14 @@ ${bt.fmp?`<tr><td>FMP</td><td colspan="3">${esc(bt.fmp.ref||bt.fmp.fichier||"")}
 ${bt.consigne&&bt.consigne!=="-"?`<h2>Consigne de la maintenance</h2><div class="consigne">${esc(bt.consigne)}</div>`:""}
 
 ${prev?`<h2>Tâches à réaliser</h2>
-<table><tr><th class="n">N°</th><th>Tâche</th><th>Résultat</th><th class="n">Durée d'intervention</th><th>Observations</th></tr>${lignesTaches}</table>`:""}
+<table class="taches"><colgroup><col style="width:28px"><col style="width:28%"><col style="width:108px"><col style="width:84px"><col></colgroup><tr><th class="n">N°</th><th>Tâche</th><th>Résultat</th><th class="n">Durée d'intervention</th><th>Observations</th></tr>${lignesTaches}</table>`:""}
 
 ${prev?"":`<h2>Constat</h2>
-<table class="id"><tr><td>Panne</td><td class="ecrire">${vf(bt.panne)}</td><td>Cause</td><td class="ecrire">${vf(bt.cause)}</td></tr>
-<tr><td>Solution</td><td class="ecrire">${vf(bt.effet)}</td><td>Détection / Gravité</td><td>Détection : ${note(bt.detection)}<br>Gravité : ${note(bt.gravite)}</td></tr></table>`}
+<table class="constat"><colgroup><col style="width:18%"><col></colgroup>
+<tr><th>Panne</th><td class="h-moyen">${vf(bt.panne)}</td></tr>
+<tr><th>Cause</th><td class="h-moyen">${vf(bt.cause)}</td></tr>
+<tr><th>Solution</th><td class="h-grand">${vf(bt.effet)}</td></tr>
+<tr><th>Détection / Gravité</th><td>Détection : ${note(bt.detection)} <span style="display:inline-block;width:48px"></span> Gravité : ${note(bt.gravite)}</td></tr></table>`}
 
 <h2>Temps</h2>
 <table class="id"><tr><td>Durée d'intervention</td><td>${heures(bt.dureeIntervention)}</td><td>Temps logistique</td><td>${heures(bt.tempsLogistique)}</td></tr></table>
