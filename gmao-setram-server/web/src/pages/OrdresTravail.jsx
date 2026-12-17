@@ -1,4 +1,6 @@
 // Ordres de Travail (OT) : liste, détail, création, compte-rendu et clôture.
+import {AnnexeMesures} from "./AnnexeMesures.jsx";
+import {conformite,mesuresRemplies} from "../lib/mesures.js";
 import {FAMILLES_DEFAUT} from "../lib/familles.js";
 import {signatureTxt} from "../lib/signature.js";
 import React,{useState} from "react";
@@ -37,7 +39,9 @@ export function classeurOT(liste,pieces,titre){
    materiel(b.pieces),materiel(b.outillage),materiel(b.consommables),
    coutBT(b,pieces).total,b.dateGeneration||"",b.dateCloture||"",signe(b.saisieTerminee),signe(b.validationCR)];
  });
- return {fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre,vide:"/",colonnes,lignes}]};
+ const releves=liste.flatMap(b=>mesuresRemplies(b.mesures).map(m=>[b.code,b.eq,b.nom,b.dateIntervention||"",m.point||"",m.valeur||"",m.unite||"",m.min||"",m.max||"",conformite(m),m.appareil||""]));
+ const annexe=releves.length?[{nom:"Mesures",titre:"Annexe — relevé de mesures",vide:"/",colonnes:[{h:"Code OT"},{h:"Code équipement"},{h:"Équipement"},{h:"Date d'intervention",t:"date"},{h:"Point de mesure",max:40},{h:"Valeur"},{h:"Unité"},{h:"Min"},{h:"Max"},{h:"Conformité"},{h:"Appareil utilisé"}],lignes:releves}]:[];
+ return {fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre,vide:"/",colonnes,lignes},...annexe]};
 }
 
 /* ===== Page 2 : Ordres de Travail (générés par la Maintenance, remplis puis clôturés par un autre intervenant) ===== */
@@ -131,6 +135,7 @@ export function BTReadOnly({bt,pieces,etatDI,peutRegulariser=false,onRegulariser
    {bt.consignation==="Oui" && <Info l="N° attestation de consignation">{bt.numAttestation||"—"}</Info>}
    {bt.refDA && <Info l="Référence DA">{bt.refDA}</Info>}
   </div>
+  <AnnexeMesures mesures={bt.mesures}/>
   {(bt.saisieTerminee||bt.validationCR) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="validation-cr">
    <Info l="Compte-rendu rédigé par">{signatureTxt(bt.saisieTerminee)}</Info><Info l="Validé par">{signatureTxt(bt.validationCR)}</Info>
   </div>}
@@ -381,6 +386,7 @@ export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[]
    {bt.consignation==="Oui" && <Field label="N° attestation de consignation *"><Inp value={champ("numAttestation")} onChange={e=>{setF({...f,numAttestation:e.target.value});setErr("");}} data-testid="bt-num-attestation"/></Field>}
    {(attente||bt.etat==="En attente pièce"||bt.refDA) && <Field label="Référence DA (demande d'achat)"><Inp value={champ("refDA")} onChange={e=>setF({...f,refDA:e.target.value})} data-testid="bt-ref-da"/></Field>}
   </div>
+  {isPrev && <AnnexeMesures mesures={f.mesures??bt.mesures??[]} onChange={l=>setF(x=>({...x,mesures:l}))}/>}
   {!isPrev && <>
   <div className="text-xs text-slate-400 mt-1 font-medium">Compte-rendu</div>
   <Field label="Panne / constat"><Inp value={f.panne} onChange={e=>setF({...f,panne:e.target.value})}/></Field>
