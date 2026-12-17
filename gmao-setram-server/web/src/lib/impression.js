@@ -1,6 +1,7 @@
 // Fiche de travail imprimable (A4) à remplir à la main sur le terrain, puis saisie au bureau.
 // Aucun prix, aucun coût : seules les informations déjà saisies dans la GMAO sont pré-remplies, le reste est laissé vide.
 // Fonction pure : retourne du texte, ne touche ni à la fenêtre ni aux données.
+import {conformite,mesuresRemplies} from "./mesures.js";
 import {signatureTxt} from './signature.js';
 import {tRes} from "./preventif.js";
 import {heuresVersMin} from "./duree.js";
@@ -52,6 +53,13 @@ const nbFr=(x)=>String(Math.round(x*100)/100).replace(".",",");
 const dureeTxt=(v)=>Number(v)>0?`${nbFr(heuresVersMin(v))} min (${nbFr(Number(v))} h)`:"";
 const heures=(v)=>Number(v)>0?esc(dureeTxt(v)):"……… min = ……… h";
 
+// Annexe sur sa propre page : mesures déjà saisies, puis des lignes libres jusqu'à 15
+function annexeMesures(bt,esc){
+ const saisies=mesuresRemplies(bt.mesures);
+ const lignes=[...saisies,...Array(Math.max(0,15-saisies.length)).fill({})];
+ return `<div style="page-break-before:always"><h2>Annexe — relevé de mesures (${esc(bt.code)})</h2>
+<table><tr><th style="width:30%">Point de mesure</th><th>Valeur</th><th>Unité</th><th>Min</th><th>Max</th><th>Conforme</th><th>Appareil utilisé</th></tr>${lignes.map(m=>`<tr style="height:30px"><td>${esc(m.point||"")}</td><td>${esc(m.valeur||"")}</td><td>${esc(m.unite||"")}</td><td>${esc(m.min||"")}</td><td>${esc(m.max||"")}</td><td>${conformite(m)}</td><td>${esc(m.appareil||"")}</td></tr>`).join("")}</table></div>`;
+}
 export function btImprimableHtml(bt,{pieces=[],equipements=[],imprimeLe=new Date(),societe="SETRAM"}={}){
  const eq=equipements.find(e=>e.code===bt.eq)||{};
  const taches=bt.taches||[];
@@ -125,5 +133,5 @@ ${prev?"":`<h2>Disponibilité de l'équipement</h2>
 <tr><th>Validé par</th><td>${bt.validationCR?esc(signatureTxt(bt.validationCR)):""}</td></tr></table>
 <div class="sign"><div>Intervenant (nom, date, signature)</div><div>Responsable maintenance (visa)</div><div>Exploitation — consignation / restitution (visa)</div></div>
 <div class="pied">${esc(societe)} — GMAO · Fiche de travail ${esc(bt.code)} · imprimée le ${quand}</div>
-</body></html>`;
+${(bt.type==="Préventive"||bt.plan)?annexeMesures(bt,esc):""}</body></html>`;
 }
