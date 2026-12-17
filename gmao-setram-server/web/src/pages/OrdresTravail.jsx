@@ -43,7 +43,10 @@ export function classeurOT(liste,pieces,titre){
 /* ===== Page 2 : Ordres de Travail (générés par la Maintenance, remplis puis clôturés par un autre intervenant) ===== */
 export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNouveauBT,onOpenBT}){
  const [filtre,setFiltre]=useState("Tous");
- const liste=bts.filter(b=>filtre==="Tous"||b.etat===filtre);
+ const [cherche,setCherche]=useState("");
+ const q=cherche.trim().toLowerCase();
+ // la recherche s'applique aussi à l'export : un seul OT affiché = un seul OT exporté
+ const liste=bts.filter(b=>(filtre==="Tous"||b.etat===filtre)&&(!q||[b.code,b.di,b.eq,b.nom,b.assigne].some(v=>String(v||"").toLowerCase().includes(q))));
  const exportBT=()=>exporterXlsx(classeurOT(liste,pieces,titre+(filtre!=="Tous"?" — "+filtre:"")));
  return (<div className="space-y-5">
   <KPI items={[
@@ -59,6 +62,7 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
     <div className="flex gap-2"><ExportBtn onClick={exportBT}/>{onNouveauBT&&<Btn onClick={onNouveauBT}><span className="flex items-center gap-1">{I.plus} Nouvel OT</span></Btn>}</div>
    </div>
    <div className="flex flex-wrap gap-1 mt-2">{["Tous","En cours","En attente pièce","À clôturer","Clôturé"].map(f=><Btn key={f} cls={"text-xs "+(filtre===f?"bg-sky-600 text-white":"bg-slate-700 hover:bg-slate-600 text-slate-200")} onClick={()=>setFiltre(f)}>{f}</Btn>)}</div>
+   <input type="search" value={cherche} onChange={e=>setCherche(e.target.value)} placeholder="Rechercher un OT : code, DI, équipement, intervenant…" aria-label="Rechercher un OT" data-testid="ot-recherche" className="w-full sm:w-96 mt-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100"/>
    <div className="md:hidden mt-3 space-y-2" data-testid="bt-cartes">
     {liste.map(b=><div key={b.code} onClick={()=>onOpenBT(b)} className="rounded-lg border border-slate-700 bg-slate-900/40 p-3 cursor-pointer active:bg-slate-700/40">
      <div className="flex items-start justify-between gap-2"><span className="text-sky-400 font-medium">{b.code}</span><Badge t={b.etat}/></div>
