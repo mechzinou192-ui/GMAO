@@ -83,13 +83,17 @@ export function xlFeuille(wb,logoId,f){
   cols.forEach((c,i)=>{
    const cell=row.getCell(i+1); let v=ligne[i]; const t=c.t||"txt";
    if(v===null||v===undefined) v="";
-   if(t==="date"||t==="datetime"){const d=xlToDate(v); if(d){cell.value=d; cell.numFmt=t==="date"?"dd/mm/yyyy":"dd/mm/yyyy hh:mm";} else cell.value="";}
+   // feuille avec « vide » : aucune case blanche, ce qui ne s'applique pas est barré d'un « / » sur fond gris
+   const barre=!!f.vide&&v===""; if(barre) v=f.vide;
+   if(barre) cell.value=v;
+   else if(t==="date"||t==="datetime"){const d=xlToDate(v); if(d){cell.value=d; cell.numFmt=t==="date"?"dd/mm/yyyy":"dd/mm/yyyy hh:mm";} else cell.value="";}
    else if(t==="num"||t==="dec"||t==="pct"){ if(v===""||isNaN(Number(v))) cell.value=v; else {cell.value=Number(v); cell.numFmt=t==="num"?"#,##0":t==="dec"?"#,##0.00":'0"%"';} }
    else cell.value=v;
    cell.font={name:XL.font,size:11};
    cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:ri%2===0?XL.blanc:XL.zebra}};
    cell.border={left:hair,right:hair,top:hair,bottom:hair};
    cell.alignment={vertical:"middle",wrapText:true,horizontal:(t==="date"||t==="datetime")?"center":(t==="num"||t==="dec"||t==="pct")?"right":(c.a||"left"),indent:(t==="num"||t==="dec"||t==="pct")?1:0};
+   if(barre){ cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFD9D9D9"}}; cell.alignment={vertical:"middle",horizontal:"center"}; }
    if(t==="txt"||typeof v==="string"){
     const cpl=Math.max(6,Math.floor(widths[i]/1.15)); const lines=String(v).split("\n").reduce((a,x)=>a+Math.max(1,Math.ceil(x.length/cpl)),0); if(lines>maxLines) maxLines=lines;
    }
