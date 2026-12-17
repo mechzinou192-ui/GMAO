@@ -24,7 +24,8 @@ export function classeurOT(liste,pieces,titre){
  const txt=(v)=>(v&&v!=="-")?v:"";
  const signe=(x)=>x?.par?signatureTxt(x):"";
  const duree=(h)=>Number(h)>0?fmtDureeCourt(h):"";
- const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces, outillage, consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
+ const materiel=(lot)=>(lot||[]).map(x=>{const nom=pieces.find(p=>p.code===x.code)?.nom; return x.code+(nom?" — "+nom:"")+" × "+x.qte;}).join("\n");
+ const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces",max:50},{h:"Outillage",max:50},{h:"Consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
  const lignes=liste.map(b=>{
   const prev=b.type==="Préventive"||!!b.plan;
   const cr=(v)=>prev?"":v;   // compte-rendu et disponibilité : OT correctif seulement
@@ -33,7 +34,7 @@ export function classeurOT(liste,pieces,titre){
    cr(txt(b.panne)),cr(txt(b.cause)),cr(b.familleCause||""),cr(txt(b.effet)),cr(b.detection||""),cr(b.gravite||""),
    b.dateIntervention||"",b.heureIntervention||"",duree(b.dureeIntervention),duree(b.tempsLogistique),avancement(b)===null?"":avancement(b),
    (b.taches||[]).map((t,i)=>(i+1)+". "+t.lib+" : "+(tRes(t)==="NOK"?"Non OK":tRes(t)||"non contrôlée")+(t.com?" ("+t.com+")":"")).join("\n"),
-   ["pieces","outillage","consommables"].flatMap(c=>(b[c]||[]).map(x=>x.code+" × "+x.qte)).join("\n"),
+   materiel(b.pieces),materiel(b.outillage),materiel(b.consommables),
    coutBT(b,pieces).total,b.dateGeneration||"",b.dateCloture||"",signe(b.saisieTerminee),signe(b.validationCR)];
  });
  return {fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre,vide:"/",colonnes,lignes}]};
