@@ -9,6 +9,7 @@ import {FERIES_DEFAUT,congeAt,libConge} from "./lib/jours.js";
 import {kpiEqInfo,kpiUnitOf} from "./lib/kpi.js";
 import {absorberALaCloture,planAbsorbant,buildBTPrev,datesPlanDansPlage,estOTPreventif,isPeriodePlan,occurrencesPlan,prochaineEcheance,tRes} from "./lib/preventif.js";
 import {cibleDepuisAdresse} from "./lib/qr.js";
+import {listeFamilles} from "./lib/familles.js";
 import {SYSTEMS_SEED,TREE_STRUCT_SEED} from "./lib/referentiels-defaut.js";
 import {UNITS,UNIT_ABBR} from "./lib/unites.js";
 import {reserverNumeros} from "./numbering.js";
@@ -110,6 +111,7 @@ export function GmaoApp({session,onLogout}){
  const unitesRHdroit=UNITS.filter(u=>(session.droits[u]?.volets||[]).includes(6));
  const unitesRH=sa?UNITS:(unitesRHdroit.length?unitesRHdroit:[unit]);
  const [parametresKpi,setParametresKpi]=useSynced("parametres_kpi");   // seuils des indicateurs / AMDEC (réglés par le super administrateur)
+ const [famillesRec,setFamillesRec]=useSynced("familles_causes");
  const paramRec=parametresKpi.find(x=>x.code==="KPI")||null;
  useMemo(()=>{kpiParamsSet(paramRec?paramRec.valeurs:null);},[paramRec]);   // applique les seuils avant le rendu des écrans
  const saveParametres=(valeurs)=>setParametresKpi(l=>{const rec={code:"KPI",valeurs,modifiePar:user,modifieLe:new Date().toISOString()}; return l.some(x=>x.code==="KPI")?l.map(x=>x.code==="KPI"?rec:x):[...l,rec];});
@@ -534,7 +536,7 @@ const [notice,setNotice]=useState(null);
   const bloquantes=dsOuvertesDe(code);
   if(bloquantes.length){ setBts(b=>b.map(x=>x.code===code&&x.etat!=="Clôturé"?{...x,etat:"En attente pièce"}:x)); setSyncErr("Clôture impossible : DS non traitée(s) par le magasin ("+bloquantes.map(d=>d.code).join(", ")+"). L'OT reste en attente de pièce."); return; }
   const btx=bts.find(b=>b.code===code); if(data&&data.taches&&btx){ const t=await genererDIsDefauts(btx,data.taches); if(!t) return; data={...data,taches:t}; }
-  setBts(bs=>bs.map(b=>b.code===code?{...b,...(data||{}),etat:"Clôturé",dateCloture:new Date().toISOString().slice(0,16).replace("T"," ")}:b));
+  setBts(bs=>bs.map(b=>b.code===code?{...b,...(data||{}),etat:"Clôturé",dateCloture:new Date().toISOString().slice(0,16).replace("T"," "),saisieTerminee:b.saisieTerminee||{par:user,le:new Date().toISOString().slice(0,16).replace("T"," ")},validationCR:{par:user,le:new Date().toISOString().slice(0,16).replace("T"," ")}}:b));
   const bt=bts.find(b=>b.code===code);
   if(bt && bt.di) setDis(ds=>ds.map(d=>d.code===bt.di?{...d,etat:"Traité"}:d));
   // plan au compteur : le relevé saisi à la clôture est enregistré et remet le cycle du plan à zéro
@@ -873,7 +875,7 @@ const [notice,setNotice]=useState(null);
   {btDetail && (()=>{const b=bts.find(x=>x.code===btDetail); if(!b) return null;
    const plb=b.plan?planning.find(p=>p.code===b.plan):null; const cptB=plb&&isCompteurPlan(plb)?cptDe(plb)||null:null;
    return <Modal wide title={"Ordre de Travail — "+b.code} onClose={()=>setBtDetail(null)}>
-    <BTDetail key={b.code} dateEvtDI={(c)=>dis.find(d=>d.code===c)?.dateEvt} bt={b} dsOuvertes={dsOuvertesDe(b.code)} compteur={cptB} pieces={piecesDe(uniteDeOT(b.code))} inter={interAll} equipements={equipements} onSave={(data)=>unSeul(saveBT)(b.code,data)} onCloturer={(data)=>unSeul(cloturerBT)(b.code,data)} onTerminer={(data)=>unSeul(terminerSaisie)(b.code,data)} peutCloturer={capCloture} peutRegulariser={capCloture} etatDI={(c)=>dis.find(d=>d.code===c)?.etat} onRegulariser={(i,com)=>regulariserTache(b.code,i,com)}
+    <BTDetail key={b.code} familles={listeFamilles(famillesRec)} onFamilles={sa?(liste)=>setFamillesRec([{code:"FAM",liste}]):undefined} dateEvtDI={(c)=>dis.find(d=>d.code===c)?.dateEvt} bt={b} dsOuvertes={dsOuvertesDe(b.code)} compteur={cptB} pieces={piecesDe(uniteDeOT(b.code))} inter={interAll} equipements={equipements} onSave={(data)=>unSeul(saveBT)(b.code,data)} onCloturer={(data)=>unSeul(cloturerBT)(b.code,data)} onTerminer={(data)=>unSeul(terminerSaisie)(b.code,data)} peutCloturer={capCloture} peutRegulariser={capCloture} etatDI={(c)=>dis.find(d=>d.code===c)?.etat} onRegulariser={(i,com)=>regulariserTache(b.code,i,com)}
      onStatut={sa?(e,m)=>setBts(l=>l.map(x=>x.code===b.code?avecStatut(x,e,user,m):x)):undefined}
      dsDeLOT={dss.filter(d=>d.bt===b.code)}
      onCreateDS={(items)=>{const reste=piecesRestantAdemander(items,dss.filter(d=>d.bt===b.code));setBtDetail(null);setDsModal({prefill:{eq:b.eq,nom:b.nom,lignes:(reste.length?reste:items).map(x=>({piece:x.code,qte:x.qte})),bt:b.code}});}}/>
