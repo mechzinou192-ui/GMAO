@@ -86,6 +86,8 @@ export function btImprimableHtml(bt,{pieces=[],equipements=[],imprimeLe=new Date
 <tr><td>Type</td><td>${val(bt.type)}</td><td>${prev?"Plan préventif":"DI liée"}</td><td>${val(prev?bt.plan:bt.di)}</td></tr>
 ${bt.fmp?`<tr><td>FMP</td><td colspan="3">${esc(bt.fmp.ref||bt.fmp.fichier||"")}${bt.fmp.titre?" — "+esc(bt.fmp.titre):""}</td></tr>`:""}
 <tr><td>Assigné à</td><td>${val(bt.assigne)}</td><td>Horaire</td><td>${(bt.horaire||"Jour")==="Nuit"?"Nuit":"Jour"}</td></tr>
+<tr><td>N° permis de travail</td><td>${esc(bt.numPermis||"")}</td><td>Réf. demande d'achat</td><td>${esc(bt.refDA||"")}</td></tr>
+${bt.consignation==="Oui"?`<tr><td>N° attestation de consignation</td><td colspan="3">${esc(bt.numAttestation||"")}</td></tr>`:""}
 <tr><td>Consignation</td><td>${(bt.consignation||"Non")==="Oui"?"<b>OUI — nécessaire</b>":"Non"}</td><td>Travail exceptionnel</td><td>${bt.exc?esc(bt.motifExc||"Oui"):"Non"}</td></tr>
 <tr><td>Date d'intervention</td><td>${dateFr(bt.dateIntervention)}</td><td>Heure d'intervention</td><td>${heureFr(bt.heureIntervention)}</td></tr>
 </table>
