@@ -19,13 +19,31 @@ import {I} from "../ui/icones.jsx";
 import {DureeMin} from "../ui/DureeMin.jsx";
 import {fmtDureeCourt,fmtDuree} from "../lib/duree.js";
 
+/* Export Excel des OT : toutes les rubriques ; une case sans objet ou non renseignée affiche « / » sur fond gris */
+export function classeurOT(liste,pieces,titre){
+ const txt=(v)=>(v&&v!=="-")?v:"";
+ const signe=(x)=>x?.par?signatureTxt(x):"";
+ const duree=(h)=>Number(h)>0?fmtDureeCourt(h):"";
+ const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces, outillage, consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
+ const lignes=liste.map(b=>{
+  const prev=b.type==="Préventive"||!!b.plan;
+  const cr=(v)=>prev?"":v;   // compte-rendu et disponibilité : OT correctif seulement
+  return [b.code,b.di||"",b.plan||"",b.eq,b.nom,b.type,b.etat,cr(dispoEqLib(b.dispoEq)),cr(b.dispoEq==="indispo_avant"?(b.finIntervention||""):""),
+   b.assigne||"",(b.intervenants||[]).map(x=>x.nom).join("\n"),b.horaire||"Jour",b.consignation||"Non",b.exc?(b.motifExc||"Oui"):"Non",txt(b.consigne),
+   cr(txt(b.panne)),cr(txt(b.cause)),cr(b.familleCause||""),cr(txt(b.effet)),cr(b.detection||""),cr(b.gravite||""),
+   b.dateIntervention||"",b.heureIntervention||"",duree(b.dureeIntervention),duree(b.tempsLogistique),avancement(b)===null?"":avancement(b),
+   (b.taches||[]).map((t,i)=>(i+1)+". "+t.lib+" : "+(tRes(t)==="NOK"?"Non OK":tRes(t)||"non contrôlée")+(t.com?" ("+t.com+")":"")).join("\n"),
+   ["pieces","outillage","consommables"].flatMap(c=>(b[c]||[]).map(x=>x.code+" × "+x.qte)).join("\n"),
+   coutBT(b,pieces).total,b.dateGeneration||"",b.dateCloture||"",signe(b.saisieTerminee),signe(b.validationCR)];
+ });
+ return {fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre,vide:"/",colonnes,lignes}]};
+}
+
 /* ===== Page 2 : Ordres de Travail (générés par la Maintenance, remplis puis clôturés par un autre intervenant) ===== */
 export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNouveauBT,onOpenBT}){
  const [filtre,setFiltre]=useState("Tous");
  const liste=bts.filter(b=>filtre==="Tous"||b.etat===filtre);
- const exportBT=()=>exporterXlsx({fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre:titre+(filtre!=="Tous"?" — "+filtre:""),
-  colonnes:[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"Assigné à"},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne / Panne",max:50},{h:"Avancement",t:"pct"},{h:"Coût total (DA)",t:"num"},{h:"État"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"}],
-  lignes:liste.map(b=>[b.code,b.di||"",b.plan||"",b.eq,b.nom,b.type,b.assigne||((b.intervenants||[])[0]?.nom)||"",b.horaire||"Jour",b.consignation||"Non",b.exc?(b.motifExc||"Oui"):"",(b.consigne&&b.consigne!=="-")?b.consigne:((b.panne&&b.panne!=="-")?b.panne:""),avancement(b)===null?"":avancement(b),coutBT(b,pieces).total,b.etat,b.dateGeneration||"",b.dateCloture||"",dispoEqLib(b.dispoEq),b.dispoEq==="indispo_avant"?(b.finIntervention||""):""])}]});
+ const exportBT=()=>exporterXlsx(classeurOT(liste,pieces,titre+(filtre!=="Tous"?" — "+filtre:"")));
  return (<div className="space-y-5">
   <KPI items={[
    ["OT en cours",bts.filter(b=>b.etat==="En cours").length,"text-amber-400"],
