@@ -1,6 +1,7 @@
 // Fiche de travail imprimable (A4) à remplir à la main sur le terrain, puis saisie au bureau.
 // Aucun prix, aucun coût : seules les informations déjà saisies dans la GMAO sont pré-remplies, le reste est laissé vide.
 // Fonction pure : retourne du texte, ne touche ni à la fenêtre ni aux données.
+import {signatureTxt} from './signature.js';
 import {tRes} from "./preventif.js";
 import {heuresVersMin} from "./duree.js";
 import {DISPO_EQ} from "./kpi.js";
@@ -98,6 +99,7 @@ ${prev?"":`<h2>Constat</h2>
 <table class="constat"><colgroup><col style="width:18%"><col></colgroup>
 <tr><th>Panne</th><td class="h-moyen">${vf(bt.panne)}</td></tr>
 <tr><th>Cause</th><td class="h-moyen">${vf(bt.cause)}</td></tr>
+<tr><th>Famille de cause</th><td>${esc(bt.familleCause||"")}</td></tr>
 <tr><th>Solution</th><td class="h-grand">${vf(bt.effet)}</td></tr>
 <tr><th>Détection / Gravité</th><td>Détection : ${note(bt.detection)} <span style="display:inline-block;width:48px"></span> Gravité : ${note(bt.gravite)}</td></tr></table>`}
 
@@ -115,6 +117,10 @@ ${prev?"":`<h2>Disponibilité de l'équipement</h2>
 <h2>Pièces, outillage et consommables utilisés</h2>
 <table><tr><th>Catégorie</th><th>Code</th><th>Désignation</th><th class="n">Qté</th></tr>${lignesMat}</table>
 
+<h2>Validation du compte-rendu</h2>
+<table class="constat"><colgroup><col style="width:18%"><col></colgroup>
+<tr><th>Rédigé par</th><td>${bt.saisieTerminee?esc(signatureTxt(bt.saisieTerminee)):""}</td></tr>
+<tr><th>Validé par</th><td>${bt.validationCR?esc(signatureTxt(bt.validationCR)):""}</td></tr></table>
 <div class="sign"><div>Intervenant (nom, date, signature)</div><div>Responsable maintenance (visa)</div><div>Exploitation — consignation / restitution (visa)</div></div>
 <div class="pied">${esc(societe)} — GMAO · Fiche de travail ${esc(bt.code)} · imprimée le ${quand}</div>
 </body></html>`;
