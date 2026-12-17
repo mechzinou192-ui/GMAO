@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { tracerCompteRendu } from './validation-cr.js';
 import { pool, q, audit } from './db.js';
 import { controleProfil, actionPermise, ajusterValidation, catalogue, nomProfil, definitionProfil, propagerDroitsProfil } from './profils-core.js';
 import { ajusterRapport } from './rapports-core.js';
@@ -172,6 +173,7 @@ dataRouter.put('/:collection/:id', collectionOf, async (req, res) => {
     // profil : ce que la personne a le droit de faire (technicien sans clôture, exploitation DI seulement, expert = validation…)
     const refus = controleProfil(req.user, collection, avant, b.data);
     if (refus) { await client.query('ROLLBACK'); return res.status(403).json({ error: refus, code: 'PROFIL' }); }
+    if (collection === 'bts') b.data = tracerCompteRendu(req.user, avant, b.data);
     b.data = ajusterValidation(req.user, collection, avant, b.data);   // modification d'un référentiel / clôture : « À valider » par la DG
     if (collection === 'rapports') {
       // experts DG attendus pour la revue : comptes actifs au rôle « expert » ayant le volet rapports sur l'unité
