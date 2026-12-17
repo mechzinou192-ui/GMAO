@@ -680,10 +680,11 @@ const [notice,setNotice]=useState(null);
  const visSystems=sa?systemsList:systemsList.filter(([c])=>sysOk(c));
  const cptDe=(p)=>compteursEq.find(c=>c.code===p.compteur);
  // plan au compteur : sa « date » est l'échéance estimée d'après l'usage moyen (calculée, jamais saisie)
- const visPlanning=(sa?planning:planning.filter(p=>p.unit===unit&&sysOk(p.sys))).map(p=>isCompteurPlan(p)?{...p,date:etatPlanCompteur(p,cptDe(p)).dateEstimee}:p);
- const visCompteurs=sa?compteursEq:compteursEq.filter(c=>c.unit===unit&&sysOk(c.sys));
- const visDis=sa?dis:dis.filter(d=>inScope(d.eq));
- const visBts=sa?bts:bts.filter(b=>inScope(b.eq));
+ const visPlanning=planning.filter(p=>p.unit===unit&&sysOk(p.sys)).map(p=>isCompteurPlan(p)?{...p,date:etatPlanCompteur(p,cptDe(p)).dateEstimee}:p);
+ const visCompteurs=compteursEq.filter(c=>c.unit===unit&&sysOk(c.sys));
+ // le super administrateur voit lui aussi la seule unité choisie en haut de l’écran
+ const visDis=dis.filter(d=>inScope(d.eq));
+ const visBts=bts.filter(b=>inScope(b.eq));
  const sysAll=sa||grant.systems.includes("*")||systemsList.every(([c])=>grant.systems.includes(c));
  const interOk=(p)=>sysAll||(p.externe?(p.systemes||[]).some(sysOk):grant.systems.some(c=>posteCouvre(p.poste,c)));
  const rattacheUnite=(x)=>!x.unit||x.unit===unit;   // intervenants, appareils de mesure, contrôles : ceux de l'unité affichée (+ anciens sans unité)
