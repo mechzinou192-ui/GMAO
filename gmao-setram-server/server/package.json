@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/start.js",
-    "test": "node --test test/api.test.mjs",
+    "test": "node --test test/api.test.mjs test/validation-cr.test.js",
     "test:coverage": "node --test --experimental-test-coverage test/api.test.mjs",
     "migrer-codes": "node src/migrer-codes.js"
   },
