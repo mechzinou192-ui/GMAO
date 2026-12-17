@@ -25,12 +25,12 @@ export function classeurOT(liste,pieces,titre){
  const signe=(x)=>x?.par?signatureTxt(x):"";
  const duree=(h)=>Number(h)>0?fmtDureeCourt(h):"";
  const materiel=(lot)=>(lot||[]).map(x=>{const nom=pieces.find(p=>p.code===x.code)?.nom; return x.code+(nom?" — "+nom:"")+" × "+x.qte;}).join("\n");
- const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces",max:50},{h:"Outillage",max:50},{h:"Consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
+ const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"N° attestation de consignation"},{h:"N° permis de travail"},{h:"Référence DA"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces",max:50},{h:"Outillage",max:50},{h:"Consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
  const lignes=liste.map(b=>{
   const prev=b.type==="Préventive"||!!b.plan;
   const cr=(v)=>prev?"":v;   // compte-rendu et disponibilité : OT correctif seulement
   return [b.code,b.di||"",b.plan||"",b.eq,b.nom,b.type,b.etat,cr(dispoEqLib(b.dispoEq)),cr(b.dispoEq==="indispo_avant"?(b.finIntervention||""):""),
-   b.assigne||"",(b.intervenants||[]).map(x=>x.nom).join("\n"),b.horaire||"Jour",b.consignation||"Non",b.exc?(b.motifExc||"Oui"):"Non",txt(b.consigne),
+   b.assigne||"",(b.intervenants||[]).map(x=>x.nom).join("\n"),b.horaire||"Jour",b.consignation||"Non",b.numAttestation||"",b.numPermis||"",b.refDA||"",b.exc?(b.motifExc||"Oui"):"Non",txt(b.consigne),
    cr(txt(b.panne)),cr(txt(b.cause)),cr(b.familleCause||""),cr(txt(b.effet)),cr(b.detection||""),cr(b.gravite||""),
    b.dateIntervention||"",b.heureIntervention||"",duree(b.dureeIntervention),duree(b.tempsLogistique),avancement(b)===null?"":avancement(b),
    (b.taches||[]).map((t,i)=>(i+1)+". "+t.lib+" : "+(tRes(t)==="NOK"?"Non OK":tRes(t)||"non contrôlée")+(t.com?" ("+t.com+")":"")).join("\n"),
@@ -122,6 +122,11 @@ export function BTReadOnly({bt,pieces,etatDI,peutRegulariser=false,onRegulariser
    {bt.dateIntervention && <Info l="Date d'intervention">{frDate(bt.dateIntervention)}</Info>}{bt.heureIntervention && <Info l="Heure d'intervention">{bt.heureIntervention}</Info>}
    <Info l="Durée d'intervention">{fmtDuree(bt.dureeIntervention)}</Info><Info l="Temps logistique">{fmtDuree(bt.tempsLogistique)}</Info>
   </div>
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   <Info l="N° permis de travail">{bt.numPermis||"—"}</Info>
+   {bt.consignation==="Oui" && <Info l="N° attestation de consignation">{bt.numAttestation||"—"}</Info>}
+   {bt.refDA && <Info l="Référence DA">{bt.refDA}</Info>}
+  </div>
   {(bt.saisieTerminee||bt.validationCR) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="validation-cr">
    <Info l="Compte-rendu rédigé par">{signatureTxt(bt.saisieTerminee)}</Info><Info l="Validé par">{signatureTxt(bt.validationCR)}</Info>
   </div>}
@@ -190,6 +195,7 @@ export function BTCreateForm({di,inter,equipements,pieces,onSubmit}){
   : <Field label="Équipement"><EquipSelect equipements={equipements} value={f.eq} onPick={eq=>setF({...f,eq:eq?eq.code:"",nom:eq?eq.nom:""})}/></Field>}
   <Field label="Consigne / travaux à réaliser"><Inp value={f.consigne} onChange={e=>setF({...f,consigne:e.target.value})} placeholder="ex: Contrôler le palier moteur"/></Field>
   <HoraireConsignation v={f} onChange={o=>setF({...f,...o})}/>
+  {f.consignation==="Oui" && <Field label="N° attestation de consignation (obligatoire avant de terminer l'OT)"><Inp value={f.numAttestation||""} onChange={e=>setF({...f,numAttestation:e.target.value})} data-testid="ot-num-attestation"/></Field>}
   <div className="text-xs text-slate-400 mb-1 mt-2">Intervenants assignés (plusieurs possibles) — {f.assignes.length} sélectionné(s)</div>
   <MultiInter inter={interPourSys(inter,sys)} value={f.assignes} onChange={v=>setF({...f,assignes:v})} sys={sys} date={todayStr()}/>
   {nonOuvre(todayStr()) && <div className="mt-2 rounded-lg border border-amber-700 bg-amber-900/20 px-2 py-2 text-xs text-amber-400">
@@ -287,8 +293,11 @@ export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[]
   }
   return "";
  }
+ const champ=(k)=>f[k]??bt[k]??"";
+ const controleAttestation=()=>bt.consignation==="Oui"&&!String(champ("numAttestation")).trim()?"Travail avec consignation : saisissez le numéro d'attestation de consignation.":"";
  // contrôles communs à « Terminer la saisie » (technicien) et à « Clôturer » (chargé / responsable)
  function controleSaisie(){
+  { const ea=controleAttestation(); if(ea) return ea; }
   if(taches.length>0 && pct<100) return "Saisie incomplète : "+taches.filter(t=>tRes(t)).length+"/"+taches.length+" tâches contrôlées ("+pct+" %). Chaque tâche doit être cochée OK ou Non OK.";
   if(nokSansCom()) return "Commentaire obligatoire pour chaque tâche « Non OK ».";
   if(nokSansChoix()) return "Pour chaque tâche « Non OK », indiquez si une DI doit être créée ou non.";
@@ -305,6 +314,7 @@ export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[]
   setErr(""); onTerminer({...data(),...(compteur?{releveCompteur:releveCpt}:{})});
  }
  function cloturer(){
+  { const ea=controleAttestation(); if(ea){setErr(ea);return;} }
   if(taches.length>0 && pct<100){setErr("Clôture impossible : "+taches.filter(t=>tRes(t)).length+"/"+taches.length+" tâches contrôlées ("+pct+" %). Chaque tâche doit être cochée OK ou Non OK.");return;}
   const nbNokBloquant=taches.filter(t=>tRes(t)==="NOK").length;
   if(nbNokBloquant>0){setErr("Clôture impossible : "+nbNokBloquant+" tâche(s) « Non OK ». Une tâche Non OK bloque la clôture : régularisez-la (problème réglé, avec justification) ou attendez le traitement de la DI.");return;}
@@ -362,6 +372,11 @@ export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[]
    {isPrev && <div className="text-xs text-slate-300 mt-2" data-testid="duree-totale-taches">Durée totale d'intervention des tâches : <b>{fmtDuree(dureeTaches)}</b></div>}
    <div className="text-xs text-slate-500 mt-2">Chaque tâche doit être cochée OK ou Non OK (commentaire obligatoire si Non OK){isPrev?" ; durée d'intervention obligatoire pour les tâches OK (une tâche Non OK peut rester à 0 min)":""} pour pouvoir clôturer. « Enregistrer » sauvegarde l'avancement{nbNok>0?" et crée "+nbNok+" DI (selon votre choix)":""}.</div>
   </div>}
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="bt-numeros">
+   <Field label="N° permis de travail"><Inp value={champ("numPermis")} onChange={e=>setF({...f,numPermis:e.target.value})} data-testid="bt-num-permis"/></Field>
+   {bt.consignation==="Oui" && <Field label="N° attestation de consignation *"><Inp value={champ("numAttestation")} onChange={e=>{setF({...f,numAttestation:e.target.value});setErr("");}} data-testid="bt-num-attestation"/></Field>}
+   {(attente||bt.etat==="En attente pièce"||bt.refDA) && <Field label="Référence DA (demande d'achat)"><Inp value={champ("refDA")} onChange={e=>setF({...f,refDA:e.target.value})} data-testid="bt-ref-da"/></Field>}
+  </div>
   {!isPrev && <>
   <div className="text-xs text-slate-400 mt-1 font-medium">Compte-rendu</div>
   <Field label="Panne / constat"><Inp value={f.panne} onChange={e=>setF({...f,panne:e.target.value})}/></Field>
