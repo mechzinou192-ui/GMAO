@@ -1,4 +1,6 @@
 // Ordres de Travail (OT) : liste, détail, création, compte-rendu et clôture.
+import {FAMILLES_DEFAUT} from "../lib/familles.js";
+import {signatureTxt} from "../lib/signature.js";
 import React,{useState} from "react";
 import {piecesRestantAdemander,motifBlocageCloture} from "../lib/ds.js";
 import PiecesJointes from "../PiecesJointes.jsx";
@@ -94,13 +96,16 @@ export function BTReadOnly({bt,pieces,etatDI,peutRegulariser=false,onRegulariser
     {r==="NOK" && <div className="text-slate-400 mt-0.5 pl-1">Commentaire : {t.com||"—"}{t.di ? <span className="text-sky-400"> — DI créée : {t.di}</span> : <span className="text-amber-400"> — Aucune DI créée</span>}</div>}
     {r==="NOK" && <RegulTache t={t} i={i} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}</div>;})}</div>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-   {!(bt.type==="Préventive"||bt.plan) && <><Info l="Panne">{bt.panne}</Info><Info l="Cause">{bt.cause}</Info>
+   {!(bt.type==="Préventive"||bt.plan) && <><Info l="Panne">{bt.panne}</Info><Info l="Cause">{bt.cause}</Info><Info l="Famille de cause">{bt.familleCause||"—"}</Info>
    <Info l="Solution">{bt.effet}</Info><Info l="Détection / Gravité">{bt.detection}/4 — {bt.gravite}/4</Info></>}
    {!(bt.type==="Préventive"||bt.plan) && bt.dispoEq && <Info l="Disponibilité de l'équipement">{dispoEqLib(bt.dispoEq)}</Info>}
    {!(bt.type==="Préventive"||bt.plan) && bt.dispoEq==="indispo_avant" && bt.finIntervention && <Info l="Fin d'intervention">{frDate(String(bt.finIntervention).slice(0,10))} {String(bt.finIntervention).slice(11,16)}</Info>}
    {bt.dateIntervention && <Info l="Date d'intervention">{frDate(bt.dateIntervention)}</Info>}{bt.heureIntervention && <Info l="Heure d'intervention">{bt.heureIntervention}</Info>}
    <Info l="Durée d'intervention">{fmtDuree(bt.dureeIntervention)}</Info><Info l="Temps logistique">{fmtDuree(bt.tempsLogistique)}</Info>
   </div>
+  {(bt.saisieTerminee||bt.validationCR) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="validation-cr">
+   <Info l="Compte-rendu rédigé par">{signatureTxt(bt.saisieTerminee)}</Info><Info l="Validé par">{signatureTxt(bt.validationCR)}</Info>
+  </div>}
   <div><div className="text-xs text-slate-500 mb-1">Intervenants</div>
    {(bt.intervenants||[]).length===0 ? <div className="text-xs text-slate-500">—</div> :
     (bt.intervenants||[]).map((it,i)=><div key={i} className="text-xs bg-slate-900 rounded px-2 py-1 mt-1"><div className="flex justify-between"><span>{it.nom} — {it.fonction} — {fmtDureeCourt(it.temps)} intervention + {fmtDureeCourt(Number(it.logistique)||0)} logistique × {it.taux} DA/h</span><span>{coutIntervenant(it).toLocaleString()} DA</span></div>{it.justif && <div className="text-slate-400 mt-0.5">Justification : {it.justif}</div>}</div>)}
@@ -123,7 +128,7 @@ export function BandeauValidation({v}){
  </div>;
 }
 
-export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
+export function BTDetail({familles,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
  const clos=bt.etat==="Clôturé";
  return (<div>
   <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mb-3">
@@ -148,7 +153,7 @@ export function BTDetail({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equi
    <b>Saisie terminée</b>{bt.saisieTerminee?" par "+bt.saisieTerminee.par+" le "+String(bt.saisieTerminee.le||"").slice(0,16).replace("T"," "):""} — {peutCloturer?"à contrôler puis clôturer.":"en attente de clôture par le chargé ou le responsable du système."}
   </div>}
   {bt.consigne && bt.consigne!=="-" && <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 mb-2"><span className="text-slate-500">Consigne de la Maintenance : </span>{bt.consigne}</div>}
-  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm dateEvtDI={dateEvtDI} bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
+  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm familles={familles} onFamilles={onFamilles} dateEvtDI={dateEvtDI} bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
   <PiecesJointes collection="bts" recordId={bt.code}/>
  </div>);
 }
@@ -185,7 +190,22 @@ export function BTCreateForm({di,inter,equipements,pieces,onSubmit}){
 }
 
 /* Étape 2 — Saisie par l'intervenant puis clôture */
-export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
+/* Liste déroulante des familles de causes ; le super administrateur (onFamilles fourni) peut en ajouter ou en retirer */
+function ChoixFamille({valeur,familles,onChange,onFamilles}){
+ const [nouvelle,setNouvelle]=useState("");
+ const options=valeur&&!familles.includes(valeur)?[...familles,valeur]:familles;
+ const ajouter=()=>{const n=nouvelle.trim(); if(!n) return; const deja=familles.find(x=>x.toLowerCase()===n.toLowerCase()); if(!deja) onFamilles([...familles,n]); onChange(deja||n); setNouvelle("");};
+ return (<div>
+  <Field label="Famille de cause"><select value={valeur} onChange={e=>onChange(e.target.value)} data-testid="bt-famille-cause" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">— Choisir —</option>{options.map(x=><option key={x} value={x}>{x}</option>)}</select></Field>
+  {onFamilles && <div className="flex flex-wrap gap-1 mt-1">
+   <input value={nouvelle} onChange={e=>setNouvelle(e.target.value)} placeholder="Nouvelle famille (super admin)" aria-label="Nouvelle famille de cause" className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100"/>
+   <Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={ajouter}>+ Ajouter</Btn>
+   {valeur && familles.includes(valeur) && <button type="button" className="text-xs text-rose-400 underline" onClick={()=>{onFamilles(familles.filter(x=>x!==valeur)); onChange("");}}>Retirer « {valeur} » de la liste</button>}
+  </div>}
+ </div>);
+}
+
+export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
  const [releveCpt,setReleveCpt]=useState(bt.releveCompteur!==undefined?String(bt.releveCompteur):"");
  const sysBT=systemeDe(bt.eq,bt.nom,equipements);
  const interEq=interPourSys(inter,sysBT);
@@ -327,6 +347,7 @@ export function BTFillForm({bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,eq
   <div className="text-xs text-slate-400 mt-1 font-medium">Compte-rendu</div>
   <Field label="Panne / constat"><Inp value={f.panne} onChange={e=>setF({...f,panne:e.target.value})}/></Field>
   <Field label="Cause"><Inp value={f.cause} onChange={e=>setF({...f,cause:e.target.value})}/></Field>
+  <ChoixFamille valeur={f.familleCause??bt.familleCause??""} familles={familles} onChange={v=>setF(x=>({...x,familleCause:v}))} onFamilles={onFamilles}/>
   <Field label="Solution"><Inp value={f.effet} onChange={e=>setF({...f,effet:e.target.value})}/></Field>
   <Field label="Détection (1 à 4) — capacité à détecter la panne avant occurrence">
    <div className="flex gap-2 mt-1">{[1,2,3,4].map(g=><button key={g} onClick={()=>setF({...f,detection:g})} className={"w-9 h-9 rounded-lg text-sm font-medium "+(f.detection===g?"bg-sky-600 text-white":"bg-slate-700 text-slate-300")}>{g}</button>)}</div>
