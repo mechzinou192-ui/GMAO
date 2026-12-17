@@ -40,6 +40,8 @@ export const COLLECTIONS = {
   charge_ram:   { volet: 6, readVolets: [6] },
   // seuils des indicateurs et échelles AMDEC : lus par tous, modifiables par le super administrateur seul (contrôle dans profils-core.js)
   parametres_kpi: { volet: 6, shared: true, readAll: true },
+  // liste des familles de causes : lue par tous, modifiable par le super administrateur seul (profils-core.js)
+  familles_causes: { volet: 2, shared: true, readAll: true },
   // suivi du traitement des recommandations de la Maintenance prédictive et de l'Optimisation de la maintenance (Indicateurs)
   suivi_maintenance: { volet: 6, readVolets: [6] },
   // demandes d'expertise / d'assistance (onglet Validation) : chargé / responsable maintenance → expert DG
