@@ -27,6 +27,7 @@ import { SEQUENCES, sequenceKey, reserveCodes, MAX_BATCH } from './numbering.js'
 import { ARCHIVABLES, lireFenetre, limiteFenetre } from './archives-core.js';
 import { log } from './logger.js';
 import { estCollectionControle } from './controles-core.js';
+import { FICHES, retirerFichierDisque } from './files.js';
 import { ajusterEtatControle } from './controles.js';
 
 export const dataRouter = Router(); // monté derrière authRequired + mustNotChangePw
@@ -259,6 +260,11 @@ dataRouter.delete('/:collection/:id', collectionOf, async (req, res) => {
            WHERE collection=$1 AND id=$2`, [collection, id, req.user.id]);
   await audit(req, 'delete', { collection, recordId: id, unit: cur.unit, detail: { version: cur.version + 1, system: cur.system, before: snapshot(cur.data) } });
   if (collection === 'profils') { await propagerProfil({ query: q }, id, cur.data, null); rechargerProfils(); }
+  // fiche supprimée : ses fiches techniques jointes (Word, Excel, PDF, images) le sont aussi, disque compris
+  if (FICHES.has(collection)) {
+    const { rows: fich } = await q('SELECT * FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted', [collection, id]);
+    for (const f of fich) { await q('UPDATE files SET deleted=true WHERE id=$1', [f.id]); retirerFichierDisque(f); }
+  }
   res.json({ ok: true });
 });
 
