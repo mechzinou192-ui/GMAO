@@ -17,7 +17,11 @@ export const MAX_DOC_BYTES = 25 * 1024 * 1024;                  // rapports d'ac
 export const MAX_FILE_BYTES = MAX_DOC_BYTES;                     // limite de lecture du corps (la limite par type est vérifiée ensuite)
 export const MAX_FILES_PER_RECORD = 12;
 const MAX_DOCS_PAR_RAPPORT = 30;
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'certificats']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'certificats', 'pieces', 'equipements']);
+// Fiches techniques des pièces et des équipements : Word, Excel, PDF ou image, classés par rubrique
+export const FICHES = new Set(['pieces', 'equipements']);
+export const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
+const MAX_PAR_RUBRIQUE = 10;
 const DOCUMENTS = new Set(['rapports', 'demandes']);     // Excel / Word / PDF (pas de photos)
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -42,6 +46,8 @@ async function certificatOf(id) {
   const { rows } = await q('SELECT id, collection FROM certificats WHERE id=$1', [id]);
   return rows[0] || null;
 }
+// Fiche technique : document (Excel, Word, PDF — fichiers à macros et anciens formats refusés) ou image (JPEG, PNG, WebP)
+export const detectFiche = (buf) => detectDocument(buf) || detectImage(buf);
 const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'application/pdf': 'pdf',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' };
 
@@ -57,7 +63,7 @@ function depotRapportRefuse(user, rec, collection = 'rapports') {
 
 export const cleanName = (n) => {
   const base = String(n ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').trim().slice(0, 80);
-  return base || 'photo';
+  return base || 'fichier';
 };
 
 const fileOnDisk = (f) => path.join(config.filesDir, `${f.id}.${EXT[f.mime] || 'bin'}`);
@@ -95,7 +101,7 @@ async function loadCertificat(req, res, f, need) {
   return { f, rec: { unit: '', system: null, data: {} } };
 }
 
-const meta = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, createdAt: f.created_at });
+const meta = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, createdAt: f.created_at, ...(f.rubrique ? { rubrique: f.rubrique } : {}) });
 
 // POST /api/files?collection=dis&recordId=DI-ALG-2026-0001&name=photo.jpg   (corps = image brute)
 filesRouter.post('/', async (req, res) => {
@@ -115,29 +121,33 @@ filesRouter.post('/', async (req, res) => {
   } else rec = await recordOf(collection, recordId);
   if (!rec) return res.status(404).json({ error: "Enregistrement introuvable (a-t-il bien été enregistré ?)." });
   if (!certif && !canWrite(req.user, collection, rec.unit, rec.system)) return res.status(403).json({ error: "Vous n'avez pas le droit d'ajouter une pièce jointe ici." });
+  const fiche = FICHES.has(collection);
+  const rubrique = fiche ? String(req.query.rubrique ?? 'fiche') : null;
+  if (fiche && !RUBRIQUES.includes(rubrique)) return res.status(400).json({ error: 'Rubrique invalide (fiche, obsolescence ou remplacante).' });
   const doc = DOCUMENTS.has(collection);
   if (doc) { const refus = depotRapportRefuse(req.user, rec, collection); if (refus) return res.status(403).json({ error: refus }); }
   const body = req.body;
   if (!Buffer.isBuffer(body) || body.length === 0) return res.status(400).json({ error: 'Aucun fichier reçu.' });
   const maxOctets = certif ? config.controles.certificatMaxMo * 1024 * 1024 : MAX_IMAGE_BYTES;
-  if (!doc && body.length > maxOctets) return res.status(413).json({ error: certif ? `Fichier trop volumineux (maximum ${config.controles.certificatMaxMo} Mo).` : 'Fichier ou envoi trop volumineux.' });
-  const kind = certif ? detectCertificat(body) : doc ? detectDocument(body) : detectImage(body);
+  if (fiche && body.length > MAX_DOC_BYTES) return res.status(413).json({ error: 'Fichier trop volumineux (maximum 25 Mo).' });
+  if (!doc && !fiche && body.length > maxOctets) return res.status(413).json({ error: certif ? `Fichier trop volumineux (maximum ${config.controles.certificatMaxMo} Mo).` : 'Fichier ou envoi trop volumineux.' });
+  const kind = certif ? detectCertificat(body) : fiche ? detectFiche(body) : doc ? detectDocument(body) : detectImage(body);
   if (kind?.refus) return res.status(415).json({ error: kind.refus });
-  if (!kind) return res.status(415).json({ error: certif ? 'Format non accepté : PDF, JPG ou PNG uniquement.' : doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
-  const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
-  const n = (await q('SELECT count(*)::int AS n FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted', [collection, recordId])).rows[0].n;
+  if (!kind) return res.status(415).json({ error: certif ? 'Format non accepté : PDF, JPG ou PNG uniquement.' : fiche ? 'Format non accepté : Word (.docx), Excel (.xlsx), PDF ou image (JPEG, PNG, WebP).' : doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
+  const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : fiche ? MAX_PAR_RUBRIQUE : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
+  const n = (await q('SELECT count(*)::int AS n FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted AND rubrique IS NOT DISTINCT FROM $3', [collection, recordId, rubrique])).rows[0].n;
   if (n >= max) return res.status(409).json({ error: `Maximum ${max} pièces jointes par élément.` });
 
   const id = crypto.randomUUID();
-  const f = { id, collection, record_id: recordId, name: cleanName(req.query.name), mime: kind.mime, size: body.length, uploaded_by: req.user.id, parent };
+  const f = { id, collection, record_id: recordId, name: cleanName(req.query.name), mime: kind.mime, size: body.length, uploaded_by: req.user.id, parent, rubrique };
   fs.mkdirSync(config.filesDir, { recursive: true });
   const dest = fileOnDisk(f);
   fs.writeFileSync(dest, body, { flag: 'wx', mode: 0o640 });
   try {
-    await q('INSERT INTO files (id, collection, record_id, name, mime, size, uploaded_by, parent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [f.id, f.collection, f.record_id, f.name, f.mime, f.size, f.uploaded_by, f.parent]);
+    await q('INSERT INTO files (id, collection, record_id, name, mime, size, uploaded_by, parent, rubrique) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [f.id, f.collection, f.record_id, f.name, f.mime, f.size, f.uploaded_by, f.parent, f.rubrique]);
   } catch (e) { fs.rmSync(dest, { force: true }); throw e; }
-  await audit(req, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: f.name, size: f.size } });
+  await audit(req, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: f.name, size: f.size, ...(rubrique ? { rubrique } : {}) } });
   const { rows } = await q('SELECT * FROM files WHERE id=$1', [id]);
   res.status(201).json(meta(rows[0]));
 });
