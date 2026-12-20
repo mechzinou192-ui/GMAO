@@ -15,7 +15,11 @@
   (désignation, prix, seuils, constructeur, fournisseurs ; référence, n° de série, code ART et stock vides). Il suffit de saisir la **nouvelle référence** et de corriger
   constructeur / fournisseurs. À l'enregistrement, l'ancien élément est marqué obsolète et relié au nouveau (code attribué automatiquement), sans être modifié, et sa fiche se rouvre pour joindre le rapport et la nouv
   elle fiche technique. Réservé aux profils pouvant créer et modifier.
-- Sous-équipements : non concernés dans cette version (les fichiers se joignent à l'équipement parent).
+- **Nœuds de l'arborescence** (sous-équipements et niveaux plus profonds, sans limite) : même fiche technique, même déclaration d'obsolescence (remplaçant saisi à la main) et mêmes
+  rubriques que l'équipement, depuis la fiche du nœud. **Partage aux sous-nœuds (au choix)** : case « Appliquer cette fiche technique à tous les sous-nœuds » dans la fiche de l'équipement
+  ou d'un nœud « père » ; une fois cochée, tous les nœuds en dessous affichent cette fiche, en lecture seule et marquée « héritée » (le parent coché le plus proche l'emporte ; un nœud peut
+  aussi joindre sa propre fiche). Décochée (par défaut), rien n'est partagé. Si un parent est obsolète, ses descendants le signalent. Droits : ceux de l'équipement.
+  Supprimer un nœud supprime ses fichiers (base et disque). Migration `015_fiches_techniques_noeuds.sql` (colonne `noeud` de la table `files`).
 
 ## Non publié — Administration : recherche dans la liste des utilisateurs
 - Champ de recherche (nom, identifiant, e-mail, profil, unité ; sans accents ni majuscules, plusieurs mots possibles), filtres par profil, unité et état (actifs / désactivés), compteur « n sur N utilisateurs » et « Effacer les filtres ».

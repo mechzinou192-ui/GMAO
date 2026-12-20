@@ -17,6 +17,7 @@ import { COLLECTIONS, canRead, canWrite } from '../../../server/src/rights-core.
 import { depotDemandeRefuse, controleProfil, actionPermise, ajusterValidation, catalogue, nomProfil, roleRapports, definirProfilsPersonnalises, definitionProfil, propagerDroitsProfil } from '../../../server/src/profils-core.js';
 import { ajusterRapport } from '../../../server/src/rapports-core.js';
 import { detectDocumentOctets } from '../../../server/src/fichiers-core.js';
+import { trouverNoeud } from '../../../server/src/arbre-core.js';
 import { evenements, estDestinataire } from '../../../server/src/notifications-core.js';
 import { preparerReinitialisation, enregistrementConcerne } from '../../../server/src/reinitialisation-core.js';
 import {
@@ -330,9 +331,10 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       if (!rec || rec.deleted) return [];
       if (!canRead(user, collection, rec.unit, rec.system)) throw err(403, "Vous n'avez pas accès à ces données.");
       return Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId)
-        .map(({ id, name, mime, size, uploadedBy, createdAt, rubrique }) => ({ id, name, mime, size, uploadedBy, createdAt, ...(rubrique ? { rubrique } : {}) }));
+        .filter((f) => !f.noeud || trouverNoeud(rec.data, f.noeud))
+        .map(({ id, name, mime, size, uploadedBy, createdAt, rubrique, noeud }) => ({ id, name, mime, size, uploadedBy, createdAt, ...(rubrique ? { rubrique } : {}), ...(noeud ? { noeud } : {}) }));
     },
-    uploadFile: async (collection, recordId, blob, name, rubrique = 'fiche') => {
+    uploadFile: async (collection, recordId, blob, name, rubrique = 'fiche', noeud = null) => {
       const user = actuel();
       if (!ATTACHABLE.has(collection) || !recordId) throw err(400, 'Collection ou enregistrement invalide.');
       const rec = (etat.records[collection] || {})[recordId];
@@ -340,6 +342,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       if (!canWrite(user, collection, rec.unit, rec.system)) throw err(403, "Vous n'avez pas le droit d'ajouter une pièce jointe ici.");
       const fiche = FICHES.has(collection);
       if (fiche && !RUBRIQUES.includes(rubrique)) throw err(400, 'Rubrique invalide (fiche, obsolescence ou remplacante).');
+      if (noeud && (collection !== 'equipements' || !trouverNoeud(rec.data, noeud))) throw err(404, 'Nœud introuvable dans cet équipement (a-t-il bien été enregistré ?).');
       const doc = DOCUMENTS.has(collection);
       if (doc) { const refus = depotRapportRefuse(user, rec, collection); if (refus) throw err(403, refus); }
       if (!blob || !blob.size) throw err(400, 'Aucun fichier reçu.');
@@ -358,10 +361,10 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       } else mime = await detecterImage(blob);
       if (!mime) throw err(415, 'Format non accepté : photos JPEG, PNG ou WebP uniquement.');
       const maxFichiers = fiche ? MAX_PAR_RUBRIQUE : MAX_FICHIERS;
-      if (Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId && (f.rubrique || null) === (fiche ? rubrique : null)).length >= maxFichiers)
+      if (Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId && (f.rubrique || null) === (fiche ? rubrique : null) && (f.noeud || null) === (noeud || null)).length >= maxFichiers)
         throw err(409, `Maximum ${maxFichiers} pièces jointes par élément.`);
       const id = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `f-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const meta = { id, collection, recordId, name: String(name || 'photo').split(/[\\/]/).pop().slice(0, 80) || 'photo', mime, size: blob.size, uploadedBy: user.id, createdAt: new Date().toISOString(), ...(fiche ? { rubrique } : {}) };
+      const meta = { id, collection, recordId, name: String(name || 'photo').split(/[\\/]/).pop().slice(0, 80) || 'photo', mime, size: blob.size, uploadedBy: user.id, createdAt: new Date().toISOString(), ...(fiche ? { rubrique } : {}), ...(noeud ? { noeud } : {}) };
       etat.fichiers[id] = meta;
       if (typeof URL !== 'undefined' && URL.createObjectURL) blobs.set(id, URL.createObjectURL(blob));
       journal(user, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: meta.name, size: meta.size, ...(fiche ? { rubrique } : {}) } });

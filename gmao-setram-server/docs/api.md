@@ -186,7 +186,8 @@ Fichiers : `POST /api/files?collection=certificats&parent=controles&recordId=<UU
 `CERTIFICAT_MAX_MO`). Au moins un fichier est exigé à l'enregistrement ; les fichiers jamais rattachés sont purgés après 24 h.
 Fiches techniques : `POST /api/files?collection=pieces|equipements&recordId=<code>&rubrique=fiche|obsolescence|remplacante&name=…` (corps brut ; Word .docx,
 Excel .xlsx, PDF ou image JPEG / PNG / WebP reconnus par leur contenu, 25 Mo, 10 fichiers par rubrique ; droits d'écriture de la pièce / de l'équipement).
-La liste `GET /api/files?collection=…&recordId=…` renvoie la `rubrique` de chaque fichier. La déclaration d'obsolescence (`obsolescence` : `obsolete`, `date`, `motif`,
+Nœud de l'arborescence (sous-équipement ou niveau plus profond) : `POST /api/files?collection=equipements&recordId=<code de l'équipement>&noeud=<code du nœud>&rubrique=…` (le nœud doit exister ; limite de 10 par rubrique et par nœud ; fichiers supprimés avec le nœud).
+La liste `GET /api/files?collection=…&recordId=…` renvoie la `rubrique` de chaque fichier. Elle renvoie aussi le `noeud` des fichiers rattachés à un nœud (tous les fichiers de l'équipement et de ses nœuds sont dans la même liste). La déclaration d'obsolescence (`obsolescence` : `obsolete`, `date`, `motif`,
 `remplacePar`, `remplaceParTexte`, `declarePar`, `declareLe`) est un champ de la fiche, enregistré par `PUT /api/data/pieces|equipements/:id`.
 `GET /api/files/:id[?telecharger=1]` consulte ou télécharge. L'état (`statut`) des collections `controles` et `mesures` est calculé par le
 serveur ; `prochainControle` y est obligatoire.

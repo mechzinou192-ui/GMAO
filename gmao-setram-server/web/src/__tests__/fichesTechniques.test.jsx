@@ -124,4 +124,93 @@ describe('FichesTechniques', () => {
     await screen.findByText('Pièce en service.');
     expect(screen.queryByTestId('creer-remplacant')).toBeNull();
   });
+
+  describe('nœuds de l\'arborescence (sous-équipements et niveaux plus profonds)', () => {
+    const FN = (id, name, noeud, rubrique = 'fiche') => ({ ...F(id, rubrique, name), ...(noeud ? { noeud } : {}) });
+    const EQ = { code: 'CFO.ALG.01.01', nom: 'Transfo' };
+    const SE = { code: 'CFO.ALG.01.01.01', nom: 'Moteur', ficheHeritee: true };
+    const SS = { code: 'CFO.ALG.01.01.01.01', nom: 'Rotor' };
+    const racine = { code: EQ.code, nom: EQ.nom, ficheHeritee: true };
+
+    it('un nœud ne montre que ses propres fichiers (rattachés à l\'équipement racine) et dépose avec son code', async () => {
+      api.listFiles.mockResolvedValueOnce([FN('e', 'equipement.pdf'), FN('s', 'moteur.pdf', SE.code)]).mockResolvedValue([FN('s', 'moteur.pdf', SE.code)]);
+      api.uploadFile.mockResolvedValue(FN('n', 'moteur2.pdf', SE.code));
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Sous-équipement" item={SE} ancetres={[racine]} onObsolescence={() => {}} />);
+      await waitFor(() => expect(screen.getAllByTestId('fichier-fiche')).toHaveLength(1));
+      expect(api.listFiles).toHaveBeenCalledWith('equipements', 'CFO.ALG.01.01');
+      expect(screen.getByTestId('rubrique-fiche').textContent).toContain('moteur.pdf');
+      expect(screen.getByTestId('rubrique-fiche').textContent).not.toContain('equipement.pdf');
+      choisir('Joindre : Fiche technique propre à cet élément', [new File(['x'], 'moteur2.pdf')]);
+      await waitFor(() => expect(api.uploadFile).toHaveBeenCalledTimes(1));
+      expect(api.uploadFile.mock.calls[0].slice(0, 6).map((v) => (v instanceof File ? v.name : v))).toEqual(['equipements', 'CFO.ALG.01.01', 'moteur2.pdf', 'moteur2.pdf', 'fiche', SE.code]);
+    });
+
+    it('l\'équipement ne voit pas les fichiers de ses nœuds', async () => {
+      api.listFiles.mockResolvedValue([FN('e', 'equipement.pdf'), FN('s', 'moteur.pdf', SE.code)]);
+      render(<FichesTechniques collection="equipements" libelle="Équipement" item={EQ} tous={[]} onObsolescence={() => {}} />);
+      await waitFor(() => expect(screen.getAllByTestId('fichier-fiche')).toHaveLength(1));
+      expect(screen.getByTestId('rubrique-fiche').textContent).toContain('equipement.pdf');
+    });
+
+    it('héritage (case cochée) : la fiche du parent le plus proche s\'applique aux nœuds en dessous (lecture seule)', async () => {
+      api.listFiles.mockResolvedValue([FN('e', 'equipement.pdf'), FN('s', 'moteur.pdf', SE.code)]);
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Niveau 6" item={SS} ancetres={[racine, SE]} onObsolescence={() => {}} />);
+      const h = await screen.findByTestId('fiche-heritee');
+      expect(h.textContent).toContain(SE.code);                      // le parent direct passe avant l'équipement
+      expect(h.textContent).toContain('moteur.pdf');
+      expect(h.textContent).not.toContain('equipement.pdf');
+      expect(within(h).queryByLabelText(/Supprimer/)).toBeNull();
+      expect(screen.getByText(/Aucune fiche propre/)).toBeTruthy();
+    });
+
+    it('héritage : sans fiche sur le parent, on remonte jusqu\'à l\'équipement ; sans aucune fiche, rien n\'est hérité', async () => {
+      api.listFiles.mockResolvedValue([FN('e', 'equipement.pdf')]);
+      const { unmount } = render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Niveau 6" item={SS} ancetres={[racine, SE]} onObsolescence={() => {}} />);
+      expect((await screen.findByTestId('fiche-heritee')).textContent).toContain(EQ.code);
+      unmount();
+      api.listFiles.mockResolvedValue([]);
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Niveau 6" item={SS} ancetres={[racine, SE]} onObsolescence={() => {}} />);
+      await screen.findByText('Aucune fiche technique jointe.');
+      expect(screen.queryByTestId('fiche-heritee')).toBeNull();
+    });
+
+    it('héritage : rien n\'est hérité tant que le parent n\'a pas coché « appliquer aux sous-nœuds »', async () => {
+      api.listFiles.mockResolvedValue([FN('e', 'equipement.pdf'), FN('s', 'moteur.pdf', SE.code)]);
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Niveau 6" item={SS} ancetres={[{ ...racine, ficheHeritee: false }, { ...SE, ficheHeritee: false }]} onObsolescence={() => {}} />);
+      await screen.findByText('Aucune fiche technique jointe.');
+      expect(screen.queryByTestId('fiche-heritee')).toBeNull();
+    });
+
+    it('héritage : un parent qui n\'a pas coché la case est ignoré, on remonte au premier qui l\'a cochée', async () => {
+      api.listFiles.mockResolvedValue([FN('e', 'equipement.pdf'), FN('s', 'moteur.pdf', SE.code)]);
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Niveau 6" item={SS} ancetres={[racine, { ...SE, ficheHeritee: false }]} onObsolescence={() => {}} />);
+      const h = await screen.findByTestId('fiche-heritee');
+      expect(h.textContent).toContain('equipement.pdf');
+      expect(h.textContent).not.toContain('moteur.pdf');
+    });
+
+    it('case « appliquer aux sous-nœuds » : cochée / décochée par qui peut modifier, simple mention en lecture seule', async () => {
+      const onPartage = vi.fn();
+      const { unmount } = render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Sous-équipement" item={{ ...SE, ficheHeritee: false }} ancetres={[racine]} onObsolescence={() => {}} onPartage={onPartage} />);
+      fireEvent.click(await screen.findByLabelText('Appliquer cette fiche technique à tous les sous-nœuds'));
+      expect(onPartage).toHaveBeenCalledWith(true);
+      unmount();
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Sous-équipement" item={SE} ancetres={[racine]} lectureSeule onObsolescence={() => {}} onPartage={onPartage} />);
+      expect(await screen.findByTestId('partage-actif')).toBeTruthy();
+      expect(screen.queryByLabelText('Appliquer cette fiche technique à tous les sous-nœuds')).toBeNull();
+    });
+
+    it('obsolescence d\'un nœud : remplaçant saisi directement ; un parent obsolète est signalé', async () => {
+      const onObs = vi.fn();
+      const parentObs = { ...SE, obsolescence: { obsolete: true, date: '2026-10-01', motif: 'x' } };
+      render(<FichesTechniques collection="equipements" equipCode={EQ.code} libelle="Niveau 6" item={SS} ancetres={[racine, parentObs]} onObsolescence={onObs} />);
+      expect((await screen.findByTestId('parent-obsolete')).textContent).toContain(SE.code);
+      fireEvent.click(screen.getByText('Déclarer obsolète'));
+      expect(screen.getByLabelText('Élément de remplacement').tagName).toBe('INPUT');
+      fireEvent.change(screen.getByLabelText('Élément de remplacement'), { target: { value: 'Rotor R2' } });
+      fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Usé' } });
+      fireEvent.click(screen.getByText("Enregistrer l'obsolescence"));
+      expect(onObs).toHaveBeenCalledWith(expect.objectContaining({ obsolete: true, motif: 'Usé', remplaceParTexte: 'Rotor R2' }));
+    });
+  });
 });

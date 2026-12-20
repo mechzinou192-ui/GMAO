@@ -19,11 +19,11 @@ const bouton = 'px-3 py-2 md:py-1.5 rounded-lg text-sm font-medium transition bg
 const champ = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1';
 
 // Liste + dépôt des fichiers d'UNE rubrique
-function Rubrique({ collection, recordId, rubrique, titre, aide, fichiers, recharger, lectureSeule, vide }) {
+function Rubrique({ collection, recordId, noeud, rubrique, titre, aide, fichiers, recharger, lectureSeule, vide }) {
   const [erreur, setErreur] = useState('');
   const [envoi, setEnvoi] = useState(false);
   const [aSupprimer, setASupprimer] = useState(null);
-  const liste = (fichiers || []).filter((f) => (f.rubrique || 'fiche') === rubrique);
+  const liste = (fichiers || []).filter((f) => (f.rubrique || 'fiche') === rubrique && (f.noeud || null) === (noeud || null));
 
   async function ajouter(e) {
     const choisis = [...(e.target.files || [])];
@@ -32,7 +32,7 @@ function Rubrique({ collection, recordId, rubrique, titre, aide, fichiers, recha
     setErreur(''); setEnvoi(true);
     try {
       await flushAll();                                  // la fiche doit être enregistrée sur le serveur avant d'y rattacher un fichier
-      for (const f of choisis) await api.uploadFile(collection, recordId, f, f.name || 'fiche', rubrique);
+      for (const f of choisis) await (noeud ? api.uploadFile(collection, recordId, f, f.name || 'fiche', rubrique, noeud) : api.uploadFile(collection, recordId, f, f.name || 'fiche', rubrique));
     } catch (err) { setErreur(err.network ? "Serveur injoignable : le fichier n'a pas été envoyé." : err.message); }
     setEnvoi(false); recharger();
   }
@@ -76,13 +76,32 @@ function Rubrique({ collection, recordId, rubrique, titre, aide, fichiers, recha
   );
 }
 
+// Fichiers hérités d'un nœud parent (ou de l'équipement) : consultation seule
+function FichiersHerites({ de, fichiers }) {
+  return (
+    <div className="border-t border-slate-700 pt-2" data-testid="fiche-heritee">
+      <div className="text-xs text-slate-300 font-medium">Fiche technique héritée ({fichiers.length})</div>
+      <div className="text-[11px] text-slate-500 mb-1">Jointe à <b className="text-slate-300">{de.code}{de.nom ? ' — ' + de.nom : ''}</b> : elle s'applique aussi à cet élément (à modifier depuis la fiche de {de.code}).</div>
+      <ul className="space-y-1">
+        {fichiers.map((f) => (
+          <li key={f.id} className="bg-slate-900/60 border border-slate-700 rounded-lg px-2 py-1.5" data-testid="fichier-herite">
+            <a href={api.fileUrl(f.id)} {...(f.mime.startsWith('image/') ? { target: '_blank', rel: 'noopener noreferrer' } : { download: f.name })}
+              className="block text-xs text-sky-400 hover:text-sky-300 truncate" title={`${f.name} — ${f.uploadedBy}, ${jour(f.createdAt)}`}>
+              {iconeFichier(f.mime)} {f.name} <span className="text-slate-500">· {taille(f.size)} · {jour(f.createdAt)}</span>
+            </a>
+          </li>))}
+      </ul>
+    </div>
+  );
+}
+
 // Déclaration d'obsolescence : date, motif, élément qui le remplace (de la liste, ou saisi à la main)
-function FormObsolescence({ item, candidats, libelle, onEnregistrer, onAnnuler, onCreer }) {
+function FormObsolescence({ item, candidats, libelle, libre, onEnregistrer, onAnnuler, onCreer }) {
   const o = item.obsolescence || {};
   const [f, setF] = useState({ date: o.date || new Date().toISOString().slice(0, 10), motif: o.motif || '', remplacePar: o.remplacePar || '', remplaceParTexte: o.remplaceParTexte || '' });
   const [err, setErr] = useState('');
   // Pièces : le remplaçant s'écrit directement (pas de liste). Un remplaçant déjà relié à une fiche (créé depuis celle-ci) reste relié tant que le texte n'est pas modifié.
-  const saisieLibre = libelle === 'Pièce';
+  const saisieLibre = libelle === 'Pièce' || !!libre;
   const [texte, setTexte] = useState(o.remplaceParTexte || o.remplacePar || '');
   const brouillon = () => {
     if (saisieLibre) {
@@ -106,7 +125,7 @@ function FormObsolescence({ item, candidats, libelle, onEnregistrer, onAnnuler, 
           <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className={champ} />
         </label>
         {saisieLibre ? (
-          <label className="block text-xs text-slate-400">Pièce de remplacement
+          <label className="block text-xs text-slate-400">{libelle} de remplacement
             <input value={texte} onChange={(e) => setTexte(e.target.value)} className={champ} aria-label="Élément de remplacement" placeholder="ex : SKF 6205-2RS (référence ou désignation)" />
           </label>
         ) : (
@@ -141,19 +160,26 @@ function FormObsolescence({ item, candidats, libelle, onEnregistrer, onAnnuler, 
  * @param libelle     « Pièce » | « Équipement » (textes)
  * @param onObsolescence(obsolescence | null)  enregistre la déclaration dans la fiche
  * @param onOuvrir(code)  ouvre la fiche d'un autre élément (facultatif)
+ * @param equipCode   NŒUD de l'arborescence (sous-équipement ou niveau plus profond) : code de l'équipement racine ; `item` est alors le nœud.
+ *                    Les fichiers d'un nœud sont rattachés à l'équipement racine, avec le code du nœud.
+ * @param ancetres    nœud : [{ code, nom, obsolescence, ficheHeritee }] de l'équipement racine jusqu'au parent direct ; la fiche technique du parent le plus proche
+ *                    qui a coché « appliquer aux sous-nœuds » s'affiche dans les nœuds en dessous (lecture seule, « héritée »)
+ * @param onPartage(bool)  coche / décoche « appliquer cette fiche technique à tous les sous-nœuds » (champ `ficheHeritee` de l'élément)
  */
-export default function FichesTechniques({ collection, item, tous = [], libelle = 'Élément', onObsolescence, onOuvrir, onCreerRemplacant, lectureSeule = false }) {
+export default function FichesTechniques({ collection, item, tous = [], libelle = 'Élément', onObsolescence, onOuvrir, onCreerRemplacant, lectureSeule = false, equipCode, ancetres = [], onPartage }) {
   const [fichiers, setFichiers] = useState(null);
   const [erreur, setErreur] = useState('');
   const [edition, setEdition] = useState(false);
   const code = item.code;
+  const recordId = equipCode || code;           // les fichiers d'un nœud sont rattachés à l'équipement racine
+  const noeud = equipCode ? code : null;
   const o = item.obsolescence?.obsolete ? item.obsolescence : null;
   const feminin = libelle === 'Pièce';
 
   const charger = useCallback(async () => {
-    try { setFichiers(await api.listFiles(collection, code)); setErreur(''); }
+    try { setFichiers(await api.listFiles(collection, recordId)); setErreur(''); }
     catch (e) { setFichiers([]); setErreur(e.network ? 'Serveur injoignable : fiches non chargées.' : e.message); }
-  }, [collection, code]);
+  }, [collection, recordId]);
   useEffect(() => { charger(); }, [charger]);
 
   const candidats = tous.filter((x) => x.code !== code && !x.obsolescence?.obsolete);
@@ -163,15 +189,29 @@ export default function FichesTechniques({ collection, item, tous = [], libelle 
     ? <button type="button" className="text-sky-400 hover:text-sky-300 underline" onClick={() => onOuvrir(c)}>{c}{nom ? ' — ' + nom : ''}</button>
     : <span className="text-slate-200">{c}{nom ? ' — ' + nom : ''}</span>;
 
+  // nœud : fiche technique du parent le plus proche qui en a une (de l'équipement racine ou d'un nœud au-dessus)
+  const ficheDe = (codeNoeud) => (fichiers || []).filter((f) => (f.rubrique || 'fiche') === 'fiche' && (f.noeud || null) === codeNoeud);
+  const heritee = noeud ? [...ancetres].reverse().map((a, i, tab) => ({ a, liste: a.ficheHeritee ? ficheDe(i === tab.length - 1 ? null : a.code) : [] })).find((x) => x.liste.length > 0) : null;   // le dernier de la liste inversée est l'équipement racine (fichiers sans nœud)
+  const parentObsolete = noeud ? [...ancetres].reverse().find((a) => a.obsolescence?.obsolete) : null;
+  const propre = (fichiers || []).some((f) => (f.rubrique || 'fiche') === 'fiche' && (f.noeud || null) === (noeud || null));
+
   const declarer = (valeur) => { onObsolescence(valeur); setEdition(false); };
-  const rubrique = (r, titre, aide, vide) => <Rubrique key={r} collection={collection} recordId={code} rubrique={r} titre={titre} aide={aide} vide={vide} fichiers={fichiers} recharger={charger} lectureSeule={lectureSeule} />;
+  const rubrique = (r, titre, aide, vide) => <Rubrique key={r} collection={collection} recordId={recordId} noeud={noeud} rubrique={r} titre={titre} aide={aide} vide={vide} fichiers={fichiers} recharger={charger} lectureSeule={lectureSeule} />;
 
   return (
     <div className="border-t border-slate-700 pt-3 space-y-3" data-testid="fiches-techniques">
       <div className="text-xs text-slate-400 font-medium">Fiche technique et cycle de vie</div>
       {erreur && <div role="alert" className="text-xs text-rose-300 bg-rose-900/30 border border-rose-800 rounded px-2 py-1">{erreur}</div>}
 
-      {rubrique('fiche', 'Fiche technique', 'Word, Excel, PDF ou image (25 Mo maximum par fichier)', 'Aucune fiche technique jointe.')}
+      {rubrique('fiche', noeud && heritee ? 'Fiche technique propre à cet élément' : 'Fiche technique', 'Word, Excel, PDF ou image (25 Mo maximum par fichier)', heritee && !propre ? 'Aucune fiche propre : celle du parent s\'applique (ci-dessous).' : 'Aucune fiche technique jointe.')}
+      {onPartage && (lectureSeule
+        ? item.ficheHeritee && <div className="text-[11px] text-slate-400" data-testid="partage-actif">✔ Cette fiche technique est appliquée à tous les sous-nœuds.</div>
+        : <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer" data-testid="partage-fiche">
+            <input type="checkbox" className="mt-0.5" checked={!!item.ficheHeritee} onChange={(e) => onPartage(e.target.checked)} aria-label="Appliquer cette fiche technique à tous les sous-nœuds" />
+            <span>Appliquer cette fiche technique à tous les sous-nœuds <span className="text-slate-500">(ils l'afficheront en lecture seule, comme « héritée »)</span></span>
+          </label>)}
+      {heritee && <FichiersHerites de={heritee.a} fichiers={heritee.liste} />}
+      {parentObsolete && <div className="text-xs bg-amber-900/20 border border-amber-700 rounded-lg px-2 py-1.5" data-testid="parent-obsolete">⚠ Le parent <b>{parentObsolete.code}{parentObsolete.nom ? ' — ' + parentObsolete.nom : ''}</b> est déclaré obsolète{parentObsolete.obsolescence.date ? ' depuis le ' + jour(parentObsolete.obsolescence.date) : ''}.</div>}
 
       {remplace.length > 0 && (
         <div className="text-xs bg-emerald-900/20 border border-emerald-800 rounded-lg px-2 py-1.5" data-testid="remplace">
@@ -196,10 +236,10 @@ export default function FichesTechniques({ collection, item, tous = [], libelle 
                 {!lectureSeule && onCreerRemplacant && !o.remplacePar && <button type="button" className="ml-2 text-sky-400 hover:text-sky-300 underline" data-testid="creer-remplacant-lien" onClick={() => onCreerRemplacant(item.obsolescence)}>＋ Créer {libelle === 'Pièce' ? 'la pièce' : "l'équipement"} de remplacement</button>}
               </div>
             </>}
-            {edition && <FormObsolescence item={item} candidats={candidats} libelle={libelle} onEnregistrer={declarer} onAnnuler={() => setEdition(false)} onCreer={lectureSeule ? undefined : onCreerRemplacant} />}
+            {edition && <FormObsolescence item={item} candidats={candidats} libelle={libelle} libre={!!noeud} onEnregistrer={declarer} onAnnuler={() => setEdition(false)} onCreer={lectureSeule ? undefined : onCreerRemplacant} />}
           </div>
         ) : edition ? (
-          <FormObsolescence item={item} candidats={candidats} libelle={libelle} onEnregistrer={declarer} onAnnuler={() => setEdition(false)} onCreer={lectureSeule ? undefined : onCreerRemplacant} />
+          <FormObsolescence item={item} candidats={candidats} libelle={libelle} libre={!!noeud} onEnregistrer={declarer} onAnnuler={() => setEdition(false)} onCreer={lectureSeule ? undefined : onCreerRemplacant} />
         ) : (
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs text-slate-500">{libelle} en service.</span>

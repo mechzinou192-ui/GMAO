@@ -27,7 +27,7 @@ import { SEQUENCES, sequenceKey, reserveCodes, MAX_BATCH } from './numbering.js'
 import { ARCHIVABLES, lireFenetre, limiteFenetre } from './archives-core.js';
 import { log } from './logger.js';
 import { estCollectionControle } from './controles-core.js';
-import { FICHES, retirerFichierDisque } from './files.js';
+import { FICHES, retirerFichierDisque, purgerFichiersNoeudsOrphelins } from './files.js';
 import { ajusterEtatControle } from './controles.js';
 
 export const dataRouter = Router(); // monté derrière authRequired + mustNotChangePw
@@ -227,6 +227,7 @@ dataRouter.put('/:collection/:id', collectionOf, async (req, res) => {
     if (collection === 'profils') await propagerProfil(client, id, avant, out.data);
     await client.query('COMMIT');
     done();
+    if (collection === 'equipements') await purgerFichiersNoeudsOrphelins(id, out.data);   // nœuds retirés de l'arbre : leurs fichiers aussi
     const wasLive = cur && !cur.deleted;
     await audit(req, wasLive ? 'update' : 'create', {
       collection, recordId: id, unit,

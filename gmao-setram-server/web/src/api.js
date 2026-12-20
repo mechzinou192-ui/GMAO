@@ -50,11 +50,12 @@ const apiReel = {
   demo: async () => { try { const r = await fetch('/api/demo', { credentials: 'same-origin' }); return r.ok ? await r.json() : null; } catch { return null; } },
   // pièces jointes (photos) d'une DI ou d'un BT
   listFiles: async (collection, recordId) => (await call('GET', `/files?collection=${collection}&recordId=${encodeURIComponent(recordId)}`)).files,
+  // noeud (équipements seulement) : code d'un sous-équipement ou d'un niveau plus profond ; vide = l'équipement lui-même
   // rubrique (pièces et équipements seulement) : 'fiche' (fiche technique) | 'obsolescence' (rapport) | 'remplacante' (nouvelle fiche)
-  uploadFile: async (collection, recordId, blob, name, rubrique) => {
+  uploadFile: async (collection, recordId, blob, name, rubrique, noeud) => {
     let r;
     try {
-      r = await fetch(`/api/files?collection=${collection}&recordId=${encodeURIComponent(recordId)}&name=${encodeURIComponent(name || 'photo.jpg')}` + (rubrique ? `&rubrique=${rubrique}` : ''), {
+      r = await fetch(`/api/files?collection=${collection}&recordId=${encodeURIComponent(recordId)}&name=${encodeURIComponent(name || 'photo.jpg')}` + (rubrique ? `&rubrique=${rubrique}` : '') + (noeud ? `&noeud=${encodeURIComponent(noeud)}` : ''), {
         method: 'POST', credentials: 'same-origin', body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Requested-With': 'gmao' } });
     } catch { throw Object.assign(new Error('Serveur injoignable.'), { network: true }); }
     const json = await r.json().catch(() => ({}));

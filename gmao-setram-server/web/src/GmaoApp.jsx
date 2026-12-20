@@ -592,6 +592,11 @@ const [notice,setNotice]=useState(null);
 
  // déclaration d'obsolescence (pièce ou équipement) : enregistrée dans la fiche, avec l'auteur et la date
  const marquerObsolescence=(code,o)=>setPieces(ps=>ps.map(x=>x.code===code?{...x,obsolescence:o&&{...o,declarePar:user,declareLe:new Date().toISOString()}}:x));
+ // obsolescence d'un nœud de l'arborescence (sous-équipement ou niveau plus profond) : champ du nœud, dans la fiche de l'équipement
+const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>e.code!==eqCode?e:appliquerSurEquipement(e,{type:"modifier",noeud:{code:noeudCode,obsolescence:o&&{...o,declarePar:user,declareLe:new Date().toISOString()}}})));
+ // « appliquer la fiche technique à tous les sous-nœuds » : case à cocher, champ `ficheHeritee` de l'équipement ou du nœud
+ const partagerFicheEquip=(code,v)=>setEquipements(l=>l.map(e=>e.code===code?{...e,ficheHeritee:!!v}:e));
+ const partagerFicheNoeud=(eqCode,noeudCode,v)=>setEquipements(l=>l.map(e=>e.code!==eqCode?e:appliquerSurEquipement(e,{type:"modifier",noeud:{code:noeudCode,ficheHeritee:!!v}})));
  const marquerObsolescenceEquip=(code,o)=>setEquipements(l=>l.map(e=>e.code===code?{...e,obsolescence:o&&{...o,declarePar:user,declareLe:new Date().toISOString()}}:e));
  async function savePiece(f){
   if(f.mode==="edit"){
@@ -931,7 +936,7 @@ const [notice,setNotice]=useState(null);
      {sousL.map(se=><div key={se.code} onClick={()=>setSousEquipDetail({equip:ed,se})} className="py-0.5 cursor-pointer hover:text-sky-400">◦ <span className="text-slate-400">{se.code}</span> — {se.nom}</div>)}
     </div>
     <FichesTechniques key={ed.code} collection="equipements" libelle="Équipement" item={ed} tous={equipements.filter(x=>x.unit===ed.unit)} lectureSeule={!arboModif}
-     onObsolescence={(o)=>marquerObsolescenceEquip(ed.code,o)} onOuvrir={(c)=>{const e=equipements.find(x=>x.code===c); if(e) setEquipDetail(e);}}
+     onObsolescence={(o)=>marquerObsolescenceEquip(ed.code,o)} onPartage={(v)=>partagerFicheEquip(ed.code,v)} onOuvrir={(c)=>{const e=equipements.find(x=>x.code===c); if(e) setEquipDetail(e);}}
      onCreerRemplacant={arboCreer&&arboModif?(o)=>{const sub=(treeStruct[ed.system]||[]).find(s=>s.code===ed.subCode); setRemplacement({collection:"equipements",ancien:ed.code,obsolescence:o}); setEquipModal({mode:"add",system:ed.system,subCode:ed.subCode,subNom:sub?sub.sub:ed.subCode,unit:ed.unit,modele:ed}); setEquipDetail(null);}:undefined}/>
     <div className="flex justify-end gap-2">
      <Btn cls="bg-slate-700 hover:bg-slate-600" onClick={()=>setEquipDetail(null)}>Fermer</Btn>
@@ -977,6 +982,9 @@ const [notice,setNotice]=useState(null);
      {enf.map(c=><div key={c.code} onClick={()=>setSousSousModal({mode:!arboModif?"voir":"edit",equip:parent,chemin:[...ancetres,ssCur],ss:c})} className="py-0.5 cursor-pointer hover:text-sky-400">▫ <span className="text-slate-400">{c.code}</span> — {c.nom}{enfantsDe(c).length>0&&<span className="text-slate-500"> · {enfantsDe(c).length} sous-niveau(x)</span>}</div>)}
      {enf.length===0 && <div className="text-slate-600">Aucun sous-niveau.</div>}
     </div>}
+    {fiche && <FichesTechniques key={ssCur.code} collection="equipements" equipCode={parent.code} libelle={lib} item={ssCur} lectureSeule={!arboModif}
+     ancetres={[{code:parent.code,nom:parent.nom,obsolescence:parent.obsolescence,ficheHeritee:parent.ficheHeritee},...ancetres.map(a=>({code:a.code,nom:a.nom,obsolescence:a.obsolescence,ficheHeritee:a.ficheHeritee}))]}
+     onObsolescence={(o)=>marquerObsolescenceNoeud(parent.code,ssCur.code,o)} onPartage={(v)=>partagerFicheNoeud(parent.code,ssCur.code,v)}/>}
     {fiche && diAu(niveauDroit) && <div className="flex justify-end mt-3"><Btn onClick={()=>{setDiModal({prefill:{eq:parent.code,nom:nomComposeNoeud(parent,ssCur.code),...champsNoeud(parent,ssCur.code),niveau:niveauDroit}});setSousSousModal(null);}}>Créer une DI</Btn></div>}
     {m.mode==="edit" && <ZoneSuppression quoi={"le "+lib.toLowerCase()+" "+ssCur.code+(enf.length?" et ses "+enf.length+" sous-niveau(x)":"")} bloque={blocage.noeud(parent.code,ssCur.code)} onSupprimer={()=>removeSousSousEquip(parent.code,parentNoeud.code,ssCur.code)}/>}
    </Modal>;})()}
@@ -1001,6 +1009,8 @@ const [notice,setNotice]=useState(null);
      {enfantsDe(se).map(ss=><div key={ss.code} onClick={()=>{setSousSousModal({mode:!arboModif?"voir":"edit",equip:parent,chemin:[se],ss});setSousEquipDetail(null);}} className="py-0.5 cursor-pointer hover:text-sky-400" title={lectureArbo?"Voir la fiche / créer une DI":"Voir / modifier / supprimer"}>▫ <span className="text-slate-400">{ss.code}</span> — {ss.nom}{(ss.fournisseurs||[]).filter(f=>f.nom&&f.nom!=="Non renseigné").length>0&&<span className="text-slate-500"> · {ss.fournisseurs.filter(f=>f.nom&&f.nom!=="Non renseigné").map(f=>f.nom).join(", ")}</span>}</div>)}
      {enfantsDe(se).length===0 && <div className="text-slate-600">Aucun sous-sous-équipement.</div>}
     </div>
+    <FichesTechniques key={se.code} collection="equipements" equipCode={parent.code} libelle="Sous-équipement" item={se} ancetres={[{code:parent.code,nom:parent.nom,obsolescence:parent.obsolescence,ficheHeritee:parent.ficheHeritee}]} lectureSeule={!arboModif}
+     onObsolescence={(o)=>marquerObsolescenceNoeud(parent.code,se.code,o)} onPartage={(v)=>partagerFicheNoeud(parent.code,se.code,v)}/>
     <div className="flex justify-end gap-2">
      <Btn cls="bg-slate-700 hover:bg-slate-600" onClick={()=>setSousEquipDetail(null)}>Fermer</Btn>
      {arboModif&&<Btn cls="bg-amber-600 hover:bg-amber-500" onClick={()=>{setSousEquipModal({mode:"edit",equip:parent,se});setSousEquipDetail(null);}}>Modifier</Btn>}

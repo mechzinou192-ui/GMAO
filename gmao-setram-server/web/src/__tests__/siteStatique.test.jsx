@@ -542,6 +542,51 @@ describe('application complète en mode site statique', () => {
     expect(apiSite._etat().records.equipements[eq.id].data.obsolescence).toMatchObject({ obsolete: true, motif: 'Plus de support constructeur' });
   });
 
+  it('sous-équipement : fiche technique héritée de l\'équipement, fiche propre et obsolescence du nœud', async () => {
+    const eq = Object.values(apiSite._etat().records.equipements).find((r) => r.unit === 'Alger' && (r.data.sousEquip || []).length);
+    const se = eq.data.sousEquip[0];
+    await seConnecter('Super administrateur');
+    onglet(/Arborescence/);
+    const replie = (re) => [...document.querySelectorAll('button[aria-expanded]')].find((x) => re.test(x.textContent));
+    fireEvent.click(replie(new RegExp('^\\S?\\s?' + eq.data.system + ' —')));
+    fireEvent.click(await waitFor(() => { const x = replie(new RegExp('\\.' + eq.data.subCode + '\\)')); if (!x) throw new Error('sous-système absent'); return x; }));
+    fireEvent.click(await screen.findByText(eq.id));
+    await screen.findByText('Fiche technique et cycle de vie');
+    const pdf = (nom) => new File(['%PDF-1.7\n' + 'x'.repeat(60)], nom, { type: 'application/pdf' });
+    // fiche technique jointe à l'équipement (le « père »)
+    fireEvent.change(screen.getByLabelText('Joindre : Fiche technique'), { target: { files: [pdf('fiche-equipement.pdf')] } });
+    await waitFor(() => expect(screen.getByTestId('rubrique-fiche').textContent).toContain('fiche-equipement.pdf'));
+    // sans la case cochée, le sous-équipement n'hérite de rien
+    fireEvent.click(screen.getByText(se.code, { selector: 'span' }));
+    await screen.findByText('Fiche sous-équipement — ' + se.code);
+    await screen.findAllByTestId('rubrique-fiche');
+    expect(screen.queryByTestId('fiche-heritee')).toBeNull();
+    fireEvent.click(screen.getAllByText('Fermer').at(-1));
+    // l'équipement coche « appliquer aux sous-nœuds » : le sous-équipement affiche alors la même fiche, héritée
+    fireEvent.click(screen.getByLabelText('Appliquer cette fiche technique à tous les sous-nœuds'));
+    await waitFor(() => expect(apiSite._etat().records.equipements[eq.id].data.ficheHeritee).toBe(true));
+    fireEvent.click(screen.getByText(se.code, { selector: 'span' }));
+    await screen.findByText('Fiche sous-équipement — ' + se.code);
+    const h = await screen.findByTestId('fiche-heritee');
+    expect(h.textContent).toContain('fiche-equipement.pdf');
+    expect(h.textContent).toContain(eq.id);
+    // fiche propre du sous-équipement : n'apparaît pas dans l'équipement
+    const ficheDuNoeud = () => screen.getAllByTestId('rubrique-fiche').at(-1);    // la fiche de l'équipement reste ouverte en dessous
+    fireEvent.change(screen.getByLabelText('Joindre : Fiche technique propre à cet élément'), { target: { files: [pdf('fiche-moteur.pdf')] } });
+    await waitFor(() => expect(ficheDuNoeud().textContent).toContain('fiche-moteur.pdf'));
+    expect(ficheDuNoeud().textContent).not.toContain('fiche-equipement.pdf');
+    const fichiers = Object.values(apiSite._etat().fichiers);
+    expect(fichiers.find((f) => f.name === 'fiche-moteur.pdf')).toMatchObject({ collection: 'equipements', recordId: eq.id, noeud: se.code });
+    expect(fichiers.find((f) => f.name === 'fiche-equipement.pdf').noeud).toBeUndefined();
+    // obsolescence du nœud, enregistrée dans le nœud (pas dans l'équipement)
+    fireEvent.click(screen.getAllByText('Déclarer obsolète').at(-1));
+    fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Bobine hors production' } });
+    fireEvent.click(screen.getAllByText("Enregistrer l'obsolescence").at(-1));
+    await screen.findByText(/Sous-équipement obsolète depuis/);
+    await waitFor(() => expect(apiSite._etat().records.equipements[eq.id].data.sousEquip.find((x) => x.code === se.code).obsolescence).toMatchObject({ obsolete: true, motif: 'Bobine hors production' }));
+    expect(apiSite._etat().records.equipements[eq.id].data.obsolescence).toBeUndefined();
+  });
+
   it('créer l\'équipement de remplacement : fiche pré-remplie, ancien équipement marqué obsolète et relié', async () => {
     const eq = Object.values(apiSite._etat().records.equipements).find((r) => r.unit === 'Alger');
     await seConnecter('Super administrateur');

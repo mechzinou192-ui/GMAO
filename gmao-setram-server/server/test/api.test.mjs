@@ -1810,3 +1810,38 @@ test('fiches techniques : équipement, limite par rubrique, droits et suppressio
   assert.ok(avant.every((f) => !fsx.readdirSync(FILES_DIR).some((n) => n.startsWith(f.id))));
   assert.deepEqual((await admin.call('GET', '/files?collection=pieces&recordId=P-FT1')).body.files, []);
 });
+
+test('fiches techniques : nœuds de l\'arborescence (sous-équipements, niveaux profonds), limite par nœud, purge à la suppression du nœud', async () => {
+  const code = 'CFO.ALG.01.02';
+  const data = (enfants) => ({ code, nom: 'Transfo 2', unit: 'Alger', system: 'CFO',
+    sousEquip: [{ code: code + '.01', nom: 'Moteur', fournisseurs: [], enfants }] });
+  const rotor = { code: code + '.01.01', nom: 'Rotor', fournisseurs: [], enfants: [] };
+  const put = (d, version) => admin.call('PUT', `/data/equipements/${code}`, { unit: 'Alger', system: 'CFO', data: d, ...(version ? { version } : {}) });
+  const r0 = await put(data([rotor]));
+  assert.equal(r0.status, 200);
+  const qn = (noeud, rubrique = 'fiche') => ({ collection: 'equipements', recordId: code, rubrique, ...(noeud && { noeud }) });
+  const a = await upload(admin, qn(code + '.01', 'fiche'), PDF);
+  assert.equal(a.status, 201); assert.equal(a.body.noeud, code + '.01');
+  assert.equal((await upload(admin, qn(code + '.01.01', 'obsolescence'), PDF)).status, 201);     // niveau plus profond
+  assert.equal((await upload(admin, qn(null, 'fiche'), PDF)).status, 201);                          // l'équipement lui-même
+  assert.equal((await upload(admin, qn(code + '.09', 'fiche'), PDF)).status, 404);                 // nœud inconnu
+  assert.equal((await upload(admin, { collection: 'pieces', recordId: 'P-FT1', noeud: 'X' }, PDF)).status, 404);   // nœuds : équipements seulement
+  // la limite de 10 est par rubrique ET par nœud
+  for (let i = 0; i < 9; i++) assert.equal((await upload(admin, qn(code + '.01', 'fiche'), PDF)).status, 201);
+  assert.equal((await upload(admin, qn(code + '.01', 'fiche'), PDF)).status, 409);
+  assert.equal((await upload(admin, qn(code + '.01.01', 'fiche'), PDF)).status, 201);
+  const liste = (await admin.call('GET', `/files?collection=equipements&recordId=${code}`)).body.files;
+  const par = (n) => liste.filter((f) => (f.noeud || null) === n).length;
+  assert.deepEqual([par(null), par(code + '.01'), par(code + '.01.01')], [1, 10, 2]);
+  // le nœud « Rotor » est retiré de l'arbre : ses fichiers disparaissent (liste et disque), ceux des autres restent
+  const apres = liste.filter((f) => f.noeud === code + '.01.01');
+  const r1 = await put(data([]), r0.body.version);
+  assert.equal(r1.status, 200);
+  const liste2 = (await admin.call('GET', `/files?collection=equipements&recordId=${code}`)).body.files;
+  assert.equal(liste2.filter((f) => f.noeud === code + '.01.01').length, 0);
+  assert.equal(liste2.length, liste.length - apres.length);
+  assert.ok(apres.every((f) => !fsx.readdirSync(FILES_DIR).some((n) => n.startsWith(f.id))));
+  // un nouveau nœud reprenant le même code ne retrouve pas les anciens fichiers
+  assert.equal((await put(data([rotor]), r1.body.version)).status, 200);
+  assert.equal((await admin.call('GET', `/files?collection=equipements&recordId=${code}`)).body.files.filter((f) => f.noeud === code + '.01.01').length, 0);
+});

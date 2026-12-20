@@ -7,6 +7,7 @@ import { q, audit } from './db.js';
 import { canRead, canWrite } from './rights.js';
 import { roleRapports, depotDemandeRefuse } from './profils-core.js';
 import { detectDocumentOctets } from './fichiers-core.js';
+import { trouverNoeud } from './arbre-core.js';
 import { COLLECTIONS_CONTROLE, MAX_FICHIERS_PAR_CERTIFICAT, detectCertificatOctets, estCollectionControle } from './controles-core.js';
 import { refusEcritureControle } from './controles-droits.js';
 
@@ -69,6 +70,12 @@ export const cleanName = (n) => {
 const fileOnDisk = (f) => path.join(config.filesDir, `${f.id}.${EXT[f.mime] || 'bin'}`);
 export const retirerFichierDisque = (f) => fs.rmSync(fileOnDisk(f), { force: true });
 
+// Un nœud supprimé de l'arborescence emporte ses fichiers (sinon un nouveau nœud reprenant son code les retrouverait)
+export async function purgerFichiersNoeudsOrphelins(recordId, data) {
+  const { rows } = await q("SELECT * FROM files WHERE collection='equipements' AND record_id=$1 AND noeud IS NOT NULL AND NOT deleted", [recordId]);
+  for (const f of rows) if (!trouverNoeud(data, f.noeud)) { await q('UPDATE files SET deleted=true WHERE id=$1', [f.id]); retirerFichierDisque(f); }
+}
+
 async function recordOf(collection, recordId) {
   const { rows } = await q('SELECT unit, system, data FROM records WHERE collection=$1 AND id=$2 AND NOT deleted', [collection, recordId]);
   return rows[0] || null;
@@ -101,7 +108,7 @@ async function loadCertificat(req, res, f, need) {
   return { f, rec: { unit: '', system: null, data: {} } };
 }
 
-const meta = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, createdAt: f.created_at, ...(f.rubrique ? { rubrique: f.rubrique } : {}) });
+const meta = (f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, createdAt: f.created_at, ...(f.rubrique ? { rubrique: f.rubrique } : {}), ...(f.noeud ? { noeud: f.noeud } : {}) });
 
 // POST /api/files?collection=dis&recordId=DI-ALG-2026-0001&name=photo.jpg   (corps = image brute)
 filesRouter.post('/', async (req, res) => {
@@ -124,6 +131,9 @@ filesRouter.post('/', async (req, res) => {
   const fiche = FICHES.has(collection);
   const rubrique = fiche ? String(req.query.rubrique ?? 'fiche') : null;
   if (fiche && !RUBRIQUES.includes(rubrique)) return res.status(400).json({ error: 'Rubrique invalide (fiche, obsolescence ou remplacante).' });
+  // nœud de l'arborescence (sous-équipement ou niveau plus profond) : seulement sous un équipement, et le nœud doit exister
+  const noeud = req.query.noeud ? String(req.query.noeud) : null;
+  if (noeud && (collection !== 'equipements' || !trouverNoeud(rec.data, noeud))) return res.status(404).json({ error: 'Nœud introuvable dans cet équipement (a-t-il bien été enregistré ?).' });
   const doc = DOCUMENTS.has(collection);
   if (doc) { const refus = depotRapportRefuse(req.user, rec, collection); if (refus) return res.status(403).json({ error: refus }); }
   const body = req.body;
@@ -135,19 +145,19 @@ filesRouter.post('/', async (req, res) => {
   if (kind?.refus) return res.status(415).json({ error: kind.refus });
   if (!kind) return res.status(415).json({ error: certif ? 'Format non accepté : PDF, JPG ou PNG uniquement.' : fiche ? 'Format non accepté : Word (.docx), Excel (.xlsx), PDF ou image (JPEG, PNG, WebP).' : doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
   const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : fiche ? MAX_PAR_RUBRIQUE : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
-  const n = (await q('SELECT count(*)::int AS n FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted AND rubrique IS NOT DISTINCT FROM $3', [collection, recordId, rubrique])).rows[0].n;
+  const n = (await q('SELECT count(*)::int AS n FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted AND rubrique IS NOT DISTINCT FROM $3 AND noeud IS NOT DISTINCT FROM $4', [collection, recordId, rubrique, noeud])).rows[0].n;
   if (n >= max) return res.status(409).json({ error: `Maximum ${max} pièces jointes par élément.` });
 
   const id = crypto.randomUUID();
-  const f = { id, collection, record_id: recordId, name: cleanName(req.query.name), mime: kind.mime, size: body.length, uploaded_by: req.user.id, parent, rubrique };
+  const f = { id, collection, record_id: recordId, name: cleanName(req.query.name), mime: kind.mime, size: body.length, uploaded_by: req.user.id, parent, rubrique, noeud };
   fs.mkdirSync(config.filesDir, { recursive: true });
   const dest = fileOnDisk(f);
   fs.writeFileSync(dest, body, { flag: 'wx', mode: 0o640 });
   try {
-    await q('INSERT INTO files (id, collection, record_id, name, mime, size, uploaded_by, parent, rubrique) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [f.id, f.collection, f.record_id, f.name, f.mime, f.size, f.uploaded_by, f.parent, f.rubrique]);
+    await q('INSERT INTO files (id, collection, record_id, name, mime, size, uploaded_by, parent, rubrique, noeud) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [f.id, f.collection, f.record_id, f.name, f.mime, f.size, f.uploaded_by, f.parent, f.rubrique, f.noeud]);
   } catch (e) { fs.rmSync(dest, { force: true }); throw e; }
-  await audit(req, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: f.name, size: f.size, ...(rubrique ? { rubrique } : {}) } });
+  await audit(req, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: f.name, size: f.size, ...(rubrique ? { rubrique } : {}), ...(noeud ? { noeud } : {}) } });
   const { rows } = await q('SELECT * FROM files WHERE id=$1', [id]);
   res.status(201).json(meta(rows[0]));
 });
