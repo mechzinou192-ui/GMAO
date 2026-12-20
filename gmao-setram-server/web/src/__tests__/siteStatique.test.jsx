@@ -104,6 +104,31 @@ describe('serveur de démonstration intégré au navigateur', () => {
     await expect((await connecte(nouveau(), 'demo.responsable')).importExcel(corps('Z'))).rejects.toMatchObject({ status: 403 });
   });
 
+  it('fiches techniques : Word / Excel / PDF / image par rubrique sur une pièce et un équipement, mêmes droits que le serveur', async () => {
+    const zip = (nom) => new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04]), nom, new Uint8Array(60)]);
+    const PDF = () => new Blob(['%PDF-1.7\n' + 'x'.repeat(60)], { type: 'text/plain' });
+    const api = await connecte(nouveau(), 'demo.magasin');
+    const piece = (await api.list('pieces')).items[0];
+    const w = await api.uploadFile('pieces', piece.id, zip('word/document.xml'), 'fiche.docx', 'fiche');
+    expect(w).toMatchObject({ name: 'fiche.docx', rubrique: 'fiche' }); expect(w.mime).toMatch(/wordprocessingml/);
+    expect((await api.uploadFile('pieces', piece.id, zip('xl/workbook.xml'), 'f.xlsx')).rubrique).toBe('fiche');        // rubrique omise = fiche technique
+    expect((await api.uploadFile('pieces', piece.id, PDF(), 'rapport.pdf', 'obsolescence')).rubrique).toBe('obsolescence');
+    expect((await api.uploadFile('pieces', piece.id, JPEG(), 'nouvelle.jpg', 'remplacante')).mime).toBe('image/jpeg');
+    expect((await api.listFiles('pieces', piece.id)).map((f) => f.rubrique).sort()).toEqual(['fiche', 'fiche', 'obsolescence', 'remplacante']);
+    await expect(api.uploadFile('pieces', piece.id, PDF(), 'x.pdf', 'autre')).rejects.toMatchObject({ status: 400 });
+    await expect(api.uploadFile('pieces', piece.id, zip('xl/workbook.xml vbaProject.bin'), 'm.xlsx', 'fiche')).rejects.toMatchObject({ status: 415 });
+    await expect(api.uploadFile('pieces', piece.id, new Blob(['MZ' + 'x'.repeat(40)]), 'a.exe', 'fiche')).rejects.toMatchObject({ status: 415 });
+    for (let i = 0; i < 8; i++) await api.uploadFile('pieces', piece.id, PDF(), `p${i}.pdf`, 'fiche');                 // 2 déjà présentes + 8 = 10
+    await expect(api.uploadFile('pieces', piece.id, PDF(), 'trop.pdf', 'fiche')).rejects.toMatchObject({ status: 409 });
+    await api.uploadFile('pieces', piece.id, PDF(), 'ok.pdf', 'obsolescence');                                          // limite PAR rubrique
+    const resp = await connecte(nouveau(), 'demo.responsable');
+    const eq = (await resp.list('equipements')).items[0];
+    await expect(api.uploadFile('equipements', eq.id, PDF(), 'x.pdf', 'fiche')).rejects.toMatchObject({ status: 403 });   // le magasin ne dépose pas sur un équipement
+    await api.remove('pieces', piece.id);
+    expect(await api.listFiles('pieces', piece.id)).toEqual([]);                                                       // pièce supprimée : fichiers supprimés
+    expect((await resp.uploadFile('equipements', eq.id, PDF(), 'eq.pdf', 'fiche')).rubrique).toBe('fiche');
+  });
+
   it('photos : formats contrôlés par le contenu, limites, droits, suppression', async () => {
     const api = await connecte(nouveau(), 'demo.responsable');
     const di = (await api.list('dis')).items[0].id;
@@ -112,7 +137,7 @@ describe('serveur de démonstration intégré au navigateur', () => {
     expect(await api.listFiles('dis', di)).toHaveLength(1);
     await expect(api.uploadFile('dis', di, GIF(), 'x.jpg')).rejects.toMatchObject({ status: 415 });   // même annoncé « image/jpeg »
     await expect(api.uploadFile('dis', di, new Blob([]), 'x.jpg')).rejects.toMatchObject({ status: 400 });
-    await expect(api.uploadFile('equipements', 'X', JPEG(), 'x.jpg')).rejects.toMatchObject({ status: 400 });
+    await expect(api.uploadFile('profils', 'X', JPEG(), 'x.jpg')).rejects.toMatchObject({ status: 400 });
     await expect(api.uploadFile('dis', 'DI-INCONNU', JPEG(), 'x.jpg')).rejects.toMatchObject({ status: 404 });
     for (let i = 1; i < 12; i++) await api.uploadFile('dis', di, JPEG(), `p${i}.jpg`);
     await expect(api.uploadFile('dis', di, JPEG(), 'trop.jpg')).rejects.toMatchObject({ status: 409 });
@@ -435,6 +460,118 @@ describe('application complète en mode site statique', () => {
     fireEvent.change(screen.getByLabelText('Unité opérationnelle'), { target: { value: 'Oran' } });
     await waitFor(() => expect(document.body.textContent).toContain(oran.id));
     expect(document.body.textContent).not.toContain(alger.id);
+  });
+
+  it('fiche pièce : fiche technique jointe, pièce déclarée obsolète et remplacée, rapport d\'obsolescence et nouvelle fiche joints', async () => {
+    await seConnecter('Magasinier');
+    onglet(/Gestion de stock/);
+    fireEvent.click(await screen.findByText('P-ALG-001'));
+    await screen.findByText('Fiche technique et cycle de vie');
+    const pdf = (nom) => new File(['%PDF-1.7\n' + 'x'.repeat(60)], nom, { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Joindre : Fiche technique'), { target: { files: [pdf('fiche-6205.pdf')] } });
+    await waitFor(() => expect(screen.getByTestId('rubrique-fiche').textContent).toContain('fiche-6205.pdf'));
+    // obsolescence : motif obligatoire, remplaçant choisi parmi les pièces de l'unité
+    fireEvent.click(screen.getByText('Déclarer obsolète'));
+    fireEvent.change(screen.getByLabelText('Élément de remplacement'), { target: { value: 'P-ALG-002' } });
+    fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Fin de fabrication' } });
+    fireEvent.click(screen.getByText("Enregistrer l'obsolescence"));
+    await screen.findByText(/Pièce obsolète depuis/);
+    fireEvent.change(await screen.findByLabelText("Joindre : Rapport d'obsolescence"), { target: { files: [pdf('rapport.pdf')] } });
+    await waitFor(() => expect(screen.getByTestId('rubrique-obsolescence').textContent).toContain('rapport.pdf'));
+    fireEvent.change(screen.getByLabelText(/Joindre : Nouvelle fiche technique/), { target: { files: [pdf('nouvelle.pdf')] } });
+    await waitFor(() => expect(screen.getByTestId('rubrique-remplacante').textContent).toContain('nouvelle.pdf'));
+    // enregistré côté serveur, avec auteur et date
+    const rec = apiSite._etat().records.pieces['P-ALG-001'].data;
+    expect(rec.obsolescence).toMatchObject({ obsolete: true, motif: 'Fin de fabrication', remplacePar: 'P-ALG-002' });
+    expect(rec.obsolescence.declareLe).toBeTruthy();
+    // la fiche de la pièce de remplacement indique ce qu'elle remplace
+    fireEvent.click(screen.getByText('P-ALG-002 — ' + apiSite._etat().records.pieces['P-ALG-002'].data.nom));
+    await screen.findByTestId('remplace');
+    expect(screen.getByTestId('remplace').textContent).toContain('P-ALG-001');
+    fireEvent.click(screen.getByText('Fermer'));
+    await waitFor(() => expect(screen.getAllByTestId('badge-obsolete')).toHaveLength(1));            // pastille dans la liste du magasin
+  });
+
+  it('créer la pièce de remplacement : fiche pré-remplie, nouvelle référence, ancienne pièce marquée obsolète et reliée', async () => {
+    const avant = apiSite._etat().records.pieces['P-ALG-001'].data;
+    await seConnecter('Magasinier');
+    onglet(/Gestion de stock/);
+    fireEvent.click(await screen.findByText('P-ALG-001'));
+    fireEvent.click(await screen.findByText('Déclarer obsolète'));
+    fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Fin de fabrication' } });
+    fireEvent.click(screen.getByTestId('creer-remplacant'));
+    const bandeau = await screen.findByTestId('bandeau-remplacant');
+    expect(bandeau.textContent).toContain('P-ALG-001');
+    // copie : désignation, constructeur, fournisseur ; référence et n° de série vides
+    const champs = [...document.querySelectorAll('input')];
+    expect(champs.some((i) => i.value === avant.nom)).toBe(true);
+    if (avant.constructeur?.nom) expect(champs.some((i) => i.value === avant.constructeur.nom)).toBe(true);
+    const ref = screen.getByText('Référence').querySelector('input');
+    expect(ref.value).toBe('');
+    fireEvent.change(ref, { target: { value: 'NEW-REF-2026' } });
+    fireEvent.click(screen.getByText('Ajouter'));
+    await screen.findByText(/Pièce obsolète depuis/);                       // l'ancienne fiche se rouvre
+    let nouvelle;
+    await waitFor(() => {                                                                  // l'enregistrement part vers le serveur après un court délai
+      nouvelle = Object.values(apiSite._etat().records.pieces).find((r) => r.data.ref === 'NEW-REF-2026');
+      expect(nouvelle).toBeTruthy();
+      expect(apiSite._etat().records.pieces['P-ALG-001'].data.obsolescence).toMatchObject({ obsolete: true, motif: 'Fin de fabrication', remplacePar: nouvelle.id });
+    }, { timeout: 8000 });
+    expect(nouvelle.data).toMatchObject({ stock: 0, nom: avant.nom, categorie: avant.categorie });
+    expect(nouvelle.data.serie).toBe('');
+    expect(apiSite._etat().records.pieces['P-ALG-001'].data.ref).toBe(avant.ref);       // l'ancienne fiche est conservée telle quelle
+    expect(within(screen.getByTestId('obsolescence')).getByText(new RegExp(nouvelle.id))).toBeTruthy();   // lien vers le remplaçant
+  });
+
+  it('fiche équipement : fiche technique, obsolescence et rapport joints depuis l\'arborescence', async () => {
+    const eq = Object.values(apiSite._etat().records.equipements).find((r) => r.unit === 'Alger');
+    await seConnecter('Super administrateur');
+    onglet(/Arborescence/);
+    // l'arborescence est repliée : on ouvre le système, puis le sous-système, jusqu'à l'équipement
+    const replie = (re) => [...document.querySelectorAll('button[aria-expanded]')].find((x) => re.test(x.textContent));
+    fireEvent.click(replie(new RegExp('^\\S?\\s?' + eq.data.system + ' —')));
+    fireEvent.click(await waitFor(() => { const x = replie(new RegExp('\\.' + eq.data.subCode + '\\)')); if (!x) throw new Error('sous-système absent'); return x; }));
+    fireEvent.click(await screen.findByText(eq.id));
+    await screen.findByText('Fiche technique et cycle de vie');
+    expect(screen.getByText('Équipement en service.')).toBeTruthy();
+    const pdf = (nom) => new File(['%PDF-1.7\n' + 'x'.repeat(60)], nom, { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Joindre : Fiche technique'), { target: { files: [pdf('constructeur.pdf')] } });
+    await waitFor(() => expect(screen.getByTestId('rubrique-fiche').textContent).toContain('constructeur.pdf'));
+    fireEvent.click(screen.getByText('Déclarer obsolète'));
+    fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Plus de support constructeur' } });
+    fireEvent.click(screen.getByText("Enregistrer l'obsolescence"));
+    await screen.findByText(/Équipement obsolète depuis/);
+    fireEvent.change(await screen.findByLabelText("Joindre : Rapport d'obsolescence"), { target: { files: [pdf('rapport-eq.pdf')] } });
+    await waitFor(() => expect(screen.getByTestId('rubrique-obsolescence').textContent).toContain('rapport-eq.pdf'));
+    expect(apiSite._etat().records.equipements[eq.id].data.obsolescence).toMatchObject({ obsolete: true, motif: 'Plus de support constructeur' });
+  });
+
+  it('créer l\'équipement de remplacement : fiche pré-remplie, ancien équipement marqué obsolète et relié', async () => {
+    const eq = Object.values(apiSite._etat().records.equipements).find((r) => r.unit === 'Alger');
+    await seConnecter('Super administrateur');
+    onglet(/Arborescence/);
+    const replie = (re) => [...document.querySelectorAll('button[aria-expanded]')].find((x) => re.test(x.textContent));
+    fireEvent.click(replie(new RegExp('^\\S?\\s?' + eq.data.system + ' —')));
+    fireEvent.click(await waitFor(() => { const x = replie(new RegExp('\\.' + eq.data.subCode + '\\)')); if (!x) throw new Error('sous-système absent'); return x; }));
+    fireEvent.click(await screen.findByText(eq.id));
+    fireEvent.click(await screen.findByText('Déclarer obsolète'));
+    fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Plus de support constructeur' } });
+    fireEvent.click(screen.getByTestId('creer-remplacant'));
+    expect((await screen.findByTestId('bandeau-remplacant')).textContent).toContain(eq.id);
+    const nom = screen.getByPlaceholderText(/Transformateur/);
+    expect(nom.value).toBe(eq.data.nom);
+    fireEvent.change(nom, { target: { value: eq.data.nom + ' (nouveau modèle)' } });
+    fireEvent.click(screen.getByText("Créer l'équipement"));
+    await screen.findByText(/Équipement obsolète depuis/);
+    let nouveau;
+    await waitFor(() => {
+      nouveau = Object.values(apiSite._etat().records.equipements).find((r) => r.data.nom === eq.data.nom + ' (nouveau modèle)');
+      expect(nouveau).toBeTruthy();
+      expect(apiSite._etat().records.equipements[eq.id].data.obsolescence).toMatchObject({ obsolete: true, remplacePar: nouveau.id });
+    }, { timeout: 8000 });
+    expect(nouveau.id).not.toBe(eq.id);
+    expect(nouveau.data.constructeur).toEqual(expect.objectContaining({ nom: eq.data.constructeur.nom }));
+    expect(apiSite._etat().records.equipements[eq.id].data.nom).toBe(eq.data.nom);        // l'ancien équipement est conservé tel quel
   });
 
   it('préventif : une DS globale pour toutes les pièces prévues, retrait d’une pièce par le magasin, bon de sortie multi-pièces', async () => {
