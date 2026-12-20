@@ -472,7 +472,7 @@ describe('application complète en mode site statique', () => {
     await waitFor(() => expect(screen.getByTestId('rubrique-fiche').textContent).toContain('fiche-6205.pdf'));
     // obsolescence : motif obligatoire, remplaçant choisi parmi les pièces de l'unité
     fireEvent.click(screen.getByText('Déclarer obsolète'));
-    fireEvent.change(screen.getByLabelText('Élément de remplacement'), { target: { value: 'P-ALG-002' } });
+    fireEvent.change(screen.getByLabelText('Élément de remplacement'), { target: { value: 'SKF 6205-2RS' } });
     fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Fin de fabrication' } });
     fireEvent.click(screen.getByText("Enregistrer l'obsolescence"));
     await screen.findByText(/Pièce obsolète depuis/);
@@ -482,12 +482,8 @@ describe('application complète en mode site statique', () => {
     await waitFor(() => expect(screen.getByTestId('rubrique-remplacante').textContent).toContain('nouvelle.pdf'));
     // enregistré côté serveur, avec auteur et date
     const rec = apiSite._etat().records.pieces['P-ALG-001'].data;
-    expect(rec.obsolescence).toMatchObject({ obsolete: true, motif: 'Fin de fabrication', remplacePar: 'P-ALG-002' });
+    expect(rec.obsolescence).toMatchObject({ obsolete: true, motif: 'Fin de fabrication', remplaceParTexte: 'SKF 6205-2RS' });
     expect(rec.obsolescence.declareLe).toBeTruthy();
-    // la fiche de la pièce de remplacement indique ce qu'elle remplace
-    fireEvent.click(screen.getByText('P-ALG-002 — ' + apiSite._etat().records.pieces['P-ALG-002'].data.nom));
-    await screen.findByTestId('remplace');
-    expect(screen.getByTestId('remplace').textContent).toContain('P-ALG-001');
     fireEvent.click(screen.getByText('Fermer'));
     await waitFor(() => expect(screen.getAllByTestId('badge-obsolete')).toHaveLength(1));            // pastille dans la liste du magasin
   });
