@@ -1,4 +1,6 @@
 // Gestion de stock : articles, achats, décharges, DS / BS / BR.
+import {normaliserCodeArt,erreurCodeArt,doublonCodeArt} from "../lib/articlesCommuns.js";
+import {ARTICLES_COMMUNS} from "../lib/fonctionnalites.js";
 import {imprimerEtiquettesQr} from "../etiquettes.js";
 import React,{useState} from "react";
 import {exporterXlsx} from "../excel.js";
@@ -19,8 +21,8 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
   const U=unit?" — "+unit:"";
   const F={fichier:"Magasin_"+(unit?unit.replace(/[^A-Za-z0-9]/g,"")+"_":"")+titre.split(" (")[0].split(" — ")[0]};
   if(CAT[section]) return exporterXlsx({...F,feuilles:[{nom:titre,titre:titre+" — Gestion de stock"+U,
-   colonnes:[{h:"Code"},{h:"Désignation"},{h:"Référence"},{h:"N° de série"},{h:"Prix unitaire (DA)",t:"num"},{h:"Stock",t:"num"},{h:"Seuil min",t:"num"},{h:"Seuil max",t:"num"},{h:"Sous le seuil min"},{h:"Valeur du stock (DA)",t:"num"},{h:"Constructeur"},{h:"Fournisseur 1"},{h:"Fournisseur 2"}],
-   lignes:pieces.filter(p=>p.categorie===CAT[section]).map(p=>[p.code,p.nom,p.ref||"",p.serie||"",p.prix,p.stock,p.min,p.max,ouiNon(p.stock<p.min),p.prix*p.stock,(p.constructeur||{}).nom||"",fmtFourn([p.fourn1]),fmtFourn([p.fourn2])])}]});
+   colonnes:[{h:"Code"},...(ARTICLES_COMMUNS?[{h:"Code ART"}]:[]),{h:"Désignation"},{h:"Référence"},{h:"N° de série"},{h:"Prix unitaire (DA)",t:"num"},{h:"Stock",t:"num"},{h:"Seuil min",t:"num"},{h:"Seuil max",t:"num"},{h:"Sous le seuil min"},{h:"Valeur du stock (DA)",t:"num"},{h:"Constructeur"},{h:"Fournisseur 1"},{h:"Fournisseur 2"}],
+   lignes:pieces.filter(p=>p.categorie===CAT[section]).map(p=>[p.code,...(ARTICLES_COMMUNS?[p.codeArt||""]:[]),p.nom,p.ref||"",p.serie||"",p.prix,p.stock,p.min,p.max,ouiNon(p.stock<p.min),p.prix*p.stock,(p.constructeur||{}).nom||"",fmtFourn([p.fourn1]),fmtFourn([p.fourn2])])}]});
   if(section==="decharges") return exporterXlsx({...F,feuilles:[{nom:"Décharges",titre:"Décharges (Outillage / Consommables)"+U,
    colonnes:[{h:"Code"},{h:"Date",t:"date"},{h:"Code article"},{h:"Article"},{h:"Catégorie"},{h:"Quantité",t:"num"},{h:"Valeur (DA)",t:"num"},{h:"Reçu par"},{h:"OT lié"}],
    lignes:decharges.map(d=>[d.code,d.date,d.piece,d.pieceNom,d.categorie,d.qte,d.prix*d.qte,d.recu,d.bt||""])}]});
@@ -133,12 +135,12 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
  </div>);
 }
 
-export function ArticleForm({mode,piece,categorie,onSubmit}){
+export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],onSubmit}){
  const isEdit=mode==="edit";
  const cat=isEdit?piece.categorie:categorie;
  const e0={nom:"",tel:"",email:""};
- const [f,setF]=useState(isEdit?{nom:piece.nom,ref:piece.ref,serie:piece.serie,prix:piece.prix,stock:piece.stock,min:piece.min,max:piece.max,constructeur:{...piece.constructeur},fourn1:{...piece.fourn1},fourn2:{...piece.fourn2}}
-  :{nom:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
+ const [f,setF]=useState(isEdit?{nom:piece.nom,codeArt:piece.codeArt||"",ref:piece.ref,serie:piece.serie,prix:piece.prix,stock:piece.stock,min:piece.min,max:piece.max,constructeur:{...piece.constructeur},fourn1:{...piece.fourn1},fourn2:{...piece.fourn2}}
+  :{nom:"",codeArt:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
  const [err,setErr]=useState("");
  const set=(k,v)=>setF(x=>({...x,[k]:v}));
  const setSub=(k,sk,v)=>setF(x=>({...x,[k]:{...x[k],[sk]:v}}));
@@ -146,11 +148,15 @@ export function ArticleForm({mode,piece,categorie,onSubmit}){
  function valider(){
   if(!f.nom.trim()){setErr("Le nom / la désignation est obligatoire.");return;}
   if(f.max<f.min){setErr("Le seuil max doit être supérieur ou égal au seuil min.");return;}
-  onSubmit({mode,code:isEdit?piece.code:null,data:{...f,nom:f.nom.trim(),categorie:cat}});
+  const eArt=actifCommun?erreurCodeArt(f.codeArt):""; if(eArt){setErr(eArt);return;}
+  const doublon=actifCommun&&doublonCodeArt(f.codeArt,piecesUnite,isEdit?piece.code:null);
+  if(doublon){setErr("Le code "+normaliserCodeArt(f.codeArt)+" est déjà utilisé dans cette unité par "+doublon.code+" ("+doublon.nom+").");return;}
+  onSubmit({mode,code:isEdit?piece.code:null,data:{...f,codeArt:normaliserCodeArt(f.codeArt),nom:f.nom.trim(),categorie:cat}});
  }
  return (<div>
   <div className="text-xs text-slate-400">Catégorie : {cat}{isEdit && " — Code : "+piece.code}{!isEdit && " — le code sera généré automatiquement"}</div>
   <Field label="Nom / Désignation"><Inp value={f.nom} onChange={e=>set("nom",e.target.value)}/></Field>
+  {actifCommun && <Field label="Code ART (facultatif — pièce commune à plusieurs unités)"><Inp value={f.codeArt} placeholder="ART-0001" onChange={e=>set("codeArt",e.target.value)} data-testid="code-art"/></Field>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
    <Field label="Référence"><Inp value={f.ref} onChange={e=>set("ref",e.target.value)}/></Field>
    <Field label="N° de série"><Inp value={f.serie} onChange={e=>set("serie",e.target.value)}/></Field>
