@@ -40,6 +40,7 @@ import {AchatForm,ArticleForm,BRForm,DSForm,DechargeForm,Magasin} from "./pages/
 import {DS_CLOSES,DS_MODIFIABLES,motifBlocageCloture,construireLignes,etatSelonStock,lignesDS,lignesEnRupture,piecesRestantAdemander,retirerLigneDS as retirerLigneDS_} from "./lib/ds.js";
 import {REG,flushAll,refreshAll,useSynced} from "./sync.js";
 import {Btn,Card,Modal,MotifForm,ZoneSuppression,avecStatut} from "./ui/base.jsx";
+import FichesTechniques from "./FichesTechniques.jsx";
 import {I} from "./ui/icones.jsx";
 
 export function GmaoApp({session,onLogout}){
@@ -98,6 +99,7 @@ export function GmaoApp({session,onLogout}){
  const [dsModal,setDsModal]=useState(null);
  const [brModal,setBrModal]=useState(false);
  const [pieceForm,setPieceForm]=useState(null);
+ const [remplacement,setRemplacement]=useState(null);   // création d'un remplaçant en cours : { collection, ancien (code), obsolescence (brouillon de la déclaration) }
  const [achatModal,setAchatModal]=useState(null);
  const [dechargeModal,setDechargeModal]=useState(null);
  const [decharges,setDecharges,sDch]=useSynced("decharges");
@@ -182,12 +184,18 @@ export function GmaoApp({session,onLogout}){
  }
 
  function saveEquipement(payload){
+  const donnees={...payload}; delete donnees.modele;   // le modèle copié (remplaçant) ne fait pas partie de la fiche enregistrée
+  const nouveau=!equipements.some(e=>e.code===donnees.code);
   setEquipements(list=>{
-   const exists=list.some(e=>e.code===payload.code);
-   if(exists) return list.map(e=>e.code===payload.code?{...e,...payload}:e);
-   return [...list,{...payload,sousEquip:[]}];
+   const exists=list.some(e=>e.code===donnees.code);
+   if(exists) return list.map(e=>e.code===donnees.code?{...e,...donnees}:e);
+   return [...list,{...donnees,sousEquip:[]}];
   });
   setEquipModal(null);
+  if(nouveau&&remplacement&&remplacement.collection==="equipements"){   // équipement de remplacement créé : l'ancien devient obsolète, remplacé par le nouveau
+   marquerObsolescenceEquip(remplacement.ancien,{...remplacement.obsolescence,remplacePar:donnees.code,remplaceParTexte:""});
+   const ancien=equipements.find(e=>e.code===remplacement.ancien); setRemplacement(null); if(ancien) setEquipDetail(ancien);
+  }
  }
  function saveSousEquipement(payload){
   const {parentCode,...se}=payload;
@@ -582,6 +590,9 @@ const [notice,setNotice]=useState(null);
   setInterModal(null);
  }
 
+ // déclaration d'obsolescence (pièce ou équipement) : enregistrée dans la fiche, avec l'auteur et la date
+ const marquerObsolescence=(code,o)=>setPieces(ps=>ps.map(x=>x.code===code?{...x,obsolescence:o&&{...o,declarePar:user,declareLe:new Date().toISOString()}}:x));
+ const marquerObsolescenceEquip=(code,o)=>setEquipements(l=>l.map(e=>e.code===code?{...e,obsolescence:o&&{...o,declarePar:user,declareLe:new Date().toISOString()}}:e));
  async function savePiece(f){
   if(f.mode==="edit"){
    setPieces(ps=>ps.map(x=>x.code===f.code?{...x,...f.data}:x));
@@ -591,6 +602,10 @@ const [notice,setNotice]=useState(null);
    const code=nums[0];
    const today=new Date().toISOString().slice(0,10);
    setPieces(ps=>[...ps,{...f.data,code,unit,mouvements:f.data.stock>0?[{date:today,qte:f.data.stock,type:"Achat"}]:[]}]);
+   if(remplacement&&remplacement.collection==="pieces"){   // pièce de remplacement créée : l'ancienne devient obsolète, remplacée par la nouvelle
+    marquerObsolescence(remplacement.ancien,{...remplacement.obsolescence,remplacePar:code,remplaceParTexte:""});
+    const ancienne=pieces.find(x=>x.code===remplacement.ancien); setRemplacement(null); setPieceForm(null); if(ancienne) setPieceModal(ancienne); return;   // on rouvre l'ancienne fiche pour y joindre le rapport et la nouvelle fiche technique
+   }
   }
   setPieceForm(null);
  }
@@ -881,7 +896,7 @@ const [notice,setNotice]=useState(null);
     {capCreerOT && <ZoneSuppression quoi={"l'OT "+b.code+(b.di?" (la DI "+b.di+" repassera « À transmettre »)":"")} bloque={blocage.ot(b)} onSupprimer={()=>supprimer.ot(b)}/>}
    </Modal>;})()}
 
-  {equipModal && <Modal title={equipModal.mode==="edit"?"Modifier l'équipement — "+equipModal.equip.code:"Créer un équipement — "+equipModal.system+"."+UNIT_ABBR[equipModal.unit]+"."+equipModal.subCode} onClose={()=>setEquipModal(null)}>
+  {equipModal && <Modal title={equipModal.mode==="edit"?"Modifier l'équipement — "+equipModal.equip.code:"Créer un équipement — "+equipModal.system+"."+UNIT_ABBR[equipModal.unit]+"."+equipModal.subCode} onClose={()=>{setEquipModal(null);setRemplacement(null);}}>
    <EquipForm modal={equipModal} count={equipModal.mode==="add"?equipements.filter(e=>e.system===equipModal.system&&e.subCode===equipModal.subCode&&e.unit===equipModal.unit).length:0} onSubmit={saveEquipement}/>
    {equipModal.mode==="edit" && <ZoneSuppression ouverte={!!equipModal.supprimer} quoi={"l'équipement "+equipModal.equip.code+((equipModal.equip.sousEquip||[]).length?" et ses "+equipModal.equip.sousEquip.length+" sous-équipement(s)":"")} bloque={blocage.equipement(equipModal.equip.code)} onSupprimer={()=>supprimer.equipement(equipModal.equip.code)}/>}
   </Modal>}
@@ -915,6 +930,9 @@ const [notice,setNotice]=useState(null);
      {sousL.length===0 && <div className="text-slate-600">Aucun sous-équipement.</div>}
      {sousL.map(se=><div key={se.code} onClick={()=>setSousEquipDetail({equip:ed,se})} className="py-0.5 cursor-pointer hover:text-sky-400">◦ <span className="text-slate-400">{se.code}</span> — {se.nom}</div>)}
     </div>
+    <FichesTechniques key={ed.code} collection="equipements" libelle="Équipement" item={ed} tous={equipements.filter(x=>x.unit===ed.unit)} lectureSeule={!arboModif}
+     onObsolescence={(o)=>marquerObsolescenceEquip(ed.code,o)} onOuvrir={(c)=>{const e=equipements.find(x=>x.code===c); if(e) setEquipDetail(e);}}
+     onCreerRemplacant={arboCreer&&arboModif?(o)=>{const sub=(treeStruct[ed.system]||[]).find(s=>s.code===ed.subCode); setRemplacement({collection:"equipements",ancien:ed.code,obsolescence:o}); setEquipModal({mode:"add",system:ed.system,subCode:ed.subCode,subNom:sub?sub.sub:ed.subCode,unit:ed.unit,modele:ed}); setEquipDetail(null);}:undefined}/>
     <div className="flex justify-end gap-2">
      <Btn cls="bg-slate-700 hover:bg-slate-600" onClick={()=>setEquipDetail(null)}>Fermer</Btn>
      {arboSuppr&&<Btn cls="bg-rose-700 hover:bg-rose-600" onClick={()=>{setEquipModal({mode:"edit",equip:ed,supprimer:true});setEquipDetail(null);}}>Supprimer</Btn>}
@@ -1054,8 +1072,8 @@ const [notice,setNotice]=useState(null);
    <DechargeForm pieces={piecesU.filter(p=>p.categorie!=="Pièce")} inter={interUnite} bts={bts.filter(b=>b.etat!=="Clôturé"&&kpiUnitOf(b.eq,equipements)===unit)} prefill={dechargeModal.prefill} onSubmit={unSeul(addDecharge)}/>
   </Modal>}
 
-  {pieceForm && <Modal wide title={pieceForm.mode==="edit"?"Modifier — "+pieceForm.piece.code+" "+pieceForm.piece.nom:"Ajouter — "+pieceForm.categorie} onClose={()=>setPieceForm(null)}>
-   <ArticleForm mode={pieceForm.mode} piece={pieceForm.piece} categorie={pieceForm.categorie} piecesUnite={piecesU} onSubmit={unSeul(savePiece)}/>
+  {pieceForm && <Modal wide title={pieceForm.mode==="edit"?"Modifier — "+pieceForm.piece.code+" "+pieceForm.piece.nom:pieceForm.modele?"Pièce de remplacement de "+pieceForm.modele.code:"Ajouter — "+pieceForm.categorie} onClose={()=>{setPieceForm(null);setRemplacement(null);}}>
+   <ArticleForm mode={pieceForm.mode} piece={pieceForm.piece} categorie={pieceForm.categorie} modele={pieceForm.modele} piecesUnite={piecesU} onSubmit={unSeul(savePiece)}/>
    {pieceForm.mode==="edit" && <ZoneSuppression quoi={"l'article "+pieceForm.piece.code+(pieceForm.piece.stock>0?" (stock actuel : "+pieceForm.piece.stock+")":"")} bloque={blocage.article(pieceForm.piece)} onSupprimer={()=>supprimer.article(pieceForm.piece.code)}/>}
   </Modal>}
 
@@ -1093,6 +1111,10 @@ const [notice,setNotice]=useState(null);
        <div className="text-xs text-rose-400 font-medium mt-3 mb-1">Sorties ({pieceModal.categorie==="Pièce"?"bons de sortie":"décharges"})</div>
        {sor.length===0?<div className="text-xs text-slate-500">Aucune sortie.</div>:sor.map((m,i)=><Ligne key={i} m={m}/>)}</>;})()}
     </div>
+    {(()=>{const pv=pieces.find(x=>x.code===pieceModal.code)||pieceModal;
+     return <FichesTechniques key={pv.code} collection="pieces" libelle="Pièce" item={pv} tous={piecesU} lectureSeule={lecture||!tabOk(4)||!fait(4,"modifier")}
+      onObsolescence={(o)=>marquerObsolescence(pv.code,o)} onOuvrir={(c)=>{const p=pieces.find(x=>x.code===c); if(p) setPieceModal(p);}}
+      onCreerRemplacant={!lecture&&tabOk(4)&&fait(4,"creer")&&fait(4,"modifier")?(o)=>{setRemplacement({collection:"pieces",ancien:pv.code,obsolescence:o});setPieceForm({mode:"add",categorie:pv.categorie,modele:pv});setPieceModal(null);}:undefined}/>;})()}
     <div className="flex justify-end gap-2 flex-wrap"><Btn cls="bg-emerald-700 hover:bg-emerald-600" onClick={()=>{setAchatModal({prefill:pieceModal.code});setPieceModal(null);}}>Nouvel achat</Btn>{pieceModal.categorie!=="Pièce" && <Btn cls="bg-amber-700 hover:bg-amber-600" onClick={()=>{setDechargeModal({prefill:pieceModal.code});setPieceModal(null);}}>Décharge</Btn>}<Btn cls="bg-sky-700 hover:bg-sky-600" onClick={()=>{setPieceForm({mode:"edit",piece:pieceModal});setPieceModal(null);}}>Modifier</Btn><Btn cls="bg-slate-700 hover:bg-slate-600" onClick={()=>setPieceModal(null)}>Fermer</Btn></div>
    </div>
   </Modal>}
