@@ -1,7 +1,7 @@
 // Fiche de travail imprimable (A4) à remplir à la main sur le terrain, puis saisie au bureau.
 // Aucun prix, aucun coût : seules les informations déjà saisies dans la GMAO sont pré-remplies, le reste est laissé vide.
 // Fonction pure : retourne du texte, ne touche ni à la fenêtre ni aux données.
-import {conformite,mesuresRemplies} from "./mesures.js";
+import {conformite,critereTexte,mesuresRemplies} from "./mesures.js";
 import {signatureTxt} from './signature.js';
 import {tRes} from "./preventif.js";
 import {heuresVersMin} from "./duree.js";
@@ -58,7 +58,7 @@ function annexeMesures(bt,esc){
  const saisies=mesuresRemplies(bt.mesures);
  const lignes=[...saisies,...Array(Math.max(0,15-saisies.length)).fill({})];
  return `<div style="page-break-before:always"><h2>Annexe — relevé de mesures (${esc(bt.code)})</h2>
-<table><tr><th style="width:30%">Point de mesure</th><th>Valeur</th><th>Unité</th><th>Min</th><th>Max</th><th>Conforme</th><th>Appareil utilisé</th></tr>${lignes.map(m=>`<tr style="height:30px"><td>${esc(m.point||"")}</td><td>${esc(m.valeur||"")}</td><td>${esc(m.unite||"")}</td><td>${esc(m.min||"")}</td><td>${esc(m.max||"")}</td><td>${conformite(m)}</td><td>${esc(m.appareil||"")}</td></tr>`).join("")}</table></div>`;
+<table><tr><th style="width:26%">Point de mesure</th><th>Valeur mesurée</th><th>Unité</th><th style="width:22%">Critère (intervalle, valeur fixe ou relevé seul)</th><th>Conforme</th><th>Appareil utilisé</th></tr>${lignes.map(m=>`<tr style="height:30px"><td>${esc(m.point||"")}</td><td>${esc(m.valeur||"")}</td><td>${esc(m.unite||"")}</td><td>${esc(critereTexte(m))}</td><td>${conformite(m)}</td><td>${esc(m.appareil||"")}</td></tr>`).join("")}</table></div>`;
 }
 export function btImprimableHtml(bt,{pieces=[],equipements=[],imprimeLe=new Date(),societe="SETRAM"}={}){
  const eq=equipements.find(e=>e.code===bt.eq)||{};
