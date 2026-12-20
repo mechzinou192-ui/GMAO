@@ -1,6 +1,6 @@
 // Ordres de Travail (OT) : liste, détail, création, compte-rendu et clôture.
 import {AnnexeMesures} from "./AnnexeMesures.jsx";
-import {conformite,mesuresRemplies} from "../lib/mesures.js";
+import {conformite,critereTexte,mesuresRemplies} from "../lib/mesures.js";
 import {FAMILLES_DEFAUT} from "../lib/familles.js";
 import {signatureTxt} from "../lib/signature.js";
 import React,{useState} from "react";
@@ -39,8 +39,8 @@ export function classeurOT(liste,pieces,titre){
    materiel(b.pieces),materiel(b.outillage),materiel(b.consommables),
    coutBT(b,pieces).total,b.dateGeneration||"",b.dateCloture||"",signe(b.saisieTerminee),signe(b.validationCR)];
  });
- const releves=liste.flatMap(b=>mesuresRemplies(b.mesures).map(m=>[b.code,b.eq,b.nom,b.dateIntervention||"",m.point||"",m.valeur||"",m.unite||"",m.min||"",m.max||"",conformite(m),m.appareil||""]));
- const annexe=releves.length?[{nom:"Mesures",titre:"Annexe — relevé de mesures",vide:"/",colonnes:[{h:"Code OT"},{h:"Code équipement"},{h:"Équipement"},{h:"Date d'intervention",t:"date"},{h:"Point de mesure",max:40},{h:"Valeur"},{h:"Unité"},{h:"Min"},{h:"Max"},{h:"Conformité"},{h:"Appareil utilisé"}],lignes:releves}]:[];
+ const releves=liste.flatMap(b=>mesuresRemplies(b.mesures).map(m=>[b.code,b.eq,b.nom,b.dateIntervention||"",m.point||"",m.valeur||"",m.unite||"",critereTexte(m)||"Relevé seul",conformite(m),m.appareil||""]));
+ const annexe=releves.length?[{nom:"Mesures",titre:"Annexe — relevé de mesures",vide:"/",colonnes:[{h:"Code OT"},{h:"Code équipement"},{h:"Équipement"},{h:"Date d'intervention",t:"date"},{h:"Point de mesure",max:40},{h:"Valeur"},{h:"Unité"},{h:"Critère"},{h:"Conformité"},{h:"Appareil utilisé"}],lignes:releves}]:[];
  return {fichier:"Ordres_de_Travail_OT",feuilles:[{nom:"OT",titre,vide:"/",colonnes,lignes},...annexe]};
 }
 
