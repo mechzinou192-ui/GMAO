@@ -161,7 +161,7 @@ export function BandeauValidation({v}){
  </div>;
 }
 
-export function BTDetail({familles,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
+export function BTDetail({appareils,familles,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
  const clos=bt.etat==="Clôturé";
  return (<div>
   <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mb-3">
@@ -186,7 +186,7 @@ export function BTDetail({familles,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compte
    <b>Saisie terminée</b>{bt.saisieTerminee?" par "+bt.saisieTerminee.par+" le "+String(bt.saisieTerminee.le||"").slice(0,16).replace("T"," "):""} — {peutCloturer?"à contrôler puis clôturer.":"en attente de clôture par le chargé ou le responsable du système."}
   </div>}
   {bt.consigne && bt.consigne!=="-" && <div className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 mb-2"><span className="text-slate-500">Consigne de la Maintenance : </span>{bt.consigne}</div>}
-  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm familles={familles} onFamilles={onFamilles} dateEvtDI={dateEvtDI} bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
+  {clos ? <BTReadOnly bt={bt} pieces={pieces} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/> : <BTFillForm appareils={appareils} familles={familles} onFamilles={onFamilles} dateEvtDI={dateEvtDI} bt={bt} dsOuvertes={dsOuvertes} dsDeLOT={dsDeLOT} compteur={compteur} pieces={pieces} inter={inter} equipements={equipements} onSave={onSave} onCloturer={onCloturer} onTerminer={onTerminer} peutCloturer={peutCloturer} onCreateDS={onCreateDS} etatDI={etatDI} peutRegulariser={peutRegulariser} onRegulariser={onRegulariser}/>}
   <PiecesJointes collection="bts" recordId={bt.code}/>
  </div>);
 }
@@ -239,7 +239,7 @@ function ChoixFamille({valeur,familles,onChange,onFamilles}){
  </div>);
 }
 
-export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
+export function BTFillForm({appareils=[],familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
  const [releveCpt,setReleveCpt]=useState(bt.releveCompteur!==undefined?String(bt.releveCompteur):"");
  const sysBT=systemeDe(bt.eq,bt.nom,equipements);
  const interEq=interPourSys(inter,sysBT);
@@ -386,7 +386,7 @@ export function BTFillForm({familles=FAMILLES_DEFAUT,onFamilles,bt,dsOuvertes=[]
    {bt.consignation==="Oui" && <Field label="N° attestation de consignation *"><Inp value={champ("numAttestation")} onChange={e=>{setF({...f,numAttestation:e.target.value});setErr("");}} data-testid="bt-num-attestation"/></Field>}
    {(attente||bt.etat==="En attente pièce"||bt.refDA) && <Field label="Référence DA (demande d'achat)"><Inp value={champ("refDA")} onChange={e=>setF({...f,refDA:e.target.value})} data-testid="bt-ref-da"/></Field>}
   </div>
-  {isPrev && <AnnexeMesures mesures={f.mesures??bt.mesures??[]} onChange={l=>setF(x=>({...x,mesures:l}))}/>}
+  {isPrev && <AnnexeMesures appareils={appareils} mesures={f.mesures??bt.mesures??[]} onChange={l=>setF(x=>({...x,mesures:l}))}/>}
   {!isPrev && <>
   <div className="text-xs text-slate-400 mt-1 font-medium">Compte-rendu</div>
   <Field label="Panne / constat"><Inp value={f.panne} onChange={e=>setF({...f,panne:e.target.value})}/></Field>
