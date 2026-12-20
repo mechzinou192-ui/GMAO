@@ -1,5 +1,22 @@
 # Journal des modifications
 
+## Non publié — Fiches techniques et obsolescence des pièces et des équipements
+- **Fiche technique jointe** à la fiche d'une **pièce** (outillage, consommable compris) et à la fiche d'un **équipement** : Word (.docx), Excel (.xlsx),
+  PDF ou image (JPEG, PNG, WebP), jusqu'à 25 Mo et 10 fichiers. Les documents se téléchargent, les images s'ouvrent. Le format est reconnu par le
+  **contenu** du fichier (les fichiers à macros et les anciens .doc / .xls sont refusés, comme pour les rapports d'activité).
+- **Obsolescence** : bouton « Déclarer obsolète » dans la fiche (date, motif, **élément de remplacement** choisi dans la liste ou saisi à la main). Une fois
+  l'élément obsolète, deux rubriques s'ouvrent : **rapport d'obsolescence** et **nouvelle fiche technique** de l'élément qui le remplace. Le remplaçant est
+  cliquable, et sa propre fiche indique « Remplace : … ». « Remettre en service » annule la déclaration sans perdre les fichiers.
+- Pastille **Obsolète** dans la liste du magasin. Auteur et date de la déclaration conservés dans la fiche ; chaque dépôt / suppression est tracé au journal d'audit.
+- **Droits** : mêmes règles que la fiche (Gestion de stock pour les pièces, Arborescence pour les équipements) ; les autres profils consultent.
+- Suppression d'une pièce ou d'un équipement : ses fichiers sont supprimés (base et disque).
+- Migration `014_fiches_techniques.sql` (colonne `rubrique` de la table `files` : `fiche`, `obsolescence`, `remplacante`). API : `POST /api/files?collection=pieces|equipements&recordId=…&rubrique=…`.
+- **Créer le remplaçant depuis la fiche** (« ＋ Créer la pièce / l'équipement de remplacement ») : ouvre le formulaire de création **pré-rempli** avec les données de l'ancien
+  (désignation, prix, seuils, constructeur, fournisseurs ; référence, n° de série, code ART et stock vides). Il suffit de saisir la **nouvelle référence** et de corriger
+  constructeur / fournisseurs. À l'enregistrement, l'ancien élément est marqué obsolète et relié au nouveau (code attribué automatiquement), sans être modifié, et sa fiche se rouvre pour joindre le rapport et la nouv
+  elle fiche technique. Réservé aux profils pouvant créer et modifier.
+- Sous-équipements : non concernés dans cette version (les fichiers se joignent à l'équipement parent).
+
 ## Non publié — Administration : recherche dans la liste des utilisateurs
 - Champ de recherche (nom, identifiant, e-mail, profil, unité ; sans accents ni majuscules, plusieurs mots possibles), filtres par profil, unité et état (actifs / désactivés), compteur « n sur N utilisateurs » et « Effacer les filtres ».
 

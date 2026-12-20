@@ -179,6 +179,23 @@ Chaque écran a un bouton **Exporter Excel**.
 
 ---
 
+### Fiche technique, obsolescence et remplacement (pièces et équipements)
+
+Dans la **fiche d'une pièce** (Gestion de stock → clic sur l'article) comme dans la **fiche d'un équipement** (Arborescence → clic sur l'équipement), le bloc
+**« Fiche technique et cycle de vie »** permet de :
+
+1. **Joindre la fiche technique** : « ＋ Joindre un fichier » (Word .docx, Excel .xlsx, PDF ou image ; plusieurs fichiers possibles). Cliquez sur un fichier pour le télécharger ; ✕ pour le supprimer (confirmation).
+2. **Déclarer l'élément obsolète** : date, motif, et **élément de remplacement** (liste des pièces / équipements de l'unité, ou saisie libre).
+3. **Joindre le rapport d'obsolescence** et **la nouvelle fiche technique** de l'élément qui remplace l'ancien (deux rubriques qui apparaissent une fois l'élément déclaré obsolète).
+
+**Le remplaçant n'existe pas encore ?** Dans « Déclarer obsolète », saisissez le motif puis cliquez sur **« ＋ Créer la pièce (ou l'équipement) de remplacement »** : le formulaire s'ouvre
+pré-rempli avec les données de l'ancien. Saisissez la **nouvelle référence** et corrigez le constructeur et les fournisseurs s'ils changent, puis enregistrez : le nouvel élément reçoit son code,
+l'ancien est marqué obsolète et relié au nouveau, et sa fiche se rouvre pour joindre le rapport d'obsolescence et la nouvelle fiche technique. L'ancienne fiche n'est jamais modifiée (historique conservé).
+
+L'élément de remplacement est cliquable depuis la fiche de l'ancien ; sa propre fiche indique **« Remplace : … »**. Une pastille **Obsolète** s'affiche dans la liste du magasin.
+« Remettre en service » annule la déclaration (les fichiers sont conservés). Seuls les profils autorisés à modifier la fiche peuvent joindre ou supprimer ; les autres consultent.
+Les anciens formats Word / Excel (.doc, .xls) et les fichiers avec macros sont refusés : enregistrez-les en .docx / .xlsx.
+
 ## 10. Arborescence technique et matériaux
 
 - **Codification** : `SYSTÈME.UNITÉ.SOUS-SYSTÈME.N°`, par exemple `CFA.ALG.SLT.01`.
