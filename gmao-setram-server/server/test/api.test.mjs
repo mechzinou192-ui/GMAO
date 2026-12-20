@@ -659,7 +659,7 @@ test('pièces jointes : seuls JPEG, PNG et WebP sont acceptés (contrôle du con
   ];
   for (const [nom, buf] of refus) assert.equal((await upload(admin, { ...q1, name: 'x.jpg' }, buf, 'image/jpeg')).status, 415, nom);   // même déguisé en image/jpeg
   assert.equal((await upload(admin, q1, Buffer.alloc(0))).status, 400);
-  assert.equal((await upload(admin, { collection: 'equipements', recordId: 'X' }, JPEG)).status, 400);       // pas de pièce jointe sur ce type
+  assert.equal((await upload(admin, { collection: 'profils', recordId: 'X' }, JPEG)).status, 400);       // pas de pièce jointe sur ce type
   assert.equal((await upload(admin, { collection: 'dis' }, JPEG)).status, 400);
   assert.equal((await upload(admin, { collection: 'dis', recordId: 'DI-INCONNU' }, JPEG)).status, 404);
 });
@@ -1750,4 +1750,63 @@ test('contrôles : « Périmé » migré en « Contrôle expiré » sans perte',
   await verifierEtats();
   assert.notEqual((await q("SELECT data->>'statut' AS s FROM records WHERE collection='mesures' AND id='M-PERIME'")).rows[0].s, 'Périmé');
   assert.equal((await q("SELECT count(*)::int AS n FROM records WHERE data::text LIKE '%Périmé%' AND collection IN ('controles','mesures')")).rows[0].n, 0);
+});
+
+// ───────────────────────── Fiches techniques des pièces et des équipements ─────────────────────────
+const zip = (nom) => Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from(nom), Buffer.alloc(60, 3)]);
+const DOCX = zip('word/document.xml');
+const XLSX = zip('xl/workbook.xml');
+const PDF = Buffer.from('%PDF-1.7\n' + 'x'.repeat(60));
+const putPiece = (code, unit = 'Alger') => admin.call('PUT', `/data/pieces/${code}`, { unit, system: null, data: { code, unit, nom: 'Roulement', categorie: 'Pièce' } });
+
+test('fiches techniques : Word, Excel, PDF et image sur une pièce, classés par rubrique', async () => {
+  assert.equal((await putPiece('P-FT1')).status, 200);
+  const qp = (rubrique, name) => ({ collection: 'pieces', recordId: 'P-FT1', ...(rubrique && { rubrique }), name });
+  const d = await upload(admin, qp('fiche', 'fiche.docx'), DOCX, 'text/html');
+  assert.equal(d.status, 201); assert.equal(d.body.rubrique, 'fiche');
+  assert.match(d.body.mime, /wordprocessingml/);
+  assert.match((await upload(admin, qp('fiche', 'fiche.xlsx'), XLSX)).body.mime, /spreadsheetml/);
+  assert.equal((await upload(admin, qp('', 'fiche.pdf'), PDF)).body.rubrique, 'fiche');        // rubrique omise = fiche technique
+  assert.equal((await upload(admin, qp('fiche', 'plan.png'), PNG)).body.mime, 'image/png');
+  assert.equal((await upload(admin, qp('obsolescence', 'rapport.pdf'), PDF)).body.rubrique, 'obsolescence');
+  assert.equal((await upload(admin, qp('remplacante', 'nouvelle.pdf'), PDF)).body.rubrique, 'remplacante');
+  const list = (await admin.call('GET', '/files?collection=pieces&recordId=P-FT1')).body.files;
+  const parRub = (r) => list.filter((f) => f.rubrique === r).length;
+  assert.deepEqual([parRub('fiche'), parRub('obsolescence'), parRub('remplacante')], [4, 1, 1]);
+  assert.equal(list.length, 6);
+  // un document se télécharge (jamais ouvert dans la page), une image s'affiche
+  const dl = await download(admin, d.body.id);
+  assert.ok(dl.buf.equals(DOCX)); assert.match(dl.headers.get('content-disposition'), /^attachment;/);
+});
+
+test('fiches techniques : rubrique invalide, formats refusés (macros, ancien Office, exécutable, SVG), équipement inconnu', async () => {
+  const qp = { collection: 'pieces', recordId: 'P-FT1' };
+  assert.equal((await upload(admin, { ...qp, rubrique: 'autre' }, PDF)).status, 400);
+  assert.equal((await upload(admin, qp, zip('xl/workbook.xml vbaProject.bin'))).status, 415);                // macros
+  assert.equal((await upload(admin, qp, Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]))).status, 415);   // .doc / .xls
+  assert.equal((await upload(admin, qp, Buffer.concat([Buffer.from('MZ'), Buffer.alloc(40)]))).status, 415);
+  assert.equal((await upload(admin, qp, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>'))).status, 415);
+  assert.equal((await upload(admin, { collection: 'equipements', recordId: 'INCONNU' }, PDF)).status, 404);
+});
+
+test('fiches techniques : équipement, limite par rubrique, droits et suppression de la fiche', async () => {
+  assert.equal((await admin.call('PUT', '/data/equipements/CFO.ALG.01.01', { unit: 'Alger', system: 'CFO', data: { code: 'CFO.ALG.01.01', nom: 'Transfo', unit: 'Alger', system: 'CFO' } })).status, 200);
+  const qe = (rubrique) => ({ collection: 'equipements', recordId: 'CFO.ALG.01.01', rubrique });
+  for (let i = 0; i < 10; i++) assert.equal((await upload(admin, qe('fiche'), PDF)).status, 201, `envoi ${i + 1}`);
+  const r11 = await upload(admin, qe('fiche'), PDF);
+  assert.equal(r11.status, 409);
+  assert.equal((await upload(admin, qe('obsolescence'), PDF)).status, 201);      // la limite est PAR rubrique
+  // droits : stock sans l'arborescence -> ne dépose pas sur un équipement ; magasinier d'une autre unité -> pas d'accès à la pièce
+  const magAlger = await newUser('ft.mag.alger', { Alger: { systems: [], volets: [4] } }, 'Motdepasse2026ok', 'Gestionnaire de stock');
+  const magOran = await newUser('ft.mag.oran', { Oran: { systems: [], volets: [4] } }, 'Motdepasse2026ok', 'Gestionnaire de stock');
+  assert.equal((await upload(magAlger, qe('fiche'), PDF)).status, 403);
+  assert.equal((await upload(magAlger, { collection: 'pieces', recordId: 'P-FT1', rubrique: 'fiche' }, PDF)).status, 201);
+  assert.equal((await upload(magOran, { collection: 'pieces', recordId: 'P-FT1', rubrique: 'fiche' }, PDF)).status, 403);
+  assert.equal((await magOran.call('GET', '/files?collection=pieces&recordId=P-FT1')).status, 403);
+  // suppression de la pièce : ses fichiers disparaissent (liste et disque)
+  const avant = (await admin.call('GET', '/files?collection=pieces&recordId=P-FT1')).body.files;
+  assert.ok(avant.length > 0);
+  assert.equal((await admin.call('DELETE', '/data/pieces/P-FT1')).status, 200);
+  assert.ok(avant.every((f) => !fsx.readdirSync(FILES_DIR).some((n) => n.startsWith(f.id))));
+  assert.deepEqual((await admin.call('GET', '/files?collection=pieces&recordId=P-FT1')).body.files, []);
 });
