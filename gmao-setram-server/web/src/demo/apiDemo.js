@@ -28,7 +28,11 @@ import { SEQUENCES, MAX_BATCH, sequenceKey, unitAbbr, currentYear, formatCode } 
 
 const UNITS = Object.keys(ABBR);
 const CLE = 'gmao-demo-statique-v3';
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'pieces', 'equipements']);
+// fiches techniques des pièces et des équipements : Word / Excel / PDF / image, classées par rubrique (mêmes règles que le serveur)
+const FICHES = new Set(['pieces', 'equipements']);
+const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
+const MAX_PAR_RUBRIQUE = 10;
 const DOCUMENTS = new Set(['rapports', 'demandes']);
 const MAX_FICHIERS = 12, MAX_OCTETS = 10 * 1024 * 1024, MAX_DOC = 25 * 1024 * 1024;
 const DEMO_BLOQUEE = 'Désactivé dans la version de démonstration.';
@@ -230,6 +234,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       Object.assign(cur, { deleted: true, version: cur.version + 1, updatedAt: tick() });
       if (collection === 'profils') { propagerProfil(id, avantSuppr, null); majProfils(); }
       journal(user, 'delete', { collection, recordId: id, unit: cur.unit });
+      if (FICHES.has(collection)) for (const [fid, f] of Object.entries(etat.fichiers)) if (f.collection === collection && f.recordId === id) { delete etat.fichiers[fid]; blobs.delete(fid); }   // fiche supprimée : ses fichiers aussi
       sauver();
       return { ok: true };
     },
@@ -325,33 +330,41 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       if (!rec || rec.deleted) return [];
       if (!canRead(user, collection, rec.unit, rec.system)) throw err(403, "Vous n'avez pas accès à ces données.");
       return Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId)
-        .map(({ id, name, mime, size, uploadedBy, createdAt }) => ({ id, name, mime, size, uploadedBy, createdAt }));
+        .map(({ id, name, mime, size, uploadedBy, createdAt, rubrique }) => ({ id, name, mime, size, uploadedBy, createdAt, ...(rubrique ? { rubrique } : {}) }));
     },
-    uploadFile: async (collection, recordId, blob, name) => {
+    uploadFile: async (collection, recordId, blob, name, rubrique = 'fiche') => {
       const user = actuel();
       if (!ATTACHABLE.has(collection) || !recordId) throw err(400, 'Collection ou enregistrement invalide.');
       const rec = (etat.records[collection] || {})[recordId];
       if (!rec || rec.deleted) throw err(404, "Enregistrement introuvable (a-t-il bien été enregistré ?).");
       if (!canWrite(user, collection, rec.unit, rec.system)) throw err(403, "Vous n'avez pas le droit d'ajouter une pièce jointe ici.");
+      const fiche = FICHES.has(collection);
+      if (fiche && !RUBRIQUES.includes(rubrique)) throw err(400, 'Rubrique invalide (fiche, obsolescence ou remplacante).');
       const doc = DOCUMENTS.has(collection);
       if (doc) { const refus = depotRapportRefuse(user, rec, collection); if (refus) throw err(403, refus); }
       if (!blob || !blob.size) throw err(400, 'Aucun fichier reçu.');
-      if (blob.size > (doc ? MAX_DOC : MAX_OCTETS)) throw err(413, 'Fichier ou envoi trop volumineux.');
+      if (blob.size > (doc || fiche ? MAX_DOC : MAX_OCTETS)) throw err(413, 'Fichier ou envoi trop volumineux.');
       let mime;
-      if (doc) {
+      if (fiche) {
+        const k = detectDocumentOctets(await octets(blob, blob.size));
+        if (k?.refus) throw err(415, k.refus);
+        mime = k ? k.mime : await detecterImage(blob);
+        if (!mime) throw err(415, 'Format non accepté : Word (.docx), Excel (.xlsx), PDF ou image (JPEG, PNG, WebP).');
+      } else if (doc) {
         const k = detectDocumentOctets(await octets(blob, blob.size));
         if (k?.refus) throw err(415, k.refus);
         if (!k) throw err(415, 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.');
         mime = k.mime;
       } else mime = await detecterImage(blob);
       if (!mime) throw err(415, 'Format non accepté : photos JPEG, PNG ou WebP uniquement.');
-      if (Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId).length >= MAX_FICHIERS)
-        throw err(409, `Maximum ${MAX_FICHIERS} pièces jointes par élément.`);
+      const maxFichiers = fiche ? MAX_PAR_RUBRIQUE : MAX_FICHIERS;
+      if (Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId && (f.rubrique || null) === (fiche ? rubrique : null)).length >= maxFichiers)
+        throw err(409, `Maximum ${maxFichiers} pièces jointes par élément.`);
       const id = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `f-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const meta = { id, collection, recordId, name: String(name || 'photo').split(/[\\/]/).pop().slice(0, 80) || 'photo', mime, size: blob.size, uploadedBy: user.id, createdAt: new Date().toISOString() };
+      const meta = { id, collection, recordId, name: String(name || 'photo').split(/[\\/]/).pop().slice(0, 80) || 'photo', mime, size: blob.size, uploadedBy: user.id, createdAt: new Date().toISOString(), ...(fiche ? { rubrique } : {}) };
       etat.fichiers[id] = meta;
       if (typeof URL !== 'undefined' && URL.createObjectURL) blobs.set(id, URL.createObjectURL(blob));
-      journal(user, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: meta.name, size: meta.size } });
+      journal(user, 'file_added', { collection, recordId, unit: rec.unit, detail: { id, name: meta.name, size: meta.size, ...(fiche ? { rubrique } : {}) } });
       const { collection: c0, recordId: r0, ...pub } = meta; void c0; void r0;
       return pub;
     },
