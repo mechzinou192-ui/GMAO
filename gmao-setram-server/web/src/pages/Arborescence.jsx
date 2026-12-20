@@ -238,8 +238,10 @@ export function EquipForm({modal,count,onSubmit}){
  const eq=isEdit?modal.equip:null;
  const ctx=isEdit?{system:eq.system,subCode:eq.subCode,unit:eq.unit}:modal;
  const code=isEdit?eq.code:(ctx.system+"."+UNIT_ABBR[ctx.unit]+"."+ctx.subCode+"."+String(count+1).padStart(2,"0"));
- const [f,setF]=useState({nom:eq?eq.nom:"",emplacement:eq?eq.emplacement:"",constructeur:eq?eq.constructeur:{nom:"",contact:"",tel:"",email:""},prix:eq?eq.prix:0});
- const [fournisseurs,setFournisseurs]=useState(eq?eq.fournisseurs:[]);
+ const mod=!isEdit?modal.modele:null;   // équipement de remplacement : copie de l'équipement remplacé
+ const src=eq||mod;
+ const [f,setF]=useState({nom:src?src.nom:"",emplacement:src?src.emplacement:"",constructeur:src?{nom:"",contact:"",tel:"",email:"",...src.constructeur}:{nom:"",contact:"",tel:"",email:""},prix:src?src.prix:0});
+ const [fournisseurs,setFournisseurs]=useState(src?(src.fournisseurs||[]).filter(x=>x.nom&&x.nom!=="Non renseigné"):[]);
  const [fNom,setFNom]=useState(""); const [fTel,setFTel]=useState(""); const [fEmail,setFEmail]=useState("");
  function ajouterFournisseur(){
   if(!fNom) return;
@@ -247,6 +249,7 @@ export function EquipForm({modal,count,onSubmit}){
   setFNom("");setFTel("");setFEmail("");
  }
  return (<div>
+  {mod && <div className="text-xs text-amber-300 bg-amber-900/20 border border-amber-700 rounded-lg px-2 py-1.5 mb-2" data-testid="bandeau-remplacant">Équipement de remplacement de <b>{mod.code}</b> : données copiées — corrigez le nom, le constructeur et les fournisseurs si ils changent. L'ancien équipement sera marqué obsolète à l'enregistrement.</div>}
   {!isEdit && <div className="text-xs text-slate-400 mb-1">Sous-système : {modal.subNom}</div>}
   <Field label="Code"><Inp value={code} disabled className="opacity-60"/></Field>
   <Field label="Nom de l'équipement"><Inp value={f.nom} onChange={e=>setF({...f,nom:e.target.value})} placeholder="ex: Transformateur HT/BT"/></Field>

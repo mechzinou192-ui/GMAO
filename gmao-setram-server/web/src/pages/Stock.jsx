@@ -46,7 +46,7 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
    {liste.map(p=>{
     const under=p.stock<p.min;
     return (<tr key={p.code} onClick={()=>onOpenPiece(p)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/40">
-     <td className="py-1.5 text-sky-400">{p.code}</td><td>{p.nom}</td>
+     <td className="py-1.5 text-sky-400">{p.code}</td><td>{p.nom}{p.obsolescence?.obsolete && <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-700 text-amber-50" title={p.obsolescence.motif||"Pièce obsolète"} data-testid="badge-obsolete">Obsolète</span>}</td>
      <td className="text-xs text-slate-400">{p.fourn1.nom}<br/>{p.fourn1.tel}</td>
      <td>{p.prix.toLocaleString()} DA</td>
      <td className={under?"text-rose-400 font-semibold":""}>{p.stock}{under && <div className="flex items-center gap-1 text-rose-400 text-xs font-normal">{I.alert} Sous le seuil min</div>}</td>
@@ -135,11 +135,12 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
  </div>);
 }
 
-export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],onSubmit}){
+export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],modele=null,onSubmit}){
  const isEdit=mode==="edit";
- const cat=isEdit?piece.categorie:categorie;
+ const cat=isEdit?piece.categorie:(modele?modele.categorie:categorie);
  const e0={nom:"",tel:"",email:""};
  const [f,setF]=useState(isEdit?{nom:piece.nom,codeArt:piece.codeArt||"",ref:piece.ref,serie:piece.serie,prix:piece.prix,stock:piece.stock,min:piece.min,max:piece.max,constructeur:{...piece.constructeur},fourn1:{...piece.fourn1},fourn2:{...piece.fourn2}}
+  :modele?{nom:modele.nom,codeArt:"",ref:"",serie:"",prix:modele.prix||0,stock:0,min:modele.min||0,max:modele.max||0,constructeur:{nom:"",contact:"",tel:"",email:"",...modele.constructeur},fourn1:{...e0,...modele.fourn1},fourn2:{...e0,...modele.fourn2}}   // remplaçant : copie de la pièce remplacée, sans référence ni n° de série ni stock
   :{nom:"",codeArt:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
  const [err,setErr]=useState("");
  const set=(k,v)=>setF(x=>({...x,[k]:v}));
@@ -154,6 +155,7 @@ export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,p
   onSubmit({mode,code:isEdit?piece.code:null,data:{...f,codeArt:normaliserCodeArt(f.codeArt),nom:f.nom.trim(),categorie:cat}});
  }
  return (<div>
+  {modele && <div className="text-xs text-amber-300 bg-amber-900/20 border border-amber-700 rounded-lg px-2 py-1.5 mb-2" data-testid="bandeau-remplacant">Pièce de remplacement de <b>{modele.code}</b> : données copiées — saisissez la <b>nouvelle référence</b> et corrigez le constructeur et les fournisseurs si ils changent. L'ancienne pièce sera marquée obsolète à l'enregistrement.</div>}
   <div className="text-xs text-slate-400">Catégorie : {cat}{isEdit && " — Code : "+piece.code}{!isEdit && " — le code sera généré automatiquement"}</div>
   <Field label="Nom / Désignation"><Inp value={f.nom} onChange={e=>set("nom",e.target.value)}/></Field>
   {actifCommun && <Field label="Code ART (facultatif — pièce commune à plusieurs unités)"><Inp value={f.codeArt} placeholder="ART-0001" onChange={e=>set("codeArt",e.target.value)} data-testid="code-art"/></Field>}
