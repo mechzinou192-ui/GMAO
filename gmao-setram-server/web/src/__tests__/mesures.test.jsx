@@ -15,6 +15,13 @@ test('conformité d’une mesure', () => {
   expect(critereTexte({ critere: 'fixe', attendue: '400', tolerance: '5', unite: 'V' })).toBe('400 V ± 5');
   expect(critereTexte({ critere: 'releve', valeur: '57' })).toBe('Relevé seul');
 });
+test('appareil utilisé : liste des appareils de l’unité, avertissement si étalonnage expiré', () => {
+  const appareils = [{ code: 'M-01', nom: 'Multimètre', statut: 'Conforme' }, { code: 'M-02', nom: 'Pince', statut: 'Expiré' }];
+  const onChange = vi.fn();
+  render(<AnnexeMesures appareils={appareils} mesures={[{ critere: 'releve' }]} onChange={onChange} />);
+  fireEvent.change(screen.getByLabelText('Appareil utilisé 1'), { target: { value: 'M-01 — Multimètre' } });
+  expect(onChange).toHaveBeenCalledWith([{ critere: 'releve', appareil: 'M-01 — Multimètre' }]);
+});
 test('annexe : ajout d’une ligne, et impression réservée au préventif', () => {
   const onChange = vi.fn();
   render(<AnnexeMesures mesures={[]} onChange={onChange} />);
