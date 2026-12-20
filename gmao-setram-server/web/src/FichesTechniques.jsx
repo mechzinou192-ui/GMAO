@@ -81,7 +81,16 @@ function FormObsolescence({ item, candidats, libelle, onEnregistrer, onAnnuler, 
   const o = item.obsolescence || {};
   const [f, setF] = useState({ date: o.date || new Date().toISOString().slice(0, 10), motif: o.motif || '', remplacePar: o.remplacePar || '', remplaceParTexte: o.remplaceParTexte || '' });
   const [err, setErr] = useState('');
-  const brouillon = () => ({ obsolete: true, date: f.date, motif: f.motif.trim(), remplacePar: f.remplacePar, remplaceParTexte: f.remplacePar ? '' : f.remplaceParTexte.trim() });
+  // Pièces : le remplaçant s'écrit directement (pas de liste). Un remplaçant déjà relié à une fiche (créé depuis celle-ci) reste relié tant que le texte n'est pas modifié.
+  const saisieLibre = libelle === 'Pièce';
+  const [texte, setTexte] = useState(o.remplaceParTexte || o.remplacePar || '');
+  const brouillon = () => {
+    if (saisieLibre) {
+      const t = texte.trim();
+      return { obsolete: true, date: f.date, motif: f.motif.trim(), remplacePar: t && t === o.remplacePar ? o.remplacePar : '', remplaceParTexte: t && t === o.remplacePar ? '' : t };
+    }
+    return { obsolete: true, date: f.date, motif: f.motif.trim(), remplacePar: f.remplacePar, remplaceParTexte: f.remplacePar ? '' : f.remplaceParTexte.trim() };
+  };
   const valider = () => {
     if (!f.motif.trim()) { setErr("Indiquez le motif de l'obsolescence."); return; }
     onEnregistrer(brouillon());
@@ -96,14 +105,19 @@ function FormObsolescence({ item, candidats, libelle, onEnregistrer, onAnnuler, 
         <label className="block text-xs text-slate-400">Date de déclaration
           <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className={champ} />
         </label>
-        <label className="block text-xs text-slate-400">{libelle} de remplacement
-          <select value={f.remplacePar} onChange={(e) => setF({ ...f, remplacePar: e.target.value })} className={champ} aria-label="Élément de remplacement">
-            <option value="">— Aucun / hors liste —</option>
-            {candidats.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.nom}</option>)}
-          </select>
-        </label>
+        {saisieLibre ? (
+          <label className="block text-xs text-slate-400">Pièce de remplacement
+            <input value={texte} onChange={(e) => setTexte(e.target.value)} className={champ} aria-label="Élément de remplacement" placeholder="ex : SKF 6205-2RS (référence ou désignation)" />
+          </label>
+        ) : (
+          <label className="block text-xs text-slate-400">{libelle} de remplacement
+            <select value={f.remplacePar} onChange={(e) => setF({ ...f, remplacePar: e.target.value })} className={champ} aria-label="Élément de remplacement">
+              <option value="">— Aucun / hors liste —</option>
+              {candidats.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.nom}</option>)}
+            </select>
+          </label>)}
       </div>
-      {!f.remplacePar && (
+      {!saisieLibre && !f.remplacePar && (
         <label className="block text-xs text-slate-400">Remplaçant hors liste (référence ou désignation, facultatif)
           <input value={f.remplaceParTexte} onChange={(e) => setF({ ...f, remplaceParTexte: e.target.value })} className={champ} placeholder="ex : SKF 6205-2RS (référence fabricant)" />
         </label>)}
