@@ -50,14 +50,15 @@ const apiReel = {
   demo: async () => { try { const r = await fetch('/api/demo', { credentials: 'same-origin' }); return r.ok ? await r.json() : null; } catch { return null; } },
   // pièces jointes (photos) d'une DI ou d'un BT
   listFiles: async (collection, recordId) => (await call('GET', `/files?collection=${collection}&recordId=${encodeURIComponent(recordId)}`)).files,
-  uploadFile: async (collection, recordId, blob, name) => {
+  // rubrique (pièces et équipements seulement) : 'fiche' (fiche technique) | 'obsolescence' (rapport) | 'remplacante' (nouvelle fiche)
+  uploadFile: async (collection, recordId, blob, name, rubrique) => {
     let r;
     try {
-      r = await fetch(`/api/files?collection=${collection}&recordId=${encodeURIComponent(recordId)}&name=${encodeURIComponent(name || 'photo.jpg')}`, {
+      r = await fetch(`/api/files?collection=${collection}&recordId=${encodeURIComponent(recordId)}&name=${encodeURIComponent(name || 'photo.jpg')}` + (rubrique ? `&rubrique=${rubrique}` : ''), {
         method: 'POST', credentials: 'same-origin', body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Requested-With': 'gmao' } });
     } catch { throw Object.assign(new Error('Serveur injoignable.'), { network: true }); }
     const json = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(json.error || 'Erreur ' + r.status), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error((json.error && json.error.message) || (typeof json.error === 'string' ? json.error : '') || 'Erreur ' + r.status), { status: r.status });
     return json;
   },
   deleteFile: (id) => call('DELETE', `/files/${id}`),
