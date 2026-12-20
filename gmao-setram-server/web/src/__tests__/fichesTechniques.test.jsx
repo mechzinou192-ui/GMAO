@@ -66,19 +66,18 @@ describe('FichesTechniques', () => {
     await waitFor(() => expect(api.deleteFile).toHaveBeenCalledWith('a'));
   });
 
-  it('déclarer obsolète : motif obligatoire, remplaçant choisi dans la liste (jamais la pièce elle-même)', async () => {
+  it('déclarer obsolète : motif obligatoire, remplaçant saisi directement (pas de liste)', async () => {
     const onObs = vi.fn();
     render(<FichesTechniques collection="pieces" libelle="Pièce" item={PIECE} tous={[PIECE, AUTRE, { code: 'P-ALG-003', nom: 'Déjà obsolète', obsolescence: { obsolete: true } }]} onObsolescence={onObs} />);
     fireEvent.click(await screen.findByText('Déclarer obsolète'));
     fireEvent.click(screen.getByText("Enregistrer l'obsolescence"));
     expect(screen.getByRole('alert').textContent).toContain('motif');
     expect(onObs).not.toHaveBeenCalled();
-    const options = [...screen.getByLabelText('Élément de remplacement').querySelectorAll('option')].map((o) => o.value);
-    expect(options).toEqual(['', 'P-ALG-002']);
-    fireEvent.change(screen.getByLabelText('Élément de remplacement'), { target: { value: 'P-ALG-002' } });
+    expect(screen.getByLabelText('Élément de remplacement').tagName).toBe('INPUT');   // pièce : saisie directe, pas de liste déroulante
+    fireEvent.change(screen.getByLabelText('Élément de remplacement'), { target: { value: 'SKF 6205-2RS' } });
     fireEvent.change(screen.getByPlaceholderText(/fin de fabrication/), { target: { value: 'Fin de fabrication' } });
     fireEvent.click(screen.getByText("Enregistrer l'obsolescence"));
-    expect(onObs).toHaveBeenCalledWith(expect.objectContaining({ obsolete: true, motif: 'Fin de fabrication', remplacePar: 'P-ALG-002', remplaceParTexte: '' }));
+    expect(onObs).toHaveBeenCalledWith(expect.objectContaining({ obsolete: true, motif: 'Fin de fabrication', remplacePar: '', remplaceParTexte: 'SKF 6205-2RS' }));
   });
 
   it('pièce obsolète : motif, remplaçant cliquable, rapport d\'obsolescence et nouvelle fiche dans leurs rubriques', async () => {
