@@ -16,6 +16,8 @@ import { PERIODES_LISTE } from './lib/dates.js';
 import { congeAt } from './lib/jours.js';
 import { enfantsDe, trouverNoeud, normaliserEquipement, champsNoeud, nomComposeNoeud } from '../../server/src/arbre-core.js';
 import { interDuSysteme } from './lib/equipes.js';
+import { ARTICLES_COMMUNS } from './lib/fonctionnalites.js';
+import { normaliserCodeArt, erreurCodeArt } from './lib/articlesCommuns.js';
 
 export const MAX_LIGNES = 100000;      // par feuille (même valeur par défaut que le serveur : IMPORT_MAX_LIGNES)
 export const MAX_ENVOI_MO = 100;       // taille maximale de l'envoi au serveur (IMPORT_MAX_MO)
@@ -148,6 +150,7 @@ export const FEUILLES = [
       C('cat', 'Catégorie', 'Pièce', { req: true, t: 'choix' }),
       C('nom', 'Désignation', 'Fusible 10A', { req: true }),
       C('ref', 'Référence', 'FUS-10A'), C('serie', 'N° de série', ''),
+      ...(ARTICLES_COMMUNS ? [C('codeArt', 'Code ART', '', { alias: ['code art (facultatif)', 'art'] })] : []),   // pièce commune à plusieurs unités (facultatif)
       C('prix', 'Prix unitaire (DA)', '120', { t: 'num' }),
       C('stock', 'Stock actuel', '50', { t: 'num' }), C('min', 'Seuil min', '10', { t: 'num' }), C('max', 'Seuil max', '100', { t: 'num' }),
       C('c_nom', 'Constructeur', ''), C('c_contact', 'Contact constructeur', ''), C('c_tel', 'Tél. constructeur', ''), C('c_email', 'Email constructeur', ''),
@@ -787,7 +790,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
     const lignes = lire(def, lecture.feuilles.pieces); s.lignes = lecture.feuilles.pieces.lignes.length;
     const parCode = new Map(ctx.pieces.map((p) => [p.code, p]));
     const parNom = indexer(ctx.pieces, (p) => `${p.unit || ''}|${p.categorie}|${norm(p.nom)}|${norm(p.ref)}`);   // magasin par unité
-    const explicites = new Set();
+    const explicites = new Set(), artsVus = new Map();
     for (const { ligne, v } of lignes) {
       if (v.min !== undefined && v.max !== undefined && v.max < v.min) { err(def.nom, ligne, 'Seuil max', 'doit être supérieur ou égal au seuil min'); continue; }
       let ex = null; const code = v.code ? v.code.toUpperCase() : '';
@@ -799,8 +802,16 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
         if (ex.categorie !== v.cat) { err(def.nom, ligne, 'Catégorie', `l'article ${code} est de catégorie « ${ex.categorie} »`); continue; }
         if (ex.unit && ex.unit !== v.unite) { err(def.nom, ligne, 'Unité', `l'article ${code} appartient au magasin de ${ex.unit} : un article ne change pas d'unité (laissez le code vide pour le créer dans le magasin de ${v.unite})`); continue; }
       } else ex = prendre(parNom, `${v.unite}|${v.cat}|${norm(v.nom)}|${norm(v.ref)}`);
+      const codeArt = normaliserCodeArt(v.codeArt);
+      if (codeArt) {
+        const eArt = erreurCodeArt(codeArt);
+        if (eArt) { err(def.nom, ligne, 'Code ART', eArt); continue; }
+        const autre = ctx.pieces.find((p) => p.unit === v.unite && normaliserCodeArt(p.codeArt) === codeArt && p.code !== ex?.code) || artsVus.get(`${v.unite}|${codeArt}`);
+        if (autre) { err(def.nom, ligne, 'Code ART', `« ${codeArt} » est déjà utilisé dans le magasin de ${v.unite}${autre.code ? ' par ' + autre.code : ' (autre ligne de la feuille)'}`); continue; }
+        artsVus.set(`${v.unite}|${codeArt}`, { code: ex?.code || '' });
+      }
       const sous = (p) => { const o = {}; ['nom', 'contact', 'tel', 'email'].forEach((k) => { if (v[`${p}_${k}`]) o[k] = v[`${p}_${k}`]; }); return o; };
-      const champs = { nom: v.nom, ...(v.ref ? { ref: v.ref } : {}), ...(v.serie ? { serie: v.serie } : {}), ...(v.prix !== undefined ? { prix: v.prix } : {}),
+      const champs = { nom: v.nom, ...(codeArt ? { codeArt } : {}), ...(v.ref ? { ref: v.ref } : {}), ...(v.serie ? { serie: v.serie } : {}), ...(v.prix !== undefined ? { prix: v.prix } : {}),
         ...(v.min !== undefined ? { min: v.min } : {}), ...(v.max !== undefined ? { max: v.max } : {}) };
       if (ex) {
         if (maj) {
@@ -813,7 +824,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
           s.existants++;
         }
       } else {
-        const data = { unit: v.unite, nom: v.nom, ref: v.ref || '', serie: v.serie || '', prix: v.prix ?? 0, stock: v.stock ?? 0, min: v.min ?? 0, max: v.max ?? 0, categorie: v.cat,
+        const data = { unit: v.unite, nom: v.nom, ...(codeArt ? { codeArt } : {}), ref: v.ref || '', serie: v.serie || '', prix: v.prix ?? 0, stock: v.stock ?? 0, min: v.min ?? 0, max: v.max ?? 0, categorie: v.cat,
           constructeur: { nom: '', contact: '', tel: '', email: '', ...sous('c') }, fourn1: { nom: '', tel: '', email: '', ...sous('f1') }, fourn2: { nom: '', tel: '', email: '', ...sous('f2') },
           mouvements: (v.stock ?? 0) > 0 ? [{ date: aujourdhui, qte: v.stock, type: 'Achat' }] : [] };
         const rec = { id: null, unit: v.unite, system: null, data, variant: { Pièce: 'P', Outillage: 'O', Consommable: 'C' }[v.cat] };
