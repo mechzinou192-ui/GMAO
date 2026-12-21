@@ -12,6 +12,17 @@ const logoValide = (l) => typeof l === 'string' && l.length <= 700000 && l.start
 // Nom de police : lettres (toutes langues), chiffres, espace . _ + - ; ni guillemet, ni antislash, ni point-virgule (injection CSS impossible)
 export const nomPoliceValide = (n) => typeof n === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(n) && n === n.trim();
 
+// Charte des exports Excel : null = charte SETRAM d'origine
+const COULEURS = ['principal', 'bordure', 'alterne', 'soustitre'];
+const texte = (t, max) => typeof t === 'string' && t.length <= max && !/[\u0000-\u001f]/.test(t);
+function charteValide(c) {
+  if (c === null) return true;
+  if (typeof c !== 'object' || Array.isArray(c)) return false;
+  return Object.entries(c).every(([k, v]) => (COULEURS.includes(k) ? /^#[0-9a-fA-F]{6}$/.test(v)
+    : k === 'reference' ? texte(v, 120) : k === 'suffixe' ? texte(v, 60)
+      : k === 'orientation' ? v === 'portrait' || v === 'landscape' : k === 'date' && typeof v === 'boolean'));
+}
+
 const MAX_POLICE = 3 * 1024 * 1024;
 // Format reconnu au contenu du fichier (pas à son extension)
 export function formatPolice(buf) {
@@ -29,9 +40,9 @@ export const personnalisationRouter = express.Router();
 
 personnalisationRouter.get('/', async (req, res, next) => {
   try {
-    const { rows } = await q('SELECT logo, police FROM personnalisation WHERE id = 1');
+    const { rows } = await q('SELECT logo, police, excel FROM personnalisation WHERE id = 1');
     const p = await q('SELECT id, nom, format, taille FROM polices_perso ORDER BY lower(nom)');
-    res.json({ logo: rows[0]?.logo || null, police: rows[0]?.police || null, polices: p.rows, demo: !!config.demo });
+    res.json({ logo: rows[0]?.logo || null, police: rows[0]?.police || null, excel: rows[0]?.excel || null, polices: p.rows, demo: !!config.demo });
   } catch (e) { next(e); }
 });
 
@@ -41,11 +52,16 @@ personnalisationRouter.put('/', authRequired, superAdminRequired, mustNotChangeP
   const { logo = null, police = null } = req.body || {};
   if (logo !== null && !logoValide(logo)) return res.status(400).json({ error: 'Logo invalide ou trop volumineux (image PNG attendue).' });
   if (police !== null && !nomPoliceValide(police)) return res.status(400).json({ error: 'Nom de police invalide (lettres, chiffres, espaces, . _ + - ; 60 caractères maximum).' });
+  const { excel } = req.body || {};
+  if (excel !== undefined && !charteValide(excel)) return res.status(400).json({ error: 'Charte Excel invalide.' });
   try {
     await q(`INSERT INTO personnalisation (id, logo, police, updated_by) VALUES (1, $1, $2, $3)
              ON CONFLICT (id) DO UPDATE SET logo = $1, police = $2, updated_by = $3, updated_at = now()`, [logo, police, req.user.id]);
     await audit(req, 'personnalisation', { detail: { police, logo: logo ? 'personnalisé' : 'origine' } });
-    res.json({ logo, police, demo: false });
+    // « excel » absent de la demande : la charte enregistrée est conservée
+    if (excel !== undefined) await q('UPDATE personnalisation SET excel = $1 WHERE id = 1', [excel === null ? null : JSON.stringify(excel)]);
+    const c = await q('SELECT excel FROM personnalisation WHERE id = 1');
+    res.json({ logo, police, excel: c.rows[0]?.excel || null, demo: false });
   } catch (e) { next(e); }
 });
 
