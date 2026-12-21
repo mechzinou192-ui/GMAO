@@ -15,6 +15,7 @@ import { dataRouter } from './records.js';
 import { importRouter } from './importer.js';
 import { reinitRouter } from './reinitialisation.js';
 import { filesRouter, MAX_FILE_BYTES } from './files.js';
+import { personnalisationRouter } from './personnalisation.js';
 import { certificatsRouter } from './certificats.js';
 import { demarrerTacheControles } from './controles.js';
 import { initDemo, comptesPublics } from './demo/seed.js';
@@ -76,6 +77,7 @@ export function buildApp(opts = {}) {
     (config.demo && req.method !== 'GET' ? res.status(403).json({ error: 'Désactivé dans la version de démonstration.' }) : next()));
   app.get('/api/config', authRequired, (req, res) => res.json({ units: config.units, import: { maxLignes: config.importMaxLignes, maxMo: config.importMaxMo } }));
   app.use('/api/auth', authRouter);
+  app.use('/api/personnalisation', personnalisationRouter);
   app.use('/api/users', authRequired, mustNotChangePw, usersRouter);          // super admin, ou admin UO qui en a la main (voir users.js)
   app.use('/api/notifications', authRequired, mustNotChangePw, notificationsRouter);
   app.use('/api/data', authRequired, mustNotChangePw, dataRouter);
