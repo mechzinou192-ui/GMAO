@@ -1934,3 +1934,13 @@ test('personnalisation : police système libre, polices ajoutées (fichier), sup
   assert.deepEqual(apres.polices, []);
   assert.equal((await fetch(base + `/personnalisation/polices/${police.id}/fichier`)).status, 404);
 });
+
+test('personnalisation : charte Excel enregistrée, conservée, refusée si invalide', async () => {
+  const excel = { principal: '#112233', reference: 'REF-1', date: false };
+  assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: null, excel })).status, 200);
+  assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: 'Arial' })).status, 200);
+  assert.deepEqual((await anon.call('GET', '/personnalisation')).body.excel, excel);
+  assert.equal((await admin.call('PUT', '/personnalisation', { excel: { principal: 'rouge' } })).status, 400);
+  assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: null, excel: null })).status, 200);
+  assert.equal((await anon.call('GET', '/personnalisation')).body.excel, null);
+});
