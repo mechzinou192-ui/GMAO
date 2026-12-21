@@ -645,6 +645,31 @@ describe('application complète en mode site statique', () => {
     expect(screen.getByTestId('sdf-' + nouveau.code).querySelector('[data-testid="col-part"]').textContent).toBe(pourcent(ind2.parAction[nouveau.code].part, 1));
   });
 
+  it('sûreté de fonctionnement : filtre « du … au … » sur la date du rapport, indicateurs recalculés', async () => {
+    await seConnecter('Ingénieur SDF');
+    onglet(/Sûreté de fonctionnement/);
+    await screen.findByTestId('sdf-page');
+    const actions = Object.values(apiSite._etat().records.sdf).map((r) => r.data).sort((a, b) => a.dateRapport.localeCompare(b.dateRapport));
+    expect(screen.getAllByTestId(/^sdf-SDF/)).toHaveLength(actions.length);
+    // période : de la 2e à la 4e action (par date de rapport), bornes comprises
+    const du = actions[1].dateRapport, au = actions[3].dateRapport;
+    const dans = actions.filter((a) => a.dateRapport >= du && a.dateRapport <= au);
+    fireEvent.change(screen.getByLabelText('Rapports du'), { target: { value: du } });
+    fireEvent.change(screen.getByLabelText('Rapports au'), { target: { value: au } });
+    await waitFor(() => expect(screen.getAllByTestId(/^sdf-SDF/)).toHaveLength(dans.length));
+    expect(screen.getAllByTestId(/^sdf-SDF/).map((tr) => tr.getAttribute('data-testid')).sort()).toEqual(dans.map((a) => 'sdf-' + a.code).sort());
+    const ind = indicateursSdf(dans, '');
+    expect(screen.getByText('Taux de clôture (clôturées / totales)').parentElement.textContent).toContain(pourcent(ind.tauxCloture));
+    const cl = dans.find((a) => a.etat === 'Clôturée');
+    if (cl) expect(screen.getByTestId('sdf-' + cl.code).querySelector('[data-testid="col-part"]').textContent).toBe(pourcent(ind.parAction[cl.code].part, 1));
+    // période sans rapport
+    fireEvent.change(screen.getByLabelText('Rapports du'), { target: { value: '2000-01-01' } });
+    fireEvent.change(screen.getByLabelText('Rapports au'), { target: { value: '2000-12-31' } });
+    await screen.findByText('Aucune action sur cette période.');
+    fireEvent.click(screen.getByText('Effacer les dates'));
+    await waitFor(() => expect(screen.getAllByTestId(/^sdf-SDF/)).toHaveLength(actions.length));
+  });
+
   it('sûreté de fonctionnement : les autres profils (administrateur UO) consultent sans créer ni modifier', async () => {
     await seConnecter('Responsable maintenance');
     onglet(/Sûreté de fonctionnement/);
