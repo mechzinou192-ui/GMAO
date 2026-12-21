@@ -1897,3 +1897,40 @@ test('sûreté de fonctionnement (SDF) : seul l\'ingénieur SDF de l\'unité éc
   assert.equal((await ing.call('DELETE', `/data/sdf/${code}`)).status, 200);
   assert.equal((await download(ing, f.body.id)).status, 404);
 });
+
+test('personnalisation : police système libre, polices ajoutées (fichier), suppression', async () => {
+  const hdr = (c) => ({ 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'gmao', Cookie: c.cookie });
+  const envoyer = (c, nom, corps) => fetch(base + '/personnalisation/polices?nom=' + encodeURIComponent(nom), { method: 'POST', headers: hdr(c), body: corps });
+  const WOFF2 = Buffer.concat([Buffer.from('wOF2'), Buffer.alloc(40, 1)]);
+  await admin.call('POST', '/users', { id: 'p.police', nom: 'P. Police', role: 'Chargé système', password: 'Police2026motdepasse', droits: { Alger: { systems: ['CFO'], volets: [0] } } });
+  const simple = new Client();
+  await q("UPDATE users SET must_change_pw = false WHERE id = 'p.police'");
+  await simple.call('POST', '/auth/login', { id: 'p.police', password: 'Police2026motdepasse' });   // compte non super administrateur
+  // une police système quelconque est acceptée ; un nom piégé (guillemet, point-virgule) est refusé
+  assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: 'Segoe UI' })).status, 200);
+  assert.equal((await admin.call('GET', '/personnalisation')).body.police, 'Segoe UI');
+  assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: 'x"};body{display:none' })).status, 400);
+  // ajout : réservé au super administrateur, format reconnu au contenu, nom unique
+  assert.equal((await envoyer(simple, 'Ma Police', WOFF2)).status, 403);
+  assert.equal((await envoyer(admin, 'Ma Police', Buffer.from('pas une police du tout'))).status, 400);
+  assert.equal((await envoyer(admin, 'a;b', WOFF2)).status, 400);
+  const ok = await envoyer(admin, 'Ma Police', WOFF2);
+  assert.equal(ok.status, 201);
+  const { police } = await ok.json();
+  assert.equal((await envoyer(admin, 'Ma Police', WOFF2)).status, 409);
+  // liste et fichier publics (écran de connexion), servis avec le bon type
+  const liste = (await anon.call('GET', '/personnalisation')).body.polices;
+  assert.deepEqual(liste.map((p) => p.nom), ['Ma Police']);
+  const f = await fetch(base + `/personnalisation/polices/${police.id}/fichier`);
+  assert.equal(f.status, 200);
+  assert.equal(f.headers.get('content-type'), 'font/woff2');
+  assert.deepEqual(Buffer.from(await f.arrayBuffer()), WOFF2);
+  // supprimer la police active remet la police d'origine
+  assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: 'Ma Police' })).status, 200);
+  assert.equal((await simple.call('DELETE', `/personnalisation/polices/${police.id}`)).status, 403);
+  assert.equal((await admin.call('DELETE', `/personnalisation/polices/${police.id}`)).status, 200);
+  const apres = (await anon.call('GET', '/personnalisation')).body;
+  assert.equal(apres.police, null);
+  assert.deepEqual(apres.polices, []);
+  assert.equal((await fetch(base + `/personnalisation/polices/${police.id}/fichier`)).status, 404);
+});
