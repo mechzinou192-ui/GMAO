@@ -1,20 +1,37 @@
 // Logo et police de l'application. Lecture publique (écran de connexion), écriture réservée au super administrateur.
+// La police peut être : une police intégrée, n'importe quelle police système (nom libre), ou une police ajoutée (fichier envoyé).
 import express from 'express';
 import { q, audit } from './db.js';
 import { config } from './config.js';
 import { authRequired, superAdminRequired, mustNotChangePw } from './auth.js';
 
-const POLICES = ['Montserrat', 'Poppins', 'Roboto', 'Arial'];
 const PREFIXE = 'data:image/png;base64,';
 const logoValide = (l) => typeof l === 'string' && l.length <= 700000 && l.startsWith(PREFIXE)
   && /^[A-Za-z0-9+/]+={0,2}$/.test(l.slice(PREFIXE.length)) && l.slice(PREFIXE.length).startsWith('iVBORw0KGgo');
+
+// Nom de police : lettres (toutes langues), chiffres, espace . _ + - ; ni guillemet, ni antislash, ni point-virgule (injection CSS impossible)
+export const nomPoliceValide = (n) => typeof n === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(n) && n === n.trim();
+
+const MAX_POLICE = 3 * 1024 * 1024;
+// Format reconnu au contenu du fichier (pas à son extension)
+export function formatPolice(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  const sig = buf.subarray(0, 4).toString('latin1');
+  if (sig === 'wOF2') return { format: 'woff2', mime: 'font/woff2' };
+  if (sig === 'wOFF') return { format: 'woff', mime: 'font/woff' };
+  if (sig === 'OTTO') return { format: 'opentype', mime: 'font/otf' };
+  if (sig === '\u0000\u0001\u0000\u0000' || sig === 'true') return { format: 'truetype', mime: 'font/ttf' };
+  return null;
+}
+const MIMES = { woff2: 'font/woff2', woff: 'font/woff', opentype: 'font/otf', truetype: 'font/ttf' };
 
 export const personnalisationRouter = express.Router();
 
 personnalisationRouter.get('/', async (req, res, next) => {
   try {
     const { rows } = await q('SELECT logo, police FROM personnalisation WHERE id = 1');
-    res.json({ logo: rows[0]?.logo || null, police: rows[0]?.police || null, demo: !!config.demo });
+    const p = await q('SELECT id, nom, format, taille FROM polices_perso ORDER BY lower(nom)');
+    res.json({ logo: rows[0]?.logo || null, police: rows[0]?.police || null, polices: p.rows, demo: !!config.demo });
   } catch (e) { next(e); }
 });
 
@@ -23,11 +40,53 @@ personnalisationRouter.put('/', authRequired, superAdminRequired, mustNotChangeP
   if (config.demo) return res.status(403).json({ error: 'Désactivé dans la version de démonstration.' });
   const { logo = null, police = null } = req.body || {};
   if (logo !== null && !logoValide(logo)) return res.status(400).json({ error: 'Logo invalide ou trop volumineux (image PNG attendue).' });
-  if (police !== null && !POLICES.includes(police)) return res.status(400).json({ error: 'Police inconnue.' });
+  if (police !== null && !nomPoliceValide(police)) return res.status(400).json({ error: 'Nom de police invalide (lettres, chiffres, espaces, . _ + - ; 60 caractères maximum).' });
   try {
     await q(`INSERT INTO personnalisation (id, logo, police, updated_by) VALUES (1, $1, $2, $3)
              ON CONFLICT (id) DO UPDATE SET logo = $1, police = $2, updated_by = $3, updated_at = now()`, [logo, police, req.user.id]);
     await audit(req, 'personnalisation', { detail: { police, logo: logo ? 'personnalisé' : 'origine' } });
     res.json({ logo, police, demo: false });
+  } catch (e) { next(e); }
+});
+
+// Fichier d'une police ajoutée (public : nécessaire dès l'écran de connexion)
+personnalisationRouter.get('/polices/:id/fichier', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(404).end();
+    const { rows } = await q('SELECT format, data FROM polices_perso WHERE id = $1', [id]);
+    if (!rows[0]) return res.status(404).end();
+    res.set('Content-Type', MIMES[rows[0].format]).set('Cache-Control', 'public, max-age=86400').send(Buffer.from(rows[0].data));
+  } catch (e) { next(e); }
+});
+
+// Ajout d'une police : corps binaire brut (woff2, woff, ttf, otf), nom dans ?nom=
+personnalisationRouter.post('/polices', authRequired, superAdminRequired, mustNotChangePw,
+  express.raw({ type: () => true, limit: MAX_POLICE }), async (req, res, next) => {
+    if (config.demo) return res.status(403).json({ error: 'Désactivé dans la version de démonstration.' });
+    const nom = typeof req.query.nom === 'string' ? req.query.nom.trim() : '';
+    if (!nomPoliceValide(nom)) return res.status(400).json({ error: 'Nom de police invalide (lettres, chiffres, espaces, . _ + - ; 60 caractères maximum).' });
+    const f = formatPolice(req.body);
+    if (!f) return res.status(400).json({ error: 'Fichier de police non reconnu (formats acceptés : WOFF2, WOFF, TTF, OTF).' });
+    try {
+      const r = await q(`INSERT INTO polices_perso (nom, format, data, taille, created_by) VALUES ($1,$2,$3,$4,$5)
+                         ON CONFLICT (nom) DO NOTHING RETURNING id, nom, format, taille`, [nom, f.format, req.body, req.body.length, req.user.id]);
+      if (!r.rows[0]) return res.status(409).json({ error: 'Une police portant ce nom existe déjà.' });
+      await audit(req, 'police.ajout', { detail: { nom, format: f.format, taille: req.body.length } });
+      res.status(201).json({ police: r.rows[0] });
+    } catch (e) { next(e); }
+  });
+
+personnalisationRouter.delete('/polices/:id', authRequired, superAdminRequired, mustNotChangePw, async (req, res, next) => {
+  if (config.demo) return res.status(403).json({ error: 'Désactivé dans la version de démonstration.' });
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(404).json({ error: 'Police introuvable.' });
+    const r = await q('DELETE FROM polices_perso WHERE id = $1 RETURNING nom', [id]);
+    if (!r.rows[0]) return res.status(404).json({ error: 'Police introuvable.' });
+    // si c'était la police active, retour à la police d'origine
+    await q('UPDATE personnalisation SET police = NULL, updated_at = now() WHERE id = 1 AND police = $1', [r.rows[0].nom]);
+    await audit(req, 'police.suppression', { detail: { nom: r.rows[0].nom } });
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
