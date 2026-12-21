@@ -82,11 +82,12 @@ function FicheAction({r,peutEcrire,userId,aujourdhui,onSave,onSupprimer,onFermer
 
 export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouvert,setOuvert,onSave,onCreer,onSupprimer}){
  const peutEcrire=role==="ingenieur"||sa;
- const [fUnite,setFUnite]=useState(""); const [fEtat,setFEtat]=useState(""); const [fAnnee,setFAnnee]=useState("");
+ const [fUnite,setFUnite]=useState(""); const [fEtat,setFEtat]=useState(""); const [fAnnee,setFAnnee]=useState(""); const [fDu,setFDu]=useState(""); const [fAu,setFAu]=useState("");
  const [nouveau,setNouveau]=useState(null); const [fichiers,setFichiers]=useState([]); const [err,setErr]=useState(""); const [envoi,setEnvoi]=useState(false);
  const unites=useMemo(()=>[...new Set(actions.map(a=>a.unit))].sort(),[actions]);
  const annees=useMemo(()=>[...new Set(actions.map(a=>String(a.dateRapport||"").slice(0,4)).filter(Boolean))].sort().reverse(),[actions]);
- const base=actions.filter(a=>(!fUnite||a.unit===fUnite)&&(!fAnnee||String(a.dateRapport).slice(0,4)===fAnnee));
+ // filtre « du … au … » sur la date du rapport (bornes comprises) ; les indicateurs portent sur les actions retenues
+ const base=actions.filter(a=>(!fUnite||a.unit===fUnite)&&(!fAnnee||String(a.dateRapport).slice(0,4)===fAnnee)&&(!fDu||a.dateRapport>=fDu)&&(!fAu||a.dateRapport<=fAu));
  const ind=useMemo(()=>indicateursSdf(base,aujourdhui),[base,aujourdhui]);
  const liste=base.filter(a=>!fEtat||a.etat===fEtat).sort((a,b)=>String(b.dateRapport).localeCompare(String(a.dateRapport))||String(b.code).localeCompare(String(a.code)));
  const courant=ouvert&&actions.find(a=>a.code===ouvert);
@@ -121,10 +122,13 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
      <select aria-label="Filtrer par unité" value={fUnite} onChange={e=>setFUnite(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Toutes les unités</option>{unites.map(u=><option key={u}>{u}</option>)}</select>
      <select aria-label="Filtrer par année du rapport" value={fAnnee} onChange={e=>setFAnnee(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Toutes les années</option>{annees.map(a=><option key={a}>{a}</option>)}</select>
      <select aria-label="Filtrer par état" value={fEtat} onChange={e=>setFEtat(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Tous les états</option>{ETATS_SDF.map(x=><option key={x}>{x}</option>)}</select>
+     <label className="flex items-center gap-1 text-xs text-slate-400">Rapports du<input type="date" aria-label="Rapports du" value={fDu} max={fAu||undefined} onChange={e=>setFDu(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"/></label>
+     <label className="flex items-center gap-1 text-xs text-slate-400">au<input type="date" aria-label="Rapports au" value={fAu} min={fDu||undefined} onChange={e=>setFAu(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"/></label>
+     {(fDu||fAu)&&<button type="button" className="text-xs text-sky-400 underline" onClick={()=>{setFDu("");setFAu("");}}>Effacer les dates</button>}
      {peutEcrire&&unitesSdf.length>0&&<Btn onClick={()=>{setNouveau(vide()); setFichiers([]); setErr("");}}><span className="flex items-center gap-1">{I.plus} Nouvelle action</span></Btn>}
     </div>
    </div>
-   {liste.length===0?<div className="text-xs text-slate-500">Aucune action.</div>:
+   {liste.length===0?<div className="text-xs text-slate-500">Aucune action{(fDu||fAu)?" sur cette période":""}.</div>:
    <div className="overflow-x-auto"><table className="w-full text-xs">
     <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Unité</th><th>Date rapport</th><th>Problème détecté</th><th>Action proposée</th><th>Responsable</th><th>Échéance</th><th>Date action</th><th>Clôture</th><th>Traitement</th><th>Part durée totale</th><th>Réactivité</th><th>État</th><th>Fichiers</th></tr></thead>
     <tbody>{liste.map(a=>{const x=ind.parAction[a.code]||{};
