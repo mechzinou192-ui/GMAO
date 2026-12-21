@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## Personnalisation
+- Administration › Personnalisation : logo et police (super administrateur). Migration 016.
+
 ## Filtres d’en-tête façon Excel et recherche des DI
 - Tri et filtre par colonne : OT correctifs et préventifs, DI, magasin, planning préventif. L’export suit les filtres.
 - Barre de recherche dans les DI.
