@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## Filtres d’en-tête façon Excel et recherche des DI
+- Tri et filtre par colonne : OT correctifs et préventifs, DI, magasin, planning préventif. L’export suit les filtres.
+- Barre de recherche dans les DI.
+
 ## Export Excel : Rapports d'activité, Validation, Sûreté de fonctionnement
 - Bouton « Exporter Excel » sur les trois volets (charte SETRAM, comme les autres volets).
 - Rapports d'activité et SDF : l'export suit les filtres affichés. Validation : une feuille par liste visible.
