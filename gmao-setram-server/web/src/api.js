@@ -36,6 +36,8 @@ const apiReel = {
   login: (id, password, remember) => call('POST', '/auth/login', { id, password, remember }),
   logout: () => call('POST', '/auth/logout'),
   me: () => call('GET', '/auth/me'),
+  personnalisation: () => call('GET', '/personnalisation'),
+  enregistrerPersonnalisation: (body) => call('PUT', '/personnalisation', body),
   changePassword: (current, next) => call('POST', '/auth/change-password', { current, next }),
 
   list: (collection, since, opts = {}) =>

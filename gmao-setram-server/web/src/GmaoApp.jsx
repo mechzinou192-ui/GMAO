@@ -2,7 +2,7 @@
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
 import React,{useState,useEffect,useRef,useMemo} from "react";
 import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF} from "./constantes.js";
-import {XL_LOGO} from "./excel.js";
+import {Logo} from "./ui/Logo.jsx";
 import {ajouterReleve,dernier,etatPlanCompteur,isCompteurPlan} from "./lib/compteurs.js";
 import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
 import {CDC_ETATS,CONTRAT_SEUIL_MOIS,HAB_SEUIL_MOIS,contratInfo,habListe} from "./lib/echeances.js";
@@ -737,7 +737,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  <div className="gm-app min-h-screen flex flex-col" style={{paddingTop:"env(safe-area-inset-top,0px)",paddingBottom:"env(safe-area-inset-bottom,0px)"}}>
   <header className="gm-top">
    <button onClick={()=>setSidebar(s=>!s)} className="gm-icon-btn" aria-label="Menu" data-testid="menu-bouton">{I.menu}</button>
-   <button className="gm-brand" onClick={()=>allerA(ACCUEIL)} title="Accueil"><img src={XL_LOGO} alt="SETRAM"/><span className="gm-brand-app hidden sm:flex">GMAO<small>Gestion de la maintenance</small></span></button>
+   <button className="gm-brand" onClick={()=>allerA(ACCUEIL)} title="Accueil"><Logo alt="SETRAM"/><span className="gm-brand-app hidden sm:flex">GMAO<small>Gestion de la maintenance</small></span></button>
    <div className="flex-1"/>
    <label className="gm-unit hidden md:flex" title="Unité opérationnelle">{I.pin}
     <select value={unit} onChange={e=>setUnit(e.target.value)} aria-label="Unité opérationnelle">{unitsOk.map(u=><option key={u}>{u}</option>)}</select>
