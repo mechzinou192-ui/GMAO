@@ -36,6 +36,8 @@ export const COLLECTIONS = {
   organismes:   { volet: 8, shared: true, readVolets: [8, 6] },
   // rapports d'activité maintenance des UO (volet 7) : préparés par l'UO, revus et validés par la DG
   rapports:     { volet: 7, readVolets: [7], writeVolets: [7] },
+  // sûreté de fonctionnement (volet 9) : actions de maintenance issues des rapports de l'ingénieur SDF de l'unité
+  sdf:          { volet: 9, readVolets: [9], writeVolets: [9] },
   // charge mensuelle du rapport d'activité (RAM) saisie par unité et par mois : sert au taux d'efficience (Indicateurs → Ressources humaines)
   charge_ram:   { volet: 6, readVolets: [6] },
   // seuils des indicateurs et échelles AMDEC : lus par tous, modifiables par le super administrateur seul (contrôle dans profils-core.js)

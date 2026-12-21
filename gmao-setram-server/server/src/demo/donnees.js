@@ -24,7 +24,7 @@ export function genererDemo(now = new Date(), graine = 2026) {
   const ajoutH = (off, h, m, plusH) => { const t = off * 24 * 60 + h * 60 + m + Math.round(plusH * 60); const o = Math.floor(t / 1440), r = t - o * 1440; return horo(o, Math.floor(r / 60), r % 60); };
   const annee = (off) => Number(jourDe(off).slice(0, 4));
 
-  const col = { equipements: [], intervenants: [], prestataires: [], organismes: [], mesures: [], controles: [], pieces: [], dis: [], bts: [], planning: [], compteurs_eq: [], rapports: [] };
+  const col = { equipements: [], intervenants: [], prestataires: [], organismes: [], mesures: [], controles: [], pieces: [], dis: [], bts: [], planning: [], compteurs_eq: [], rapports: [], sdf: [] };
   const compteurs = new Map();                          // 'nom|scope|annee' -> dernier numéro
   const suivant = (nom, scope, an) => { const k = `${nom}|${scope}|${an}`; const n = (compteurs.get(k) || 0) + 1; compteurs.set(k, n); return n; };
 
@@ -296,6 +296,23 @@ export function genererDemo(now = new Date(), graine = 2026) {
       historique: [h(-3, 'Création', 'Démo — Responsable maintenance'), h(-2, 'Envoyé à la DG', 'Démo — Responsable maintenance')] } });
   }
 
+  // Sûreté de fonctionnement (SDF) : actions issues des rapports de l'ingénieur SDF d'Alger (3 clôturées, 2 en cours dont une en retard)
+  {
+    const an = annee(0);
+    const actions = [
+      ['Disjoncteur HTA : déclenchements intempestifs en période de pluie', 'Remplacer les joints d\'étanchéité du coffret de commande et contrôler la protection', 'Chef de district CFO', -92, -88, -80, -78],
+      ['Moteur d\'aiguille AIG-12 : courant d\'appel anormal', 'Régler l\'embrayage et remplacer les balais', 'Responsable voie', -75, -70, -60, -66],
+      ['Éclairage de quai : défauts répétés d\'un ballast', 'Remplacer les ballasts du quai 2 par un modèle à haut rendement', 'Chargé système CFO', -55, -50, -41, -43],
+      ['Caméra dôme quai : perte d\'image la nuit', 'Remplacer l\'alimentation PoE et mettre à jour le firmware', 'Chargé système CFA', -20, -18, null, 12],
+      ['Redresseur : température élevée en été', 'Installer une ventilation forcée supplémentaire', 'Responsable maintenance', -40, -38, null, -5],
+    ];
+    for (const [probleme, actionProposee, responsable, rap, act, clo, ech] of actions) {
+      const code = `SDF-ALG-${an}-${pad(suivant('sdf', 'ALG', an), 3)}`;
+      col.sdf.push({ id: code, unit: 'Alger', system: null, data: { code, unit: 'Alger', dateRapport: jourDe(rap), ingenieur: 'Démo — Ingénieur SDF', ingenieurId: 'demo.sdf',
+        probleme, actionProposee, responsable, dateAction: jourDe(act), echeance: jourDe(ech), etat: clo === null ? 'En cours' : 'Clôturée', ...(clo === null ? {} : { dateCloture: jourDe(clo) }), fichiers: [] } });
+    }
+  }
+
   // compteurs du serveur : la numérotation continue après les données de démonstration
   const lignesCompteurs = [...compteurs.entries()].map(([k, last]) => { const [name, scope, an] = k.split('|'); return { name, scope, year: Number(an), last }; })
     .map((c) => (c.name === 'pieces:P' || c.name === 'pieces:O' || c.name === 'pieces:C' ? c : c));
@@ -307,7 +324,7 @@ export function genererDemo(now = new Date(), graine = 2026) {
     { id: 'demo.admin', nom: 'Démo — Super administrateur', role: 'Super Admin', password: 'Demo2026-Admin', superAdmin: true, droits: {},
       description: 'Accès complet : administration, import Excel, tous les écrans.' },
     { id: 'demo.responsable', nom: 'Démo — Responsable maintenance', role: 'Administrateur UO', password: 'Demo2026-Resp', superAdmin: false,
-      droits: Object.fromEntries(['Alger', 'Oran', 'Constantine'].map((u) => [u, { systems: ['*'], volets: [0, 1, 2, 3, 4, 5, 6, 7, 8] }])),
+      droits: Object.fromEntries(['Alger', 'Oran', 'Constantine'].map((u) => [u, { systems: ['*'], volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }])),
       description: 'Administrateur UO : tous les droits métier (DI, OT, préventif, magasin, personnel, indicateurs) sur Alger, Oran, Constantine ; clôture et valide les OT ; demandes d\'expertise / d\'assistance à la DG ; envoie le rapport d\'activité à la DG.' },
     { id: 'demo.charge', nom: 'Démo — Chargé système CFO', role: 'Chargé système', password: 'Demo2026-Charge', superAdmin: false,
       droits: { Alger: { systems: ['CFO', 'LAC'], volets: [0, 1, 2, 3, 5, 6, 8] } },
@@ -322,8 +339,10 @@ export function genererDemo(now = new Date(), graine = 2026) {
       droits: Object.fromEntries(Object.keys(ABBR).map((u) => [u, { systems: ['CFO', 'LAC'], volets: [0, 1, 2, 3, 6, 7, 8] }])),
       description: 'Expert DG (CFO et LAC, toutes unités) : valide les référentiels ; répond aux demandes d\'expertise / d\'assistance ; revoit les rapports d\'activité des UO (erreurs, commentaire).' },
     { id: 'demo.resp.dg', nom: 'Démo — Responsable DG', role: 'Responsable DG', password: 'Demo2026-RespDG', superAdmin: false,
-      droits: Object.fromEntries(Object.keys(ABBR).map((u) => [u, { systems: ['*'], volets: [0, 1, 2, 3, 4, 5, 6, 7, 8] }])),
+      droits: Object.fromEntries(Object.keys(ABBR).map((u) => [u, { systems: ['*'], volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }])),
       description: 'Responsable DG : valide et clôture les rapports d\'activité des UO, ou les renvoie pour correction ; consulte toutes les données.' },
+    { id: 'demo.sdf', nom: 'Démo — Ingénieur SDF', role: 'Ingénieur SDF', password: 'Demo2026-SDF', superAdmin: false, droits: { Alger: { systems: TOUS, volets: [9] } },
+      description: 'Ingénieur SDF d\'Alger : joint ses rapports d\'actions de maintenance, suit et clôture les actions (volet « Sûreté de fonctionnement »).' },
     { id: 'demo.direction', nom: 'Démo — Direction', role: 'Directeur', password: 'Demo2026-Dir', superAdmin: false, droits: tous([6], Object.keys(ABBR)),
       description: 'Consulte les tableaux de bord (KPI) de toutes les unités.' },
   ];

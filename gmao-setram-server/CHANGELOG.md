@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## Sûreté de fonctionnement (SDF) — nouveau volet sous « Rapports d'activité »
+- **Nouveau module « Sûreté de fonctionnement »** (volet 9 des droits, profil **Ingénieur SDF**, un par unité). Chaque fiche = une action de maintenance issue d'un rapport SDF :
+  l'ingénieur décrit d'abord le problème détecté et l'action proposée (le rapport Excel / Word / PDF ne se joint qu'ensuite), son nom est repris automatiquement, puis il indique le responsable
+  de l'action, l'échéance, la date du rapport et la date de l'action. L'action démarre « En cours » ; l'ingénieur la passe à « Clôturée » en choisissant la date de clôture (réouverture possible).
+- **Trois indicateurs** (par unité et par année) : taux de clôture (clôturées / totales) ; pour chaque action, part de sa durée de traitement dans la durée de traitement totale ;
+  réactivité = durée d'échéance / durée de traitement (≥ 100 % : clôturée dans les délais), par action et globale. Durées en jours, jour de départ compté. Calculs : `server/src/sdf-core.js`.
+- **Droits** : seul l'ingénieur SDF de l'unité (et le super administrateur) crée, modifie, clôture, joint les rapports ; Administrateur UO, Directeur UO, Responsable DG et Directeur DG consultent.
+  Le serveur contrôle chaque écriture. Profils personnalisés : case « Ingénieur SDF » dans Administration → Profils. Compte de démonstration « Ingénieur SDF » et 5 actions d'exemple.
+
 ## Non publié — Fiches techniques et obsolescence des pièces et des équipements
 - **Fiche technique jointe** à la fiche d'une **pièce** (outillage, consommable compris) et à la fiche d'un **équipement** : Word (.docx), Excel (.xlsx),
   PDF ou image (JPEG, PNG, WebP), jusqu'à 25 Mo et 10 fichiers. Les documents se téléchargent, les images s'ouvrent. Le format est reconnu par le

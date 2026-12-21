@@ -1,3 +1,4 @@
+import { indicateursSdf, pourcent } from '../../../server/src/sdf-core.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { createDemoApi } from '../demo/apiDemo.js';
@@ -5,7 +6,7 @@ import { createDemoApi } from '../demo/apiDemo.js';
 const JPEG = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0])], { type: 'image/jpeg' });
 const GIF = () => new Blob([new TextEncoder().encode('GIF89a-pas-une-photo-acceptee')], { type: 'image/jpeg' });
 const AN = new Date().getFullYear();
-const MDP = { 'demo.admin': 'Demo2026-Admin', 'demo.responsable': 'Demo2026-Resp', 'demo.charge': 'Demo2026-Charge', 'demo.expert': 'Demo2026-Expert', 'demo.resp.dg': 'Demo2026-RespDG', 'demo.technicien': 'Demo2026-Tech', 'demo.exploitation': 'Demo2026-Expl', 'demo.magasin': 'Demo2026-Mag', 'demo.direction': 'Demo2026-Dir' };
+const MDP = { 'demo.admin': 'Demo2026-Admin', 'demo.responsable': 'Demo2026-Resp', 'demo.charge': 'Demo2026-Charge', 'demo.expert': 'Demo2026-Expert', 'demo.resp.dg': 'Demo2026-RespDG', 'demo.technicien': 'Demo2026-Tech', 'demo.exploitation': 'Demo2026-Expl', 'demo.sdf': 'Demo2026-SDF', 'demo.magasin': 'Demo2026-Mag', 'demo.direction': 'Demo2026-Dir' };
 const nouveau = () => createDemoApi({ stockage: null });
 const connecte = async (api, id) => { await api.login(id, MDP[id]); return api; };
 
@@ -150,7 +151,7 @@ describe('serveur de démonstration intégré au navigateur', () => {
     const adm = await connecte(nouveau(), 'demo.admin');
     for (const appel of [() => adm.createUser({ id: 'x' }), () => adm.updateUser('demo.admin', {}), () => adm.deleteUser('demo.technicien'), () => adm.changePassword('a', 'b')])
       await expect(appel()).rejects.toMatchObject({ status: 403, message: 'Désactivé dans la version de démonstration.' });
-    expect((await adm.users()).users).toHaveLength(9); expect((await adm.users()).users.every((u) => !('password' in u))).toBe(true);
+    expect((await adm.users()).users).toHaveLength(10); expect((await adm.users()).users.every((u) => !('password' in u))).toBe(true);
     await adm.save('pieces', 'P-J', { unit: 'Alger', data: { nom: 'x' } });
     expect((await adm.audit()).entries[0]).toMatchObject({ action: 'create', record_id: 'P-J', user_id: 'demo.admin' });
     const r = await connecte(nouveau(), 'demo.responsable');
@@ -585,6 +586,76 @@ describe('application complète en mode site statique', () => {
     await screen.findByText(/Sous-équipement obsolète depuis/);
     await waitFor(() => expect(apiSite._etat().records.equipements[eq.id].data.sousEquip.find((x) => x.code === se.code).obsolescence).toMatchObject({ obsolete: true, motif: 'Bobine hors production' }));
     expect(apiSite._etat().records.equipements[eq.id].data.obsolescence).toBeUndefined();
+  });
+
+  it('sûreté de fonctionnement : l\'ingénieur SDF crée une action avec son rapport, la clôture, et les indicateurs suivent', async () => {
+    await seConnecter('Ingénieur SDF');
+    onglet(/Sûreté de fonctionnement/);
+    await screen.findByTestId('sdf-page');
+    const actions = () => Object.values(apiSite._etat().records.sdf).map((r) => r.data);
+    expect(actions().length).toBe(5);
+    // indicateurs affichés = indicateurs calculés sur les actions
+    const ind = indicateursSdf(actions(), new Date().toISOString().slice(0, 10));
+    expect(ind).toMatchObject({ total: 5, cloturees: 3, enCours: 2 });
+    expect(screen.getByText('Taux de clôture (clôturées / totales)').parentElement.textContent).toContain('60 %');
+    const vue = (code) => within(screen.getByTestId('sdf-' + code));
+    const cloturee = actions().find((a) => a.etat === 'Clôturée');
+    expect(vue(cloturee.code).getByTestId('col-part').textContent).toBe(pourcent(ind.parAction[cloturee.code].part, 1));
+    expect(vue(cloturee.code).getByTestId('col-reactivite').textContent).toBe(pourcent(ind.parAction[cloturee.code].reactivite));
+    const ouverte = actions().find((a) => a.etat === 'En cours');
+    expect(vue(ouverte.code).getByTestId('col-part').textContent).toBe('—');
+    // nouvelle action : le rapport ne se joint qu'après description du problème et de l'action
+    fireEvent.click(screen.getByText('Nouvelle action'));
+    const modal = within(await screen.findByTestId('nouvelle-sdf'));
+    expect(modal.getByLabelText('Ingénieur SDF').value).toBe('Démo — Ingénieur SDF');       // chargé automatiquement
+    const joindre = () => screen.getAllByLabelText('Joindre le rapport').at(-1);
+    expect(joindre().disabled).toBe(true);
+    fireEvent.change(modal.getByLabelText('Problème détecté'), { target: { value: 'Vibrations anormales du moteur de ventilation' } });
+    expect(joindre().disabled).toBe(true);                                                    // l'action proposée manque encore
+    fireEvent.change(modal.getByLabelText('Action proposée'), { target: { value: 'Rééquilibrer le rotor et changer les roulements' } });
+    expect(joindre().disabled).toBe(false);
+    fireEvent.change(joindre(), { target: { files: [new File(['%PDF-1.7\n' + 'x'.repeat(60)], 'rapport-sdf.pdf', { type: 'application/pdf' })] } });
+    fireEvent.change(modal.getByLabelText("Responsable de l'action"), { target: { value: 'Chef de district CFO' } });
+    fireEvent.change(modal.getByLabelText('Date du rapport'), { target: { value: '2026-12-01' } });
+    fireEvent.change(modal.getByLabelText("Date de l'action"), { target: { value: '2026-12-03' } });
+    fireEvent.change(modal.getByLabelText('Échéance'), { target: { value: '2026-12-20' } });
+    fireEvent.click(screen.getByText("Enregistrer l'action"));
+    const fiche = within(await screen.findByTestId('fiche-sdf'));
+    const nouveau = actions().find((a) => a.probleme.startsWith('Vibrations'));
+    expect(nouveau).toMatchObject({ etat: 'En cours', ingenieur: 'Démo — Ingénieur SDF', ingenieurId: 'demo.sdf', responsable: 'Chef de district CFO', unit: 'Alger' });
+    await waitFor(() => expect(actions().find((a) => a.code === nouveau.code).fichiers.map((f) => f.nom)).toEqual(['rapport-sdf.pdf']));
+    expect(fiche.getByText('rapport-sdf.pdf')).toBeTruthy();
+    // clôture : date de clôture obligatoire, jamais avant l'action
+    fireEvent.change(fiche.getByLabelText('Date de clôture'), { target: { value: '2026-12-01' } });
+    fireEvent.click(fiche.getByText("Clôturer l'action"));
+    expect((await fiche.findByRole('alert')).textContent).toMatch(/précéder/);
+    fireEvent.change(fiche.getByLabelText('Date de clôture'), { target: { value: '2026-12-12' } });
+    fireEvent.click(fiche.getByText("Clôturer l'action"));
+    await waitFor(() => expect(actions().find((a) => a.code === nouveau.code)).toMatchObject({ etat: 'Clôturée', dateCloture: '2026-12-12', dateAction: '2026-12-03' }));
+    expect((await screen.findByTestId('durees-sdf')).textContent).toContain('10 j');            // 3 → 12 décembre, jours compris
+    expect(screen.getByTestId('durees-sdf').textContent).toContain('18 j');                     // échéance : 3 → 20 décembre
+    expect(screen.getByTestId('durees-sdf').textContent).toContain('180 %');
+    fireEvent.click(screen.getAllByText('Fermer').at(-1));
+    // la part de chaque action est recalculée sur la nouvelle durée totale
+    const ind2 = indicateursSdf(actions(), new Date().toISOString().slice(0, 10));
+    expect(ind2.cloturees).toBe(4);
+    expect(screen.getByText('Taux de clôture (clôturées / totales)').parentElement.textContent).toContain('67 %');
+    const somme = actions().filter((a) => a.etat === 'Clôturée').reduce((t, a) => t + ind2.parAction[a.code].part, 0);
+    expect(somme).toBeCloseTo(1);
+    expect(screen.getByTestId('sdf-' + nouveau.code).querySelector('[data-testid="col-part"]').textContent).toBe(pourcent(ind2.parAction[nouveau.code].part, 1));
+  });
+
+  it('sûreté de fonctionnement : les autres profils (administrateur UO) consultent sans créer ni modifier', async () => {
+    await seConnecter('Responsable maintenance');
+    onglet(/Sûreté de fonctionnement/);
+    await screen.findByTestId('sdf-page');
+    expect(screen.queryByText('Nouvelle action')).toBeNull();
+    const code = Object.keys(apiSite._etat().records.sdf)[0];
+    fireEvent.click(screen.getByTestId('sdf-' + code));
+    const fiche = within(await screen.findByTestId('fiche-sdf'));
+    expect(fiche.queryByText("Clôturer l'action")).toBeNull();
+    expect(fiche.queryByText('Supprimer')).toBeNull();
+    expect(fiche.queryByLabelText('Joindre le rapport')).toBeNull();
   });
 
   it('créer l\'équipement de remplacement : fiche pré-remplie, ancien équipement marqué obsolète et relié', async () => {

@@ -1,7 +1,7 @@
 // Application connectée : données synchronisées, actions métier, mise en page (menu, en-tête, onglets).
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
 import React,{useState,useEffect,useRef,useMemo} from "react";
-import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX} from "./constantes.js";
+import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF} from "./constantes.js";
 import {XL_LOGO} from "./excel.js";
 import {ajouterReleve,dernier,etatPlanCompteur,isCompteurPlan} from "./lib/compteurs.js";
 import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
@@ -18,10 +18,11 @@ import {AdminPage} from "./pages/Administration.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import {ValidationDG} from "./pages/ValidationDG.jsx";
 import {api} from "./api.js";
-import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
+import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
 import {cheminDI,noeudsSelectionnables,champsNoeud,nomComposeNoeud} from "./lib/arbre.js";
 import {enfantsDe,trouverNoeud,appliquerSurEquipement,cleNiveauProfondeur,libelleProfondeur} from "../../server/src/arbre-core.js";
 import {RapportsPage} from "./pages/Rapports.jsx";
+import {SdfPage} from "./pages/Sdf.jsx";
 import {posteCouvre} from "./lib/equipes.js";
 import {HistoriqueControle} from "./pages/CertificatsControle.jsx";
 import {refusEcritureControle} from "../../server/src/controles-droits.js";
@@ -56,7 +57,8 @@ export function GmaoApp({session,onLogout}){
  // administrateur UO (ou profil équivalent) à qui le super administrateur a donné la main sur les comptes de son unité
  const delegue=!sa&&!!catalogue()[nomProfil(session.role)]?.delegationComptes&&!!session.gestionComptes;
  const voletRapports=sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(VOLET_RAPPORTS));
- const tabOk=(i)=>i===ACCUEIL?true:i===7?(sa||delegue):i===VALIDATION?(sa||accesValidation(session)):i===RAPPORTS?voletRapports:i===MATERIAUX?(sa||grant.volets.includes(VOLET_MATERIAUX)):(sa||grant.volets.includes(i));   // l'accueil est toujours accessible (il ne montre que les volets autorisés)
+ const voletSdf=sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(VOLET_SDF));   // sûreté de fonctionnement : volet 9 sur au moins une unité
+ const tabOk=(i)=>i===ACCUEIL?true:i===7?(sa||delegue):i===VALIDATION?(sa||accesValidation(session)):i===RAPPORTS?voletRapports:i===SDF?voletSdf:i===MATERIAUX?(sa||grant.volets.includes(VOLET_MATERIAUX)):(sa||grant.volets.includes(i));   // l'accueil est toujours accessible (il ne montre que les volets autorisés)
  // capacités du profil (le serveur les revérifie à chaque enregistrement)
  const profil=sa?"Super administrateur":nomProfil(session.role);
  // actions permises par module (créer / modifier / supprimer), réglées par le super administrateur sur le profil
@@ -108,6 +110,7 @@ export function GmaoApp({session,onLogout}){
  const [equipDetail,setEquipDetail]=useState(null);
  const [assistant,setAssistant]=useState(false);   // panneau « Assistant GMAO »
  const [rapports,setRapports]=useSynced("rapports");
+ const [sdf,setSdf]=useSynced("sdf");
  const [chargesRAM,setChargesRAM]=useSynced("charge_ram");   // charge mensuelle du rapport d'activité (RAM), par unité et par mois
  // Unités de l'export « Par unité » : celles où l'utilisateur a le volet Indicateurs (une seule pour un agent d'unité ; toutes pour le super administrateur, les experts et le responsable DG)
  const unitesRHdroit=UNITS.filter(u=>(session.droits[u]?.volets||[]).includes(6));
@@ -124,6 +127,7 @@ export function GmaoApp({session,onLogout}){
    return l.some(x=>x.code===code)?l.map(x=>x.code===code?rec:x):[...l,rec]; });};
  const [demandes,setDemandes]=useSynced("demandes");   // demandes d'expertise / d'assistance (onglet Validation)
  const [rapportOuvert,setRapportOuvert]=useState(null);
+ const [sdfOuvert,setSdfOuvert]=useState(null);
  // notifications du serveur (OT à clôturer, clôtures, reprises demandées par la DG) : relevées toutes les 30 s
  const [notifs,setNotifs]=useState({items:[],nonLues:0});
  useEffect(()=>{
@@ -692,6 +696,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   {n:"Gestion et suivi des matériaux",c:"Matériaux",ic:I.gauge},   // MATERIAUX = 9 : volet 8 (séparé de l'arborescence)
   {n:"Validation et demandes d'expertise",c:"Validation",ic:I.check||I.flag},   // VALIDATION = 10 : OT (responsable maintenance), référentiels (expert DG), demandes d'expertise / d'assistance
   {n:"Rapports d'activité maintenance",c:"Rapports d'activité",ic:I.file||I.chart},   // RAPPORTS = 11 : volet 7
+  {n:"Sûreté de fonctionnement (SDF)",c:"Sûreté de fonctionnement",ic:I.gauge||I.check},   // SDF = 12 : volet 9, sous « Rapports d'activité »
  ];
 
  const inScope=(code)=>kpiUnitOf(code,equipements)===unit&&sysOk(kpiEqInfo(code,equipements).system);
@@ -717,7 +722,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  if(syncStates.includes("error")) return <Splash msg="Impossible de joindre le serveur GMAO." action={()=>window.location.reload()} actionLabel="Réessayer"/>;
  if(!syncStates.every(s=>s==="ready")) return <Splash msg="Chargement des données…"/>;
 
- const ordreMenu=[ACCUEIL,0,MATERIAUX,1,3,4,5,6,RAPPORTS,VALIDATION,7];   // 2 (OT) n'est plus au menu : il est dans Préventif
+ const ordreMenu=[ACCUEIL,0,MATERIAUX,1,3,4,5,6,RAPPORTS,SDF,VALIDATION,7];   // 2 (OT) n'est plus au menu : il est dans Préventif
  const nbAlertes=(tabOk(5)?ctAl.length+habRouge+habOrange:0)+(tabOk(4)&&critStock.length>0?1:0)+notifs.nonLues+(tabOk(6)&&alerteAnnuelle?1:0)+(tabOk(6)&&predRisque>0?1:0);
  const alerteRouge=(tabOk(5)&&(ctRouge+habRouge)>0)||(tabOk(4)&&critStock.length>0);
  const initiales=(user||"?").replace(/^Démo — /,"").split(/[\s-]+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join("");
@@ -845,6 +850,11 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
      peutSupprimerTout={peutSupprimerRapports(session)} onSupprimer={(r)=>setRapports(l=>l.filter(x=>x.code!==r.code))}
      onCreer={async(f)=>{const nums=await numeros("rapports",{unit:f.unit}); if(!nums) return null; const code=nums[0];
       setRapports(l=>[{code,unit:f.unit,titre:f.titre,periode:f.periode,fichiers:[],etat:"Brouillon"},...l]); return code;}}/>}
+   {tab===SDF && <SdfPage actions={sdf} role={roleSdf(session)} userId={session.id} userNom={user} sa={sa} aujourdhui={new Date().toISOString().slice(0,10)}
+     unitesSdf={sa?UNITS:unitsOk.filter(u=>(session.droits[u]?.volets||[]).includes(VOLET_SDF)&&roleSdf(session)==="ingenieur")}
+     ouvert={sdfOuvert} setOuvert={setSdfOuvert}
+     onSave={(r)=>setSdf(l=>l.map(x=>x.code===r.code?r:x))} onSupprimer={(r)=>setSdf(l=>l.filter(x=>x.code!==r.code))}
+     onCreer={async(f)=>{const nums=await numeros("sdf",{unit:f.unit}); if(!nums) return null; const rec={...f,code:nums[0]}; setSdf(l=>[rec,...l]); return rec;}}/>}
    {tab===VALIDATION && <ValidationDG user={user} bts={bts} equipements={equipements} planning={planning} treeStruct={treeStruct}
      uniteDe={(c)=>kpiUnitOf(c,equipements)} systemeDe={(c)=>kpiEqInfo(c,equipements).system}
      onSaveOT={(o)=>setBts(l=>l.map(x=>x.code===o.code?o:x))} onSaveEquip={(o)=>setEquipements(l=>l.map(x=>x.code===o.code?o:x))}

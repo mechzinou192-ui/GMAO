@@ -1845,3 +1845,55 @@ test('fiches techniques : nœuds de l\'arborescence (sous-équipements, niveaux 
   assert.equal((await put(data([rotor]), r1.body.version)).status, 200);
   assert.equal((await admin.call('GET', `/files?collection=equipements&recordId=${code}`)).body.files.filter((f) => f.noeud === code + '.01.01').length, 0);
 });
+
+test('sûreté de fonctionnement (SDF) : seul l\'ingénieur SDF de l\'unité écrit ; rapport joint ; clôture contrôlée ; autres profils en lecture', async () => {
+  const U = 'Alger';
+  const ing = await newUser('sdf.ing', { [U]: { systems: ['*'], volets: [9] } }, undefined, 'Ingénieur SDF');
+  const ingOran = await newUser('sdf.ing.oran', { Oran: { systems: ['*'], volets: [9] } }, undefined, 'Ingénieur SDF');
+  const dir = await newUser('sdf.dir', { [U]: { systems: ['*'], volets: [9] } }, undefined, 'Directeur UO');
+  const sansVolet = await newUser('sdf.tech', { [U]: { systems: ['*'], volets: [2] } }, undefined, 'Technicien');
+  const fiche = (code, extra = {}) => ({ code, unit: U, dateRapport: '2026-03-02', ingenieur: 'sdf.ing', ingenieurId: 'sdf.ing',
+    probleme: 'Disjoncteur : déclenchements intempestifs', actionProposee: 'Remplacer les joints', responsable: 'Chef de district',
+    dateAction: '2026-03-05', echeance: '2026-03-15', etat: 'En cours', fichiers: [], ...extra });
+  const put = (c, code, data, unit = U, version) => c.call('PUT', `/data/sdf/${code}`, { unit, system: null, data, ...(version ? { version } : {}) });
+  // numérotation par unité et par année (réservée à ceux qui ont le volet)
+  const n = await ing.call('POST', '/data/sdf/next-code', { unit: U });
+  assert.equal(n.status, 200); assert.match(n.body.codes[0], /^SDF-ALG-\d{4}-\d{3}$/);
+  const code = n.body.codes[0];
+  assert.equal((await sansVolet.call('POST', '/data/sdf/next-code', { unit: U })).status, 403);
+  // création : l'ingénieur de l'unité seulement, état « En cours », ingénieur = utilisateur connecté
+  assert.equal((await put(dir, code, fiche(code, { ingenieurId: 'sdf.dir' }))).status, 403);              // directeur : lecture seule
+  assert.equal((await put(sansVolet, code, fiche(code))).status, 403);                                      // sans le volet 9
+  assert.equal((await put(ingOran, code, fiche(code))).status, 403);                                        // ingénieur d'une autre unité
+  assert.equal((await put(ing, code, fiche(code, { ingenieurId: 'autre' }))).status, 403);                 // ingénieur = utilisateur connecté
+  assert.equal((await put(ing, code, fiche(code, { etat: 'Clôturée', dateCloture: '2026-03-10' }))).status, 403);   // démarre « En cours »
+  assert.equal((await put(ing, code, fiche(code, { probleme: '' }))).status, 403);                           // description obligatoire
+  assert.equal((await put(ing, code, fiche(code, { echeance: '2026-03-01' }))).status, 403);                 // échéance avant l'action
+  assert.equal((await put(ing, code, fiche(code, { responsable: '' }))).status, 403);
+  const cree = await put(ing, code, fiche(code));
+  assert.equal(cree.status, 200);
+  // lecture : visible de l'ingénieur et du directeur, pas des profils sans le volet
+  assert.equal((await dir.call('GET', '/data/sdf')).body.items.some((r) => r.id === code), true);
+  assert.equal((await sansVolet.call('GET', '/data/sdf')).body.items.some((r) => r.id === code), false);
+  // rapport joint (Excel / Word / PDF) : l'ingénieur seulement, tant que l'action est en cours
+  assert.equal((await upload(dir, { collection: 'sdf', recordId: code }, PDF, 'application/pdf')).status, 403);
+  const f = await upload(ing, { collection: 'sdf', recordId: code }, PDF, 'application/pdf');
+  assert.equal(f.status, 201);
+  assert.equal((await upload(ing, { collection: 'sdf', recordId: code }, Buffer.from('MZ pas un document'), 'application/pdf')).status, 415);   // reconnu par le contenu
+  assert.equal((await download(dir, f.body.id)).status, 200);
+  // clôture : date de clôture obligatoire, pas avant l'action ; les champs figés ne bougent pas
+  const v1 = (await ing.call('GET', '/data/sdf')).body.items.find((r) => r.id === code).version;
+  const fichiers = [{ id: f.body.id, nom: 'rapport.pdf', mime: 'application/pdf', taille: 68 }];
+  assert.equal((await put(ing, code, fiche(code, { fichiers, etat: 'Clôturée' }), U, v1)).status, 403);     // sans date de clôture
+  assert.equal((await put(ing, code, fiche(code, { fichiers, etat: 'Clôturée', dateCloture: '2026-03-04' }), U, v1)).status, 403);   // avant l'action
+  assert.equal((await put(ing, code, fiche(code, { fichiers, ingenieur: 'quelqu\'un d\'autre' }), U, v1)).status, 403);
+  const clos = await put(ing, code, fiche(code, { fichiers, etat: 'Clôturée', dateCloture: '2026-03-12' }), U, v1);
+  assert.equal(clos.status, 200);
+  assert.equal((await upload(ing, { collection: 'sdf', recordId: code }, PDF, 'application/pdf')).status, 403);   // clôturée : fichiers figés
+  // réouverture possible (la date de clôture disparaît), puis suppression : le rapport joint disparaît avec l'action
+  const rouv = await put(ing, code, fiche(code, { fichiers }), U, clos.body.version);
+  assert.equal(rouv.status, 200);
+  assert.equal((await dir.call('DELETE', `/data/sdf/${code}`)).status, 403);
+  assert.equal((await ing.call('DELETE', `/data/sdf/${code}`)).status, 200);
+  assert.equal((await download(ing, f.body.id)).status, 404);
+});

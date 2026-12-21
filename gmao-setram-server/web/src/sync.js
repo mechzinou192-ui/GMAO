@@ -31,6 +31,7 @@ const BASE = {
   // magasin par unité : l'unité est portée par l'élément (articles, DS, BS, BR, décharges)
   pieces:       { id: byCode, meta: magasin },
   rapports:     { id: byCode, newestFirst: true, meta: (r) => ({ unit: r.unit, system: null }) },
+  sdf:          { id: byCode, newestFirst: true, meta: (r) => ({ unit: r.unit, system: null }) },   // sûreté de fonctionnement : actions des rapports de l'ingénieur SDF
   demandes:     { id: byCode, newestFirst: true, meta: (d) => ({ unit: d.unit, system: d.system }) },
   profils:      { id: (p) => p.nom },
   dss:          { id: byCode, newestFirst: true, meta: magasin },

@@ -262,7 +262,7 @@ dataRouter.delete('/:collection/:id', collectionOf, async (req, res) => {
   await audit(req, 'delete', { collection, recordId: id, unit: cur.unit, detail: { version: cur.version + 1, system: cur.system, before: snapshot(cur.data) } });
   if (collection === 'profils') { await propagerProfil({ query: q }, id, cur.data, null); rechargerProfils(); }
   // fiche supprimée : ses fiches techniques jointes (Word, Excel, PDF, images) le sont aussi, disque compris
-  if (FICHES.has(collection)) {
+  if (FICHES.has(collection) || collection === 'sdf') {
     const { rows: fich } = await q('SELECT * FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted', [collection, id]);
     for (const f of fich) { await q('UPDATE files SET deleted=true WHERE id=$1', [f.id]); retirerFichierDisque(f); }
   }

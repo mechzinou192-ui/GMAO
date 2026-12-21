@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { q, audit } from './db.js';
 import { canRead, canWrite } from './rights.js';
-import { roleRapports, depotDemandeRefuse } from './profils-core.js';
+import { roleRapports, roleSdf, depotDemandeRefuse } from './profils-core.js';
 import { detectDocumentOctets } from './fichiers-core.js';
 import { trouverNoeud } from './arbre-core.js';
 import { COLLECTIONS_CONTROLE, MAX_FICHIERS_PAR_CERTIFICAT, detectCertificatOctets, estCollectionControle } from './controles-core.js';
@@ -18,12 +18,12 @@ export const MAX_DOC_BYTES = 25 * 1024 * 1024;                  // rapports d'ac
 export const MAX_FILE_BYTES = MAX_DOC_BYTES;                     // limite de lecture du corps (la limite par type est vérifiée ensuite)
 export const MAX_FILES_PER_RECORD = 12;
 const MAX_DOCS_PAR_RAPPORT = 30;
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'certificats', 'pieces', 'equipements']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'certificats', 'pieces', 'equipements']);
 // Fiches techniques des pièces et des équipements : Word, Excel, PDF ou image, classés par rubrique
 export const FICHES = new Set(['pieces', 'equipements']);
 export const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
 const MAX_PAR_RUBRIQUE = 10;
-const DOCUMENTS = new Set(['rapports', 'demandes']);     // Excel / Word / PDF (pas de photos)
+const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf']);     // Excel / Word / PDF (pas de photos)
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Le type du fichier est déterminé par son CONTENU (signature), jamais par ce qu'annonce le navigateur.
@@ -56,6 +56,11 @@ const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'ap
 // et seulement tant que le rapport est en brouillon ou à corriger.
 function depotRapportRefuse(user, rec, collection = 'rapports') {
   if (collection === 'demandes') return depotDemandeRefuse(user, rec);
+  if (collection === 'sdf') {
+    if (roleSdf(user) !== 'ingenieur' && roleSdf(user) !== 'admin') return 'Seul l\'ingénieur SDF joint les rapports de ses actions.';
+    if (rec.data?.etat === 'Clôturée') return 'Action clôturée : fichiers non modifiables (rouvrez l\'action pour les changer).';
+    return null;
+  }
   const role = roleRapports(user);
   if (role !== 'uo' && role !== 'admin') return 'Seule l\'UO joint les fichiers de son rapport.';
   if (role === 'uo' && !['Brouillon', 'À corriger'].includes(rec.data?.etat)) return 'Rapport entre les mains de la DG : fichiers non modifiables.';

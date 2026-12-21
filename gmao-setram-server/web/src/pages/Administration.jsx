@@ -325,6 +325,7 @@ export function EditeurProfils({profilsPerso,setProfilsPerso}){
     <ChoixNiveauxDI valeur={sel.niveauxDI} onChange={v=>setSel(s=>({...s,niveauxDI:v}))}/>
     {(sel.volets||[]).includes(3)&&<ChoixNiveauxDI titre="Création des plans préventifs" testid="niveaux-plan" objet="un plan préventif" valeur={sel.niveauxPlan} onChange={v=>setSel(s=>({...s,niveauxPlan:v}))}/>}
     <Field label="Rôle dans les rapports d'activité"><select aria-label="Rôle rapports" value={sel.rapports||""} onChange={e=>setSel({...sel,rapports:e.target.value||undefined})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1">{ROLES_RAPPORTS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></Field>
+    {(sel.volets||[]).includes(9)&&<Chk checked={sel.sdf==="ingenieur"} onChange={()=>setSel(s=>({...s,sdf:s.sdf==="ingenieur"?undefined:"ingenieur"}))}>Ingénieur SDF : dépose les rapports, suit et clôture les actions de sûreté de fonctionnement de son unité</Chk>}
     {msg&&<div className="text-sm text-rose-100 bg-rose-900/60 border border-rose-500 rounded-lg px-3 py-2">⚠ {msg}</div>}
     <div className="flex gap-2 justify-end">
      {!sel._new&&<Btn cls="bg-rose-700 hover:bg-rose-600 text-white" onClick={supprimer}>Supprimer</Btn>}

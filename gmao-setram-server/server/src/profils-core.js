@@ -1,4 +1,5 @@
 import { controleRapport } from './rapports-core.js';
+import { controleSdf } from './sdf-core.js';
 import { COLLECTIONS } from './rights-core.js';
 import { NIVEAU_PROFOND, cleNiveauProfondeur, profondeur } from './arbre-core.js';
 // Profils utilisateurs : logique PURE (sans base de données), partagée avec la démonstration en navigateur.
@@ -8,6 +9,7 @@ import { NIVEAU_PROFOND, cleNiveauProfondeur, profondeur } from './arbre-core.js
 //
 // Volets : 0 Arborescence technique · 1 DI · 2 OT · 3 Préventif · 4 Stock · 5 Personnel · 6 Indicateurs
 //          7 Rapports d'activité · 8 Gestion et suivi des matériaux (séparé de l'arborescence depuis la v1.20)
+//          9 Sûreté de fonctionnement (SDF) : actions de maintenance des rapports de l'ingénieur SDF
 export const TOUS_SYSTEMES = '*';
 
 // Capacités (drapeaux), combinables pour les profils créés par le super administrateur :
@@ -20,6 +22,7 @@ export const TOUS_SYSTEMES = '*';
 //   valideOT        valide les OT clôturés de son périmètre (ou les fait reprendre, avec un motif) : responsable maintenance
 //   demandes        émet des demandes d'expertise / d'assistance (problème décrit + rapport PDF / Word / Excel joint)
 //   lectureSeule    consultation : aucune modification (sauf son rôle dans les rapports d'activité)
+//   sdf             'ingenieur' : dépose les rapports SDF de son unité, suit et clôture leurs actions (les autres profils du volet 9 consultent)
 //   rapports        rôle dans les rapports d'activité : 'uo' (prépare et envoie) | 'expert' (revoit) | 'responsable' (valide, clôture) | 'lecture'
 //   toutesUnites / tousSystemes   périmètre proposé à la création du compte
 //   delegationComptes             peut recevoir du super admin la main sur les comptes de son unité
@@ -35,12 +38,13 @@ export const PROFILS = {
   'Technicien':            { volets: [2], saisieSeule: true, creerOT: false, delegable: true, libelle: 'Remplit les OT qui lui sont confiés ; ne crée pas et ne clôture pas d\'OT' },
   'Chargé système':        { volets: [0, 1, 2, 3, 5, 6, 8], cloture: true, demandes: true, delegable: true, libelle: 'Son (ses) système(s) et leurs intervenants ; génère, contrôle et clôture les OT ; demandes d\'expertise / d\'assistance' },
   'Responsable système':   { volets: [0, 1, 2, 3, 5, 6, 8], cloture: true, valideOT: true, demandes: true, delegable: true, libelle: 'Comme le chargé système ; valide les OT clôturés de son (ses) système(s) ; demandes d\'expertise / d\'assistance' },
-  'Administrateur UO':     { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8], cloture: true, valideOT: true, demandes: true, tousSystemes: true, rapports: 'uo', delegationComptes: true, libelle: 'Tous les droits métier de son unité (tous systèmes) ; valide les OT clôturés ; envoie le rapport d\'activité à la DG ; pas d\'import ; comptes seulement si le super admin lui en donne la main' },
-  'Directeur UO':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8], lectureSeule: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de son unité (aucune modification)' },
+  'Administrateur UO':     { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], cloture: true, valideOT: true, demandes: true, tousSystemes: true, rapports: 'uo', delegationComptes: true, libelle: 'Tous les droits métier de son unité (tous systèmes) ; valide les OT clôturés ; envoie le rapport d\'activité à la DG ; pas d\'import ; comptes seulement si le super admin lui en donne la main' },
+  'Directeur UO':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], lectureSeule: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de son unité (aucune modification)' },
   'Expert DG':             { volets: [0, 1, 2, 3, 6, 7, 8], valide: true, creerOT: false, toutesUnites: true, rapports: 'expert', libelle: 'Son (ses) système(s) sur toutes les unités ; valide les référentiels ; répond aux demandes d\'expertise / d\'assistance ; revoit les rapports d\'activité (erreurs, commentaire)' },
-  'Responsable DG':        { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'responsable', libelle: 'Valide et clôture les rapports d\'activité des UO (ou les renvoie pour correction) ; consulte toutes les données' },
-  'Directeur DG':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de toutes les unités (aucune modification)' },
+  'Responsable DG':        { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'responsable', libelle: 'Valide et clôture les rapports d\'activité des UO (ou les renvoie pour correction) ; consulte toutes les données' },
+  'Directeur DG':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de toutes les unités (aucune modification)' },
   'Directeur':             { volets: [6], delegable: true, libelle: 'Consulte les indicateurs' },
+  'Ingénieur SDF':         { volets: [9], sdf: 'ingenieur', libelle: 'Sûreté de fonctionnement : joint ses rapports d\'actions de maintenance, suit et clôture les actions de son unité (un ingénieur SDF par unité)' },
 };
 export const NOMS_PROFILS = Object.keys(PROFILS);
 
@@ -67,7 +71,7 @@ export function niveauDI(d) {
   return n === 2 ? 'systeme' : n === 3 ? 'sousSysteme' : 'equipement';
 }
 const normaliserNiveaux = (v) => (Array.isArray(v) ? CLES_NIVEAUX_DI.filter((k) => v.includes(k)) : undefined);
-const normaliserVolets = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 8))].sort() : undefined);
+const normaliserVolets = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 9))].sort() : undefined);
 // Niveaux autorisés pour l'utilisateur (super administrateur ou profil sans restriction : tous)
 export function niveauxDIAutorises(user) {
   const p = profilDe(user);
@@ -108,11 +112,12 @@ export function normaliserActions(v) {
 // Opération demandée d'après les données avant / après (null = création / suppression)
 export const operation = (cur, next) => (!cur ? 'creer' : !next ? 'supprimer' : 'modifier');
 
-const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieSeule', 'valide', 'valideOT', 'demandes', 'lectureSeule', 'rapports', 'toutesUnites', 'tousSystemes', 'delegationComptes', 'delegable', 'libelle', 'niveauxDI', 'niveauxPlan', 'supprimerRapports'];
+const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieSeule', 'valide', 'valideOT', 'demandes', 'lectureSeule', 'rapports', 'sdf', 'toutesUnites', 'tousSystemes', 'delegationComptes', 'delegable', 'libelle', 'niveauxDI', 'niveauxPlan', 'supprimerRapports'];
 export function normaliserProfil(d) {
   const o = {};
   for (const k of CLES) if (d && d[k] !== undefined) o[k] = d[k];
-  o.volets = [...new Set((Array.isArray(o.volets) ? o.volets : []).map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v <= 8))].sort();
+  o.volets = [...new Set((Array.isArray(o.volets) ? o.volets : []).map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v <= 9))].sort();
+  if (o.sdf !== 'ingenieur') delete o.sdf;
   if (!['uo', 'expert', 'responsable', 'lecture'].includes(o.rapports)) delete o.rapports;
   o.libelle = String(o.libelle || '').slice(0, 300);
   const niv = normaliserNiveaux(o.niveauxDI);
@@ -190,6 +195,8 @@ function refusAction(user, collection, op) {
 // Suppression d'un rapport d'activité : le super administrateur seul, ou un profil auquel il en a donné la main
 // (Administration → Profils → « Peut supprimer les rapports d'activité »). Contrôlé par le serveur.
 export const peutSupprimerRapports = (user) => !!(user && (estSuper(user) || catalogue()[nomProfil(user.role)]?.supprimerRapports));
+// Rôle dans la sûreté de fonctionnement : 'admin' (super administrateur), 'ingenieur' (écrit) ou null (consulte seulement)
+export const roleSdf = (user) => (estSuper(user) ? 'admin' : profilDe(user)?.sdf || null);
 export const roleRapports = (user) => (estSuper(user) ? 'admin' : profilDe(user)?.rapports || null);
 
 // Collections soumises à la validation DG, et rubriques « de fonctionnement » qui ne la remettent pas en cause
@@ -217,6 +224,10 @@ export function controleProfil(user, collection, cur, next) {
   if (collection === 'systemes' || collection === 'profils') return 'Réservé au super administrateur (organigramme et systèmes).';
   if (collection === 'parametres_kpi') return 'Réservé au super administrateur (seuils des indicateurs et de l\'AMDEC).';
   if (collection === 'familles_causes') return 'Réservé au super administrateur (familles de causes).';
+  if (collection === 'sdf') {
+    if (roleSdf(user) !== 'ingenieur') return 'Seul l\'ingénieur SDF de l\'unité crée et modifie les actions de sûreté de fonctionnement (les autres profils consultent).';
+    return controleSdf(user, cur, next);
+  }
   if (collection === 'rapports') {
     if (cur && !next && peutSupprimerRapports(user)) return null;     // suppression : main donnée par le super administrateur
     return controleRapport(roleRapports(user), user, cur, next);
