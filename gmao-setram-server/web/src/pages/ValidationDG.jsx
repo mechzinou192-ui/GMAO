@@ -7,7 +7,8 @@
 // l'élément « À valider ».
 import React,{useState} from "react";
 import {parcourir,libelleProfondeur} from "../../../server/src/arbre-core.js";
-import {Badge,Btn,Card,KPI} from "../ui/base.jsx";
+import {Badge,Btn,Card,ExportBtn,KPI} from "../ui/base.jsx";
+import {exporterXlsx} from "../excel.js";
 import {DemandesExpertise} from "./DemandesExpertise.jsx";
 
 const maintenant=()=>new Date().toISOString().slice(0,16).replace("T"," ");
@@ -62,7 +63,18 @@ export function ValidationDG({user,bts,equipements,planning,treeStruct,uniteDe,s
  const plans=planning.filter(p=>enAttente(p.validationDG)).map(p=>({code:p.code,v:p.validationDG,unite:p.unit,systeme:p.sys,date:String(p.validationDG.depuis||"").slice(0,10),
   titre:p.eq+" — "+(p.nom||""),detail:[p.periode||(p.declenchement==="Compteur"?"Au compteur":""),(p.taches||[]).length+" tâche(s)",p.fmp?"FMP "+(p.fmp.ref||p.fmp.fichier||""):""].filter(Boolean).join(" · "),obj:p}));
  const v=(etat,motif)=>({etat,par:user,le:maintenant(),...(motif?{motif}:{})});
+ // export Excel : une feuille par liste visible sur la page (selon le profil)
+ const feuille=(nom,titre,liste)=>({nom,titre,
+  colonnes:[{h:"Code"},{h:"Unité"},{h:"Système"},{h:"Élément",max:60},{h:"Détail",max:80},{h:"Date",t:"date"},{h:"État"},{h:"Motif de reprise",max:60}],
+  lignes:liste.map(e=>[e.code,e.unite,e.systeme,e.titre,e.detail,e.date,e.v?.etat||"À valider",e.v?.motif])});
+ const exporter=()=>exporterXlsx({fichier:"Validation",feuilles:[
+  ...(valideOT?[feuille("OT clôturés","OT clôturés à valider",ots)]:[]),
+  ...(demandesProps?[{nom:"Demandes d'expertise",titre:"Demandes d'expertise et d'assistance",
+   colonnes:[{h:"Code"},{h:"Type"},{h:"Urgence"},{h:"Unité"},{h:"Système"},{h:"Équipement"},{h:"OT lié"},{h:"Objet",max:50},{h:"Description du problème",max:80},{h:"Demandeur"},{h:"Date",t:"datetime"},{h:"État"},{h:"Réponse de la DG",max:80},{h:"Répondu par"},{h:"Date réponse",t:"datetime"},{h:"Documents joints",max:60}],
+   lignes:demandesProps.demandes.map(d=>[d.code,d.type,d.urgence,d.unit,d.system,d.eq,d.ot,d.objet,d.probleme,d.demandeur,d.le,d.etat,d.reponse,d.reponduPar,d.reponduLe,(d.fichiers||[]).map(x=>x.nom).join("\n")])}]:[]),
+  ...(valideRef?[feuille("Arborescence","Arborescence à valider",arbo),feuille("Plans préventifs","Plans préventifs à valider",plans)]:[])]});
  return (<div className="space-y-5" data-testid="validation-dg-page">
+  {(valideOT||valideRef||demandesProps)&&<div className="flex justify-end"><ExportBtn onClick={exporter}/></div>}
   {(valideOT||valideRef)&&<KPI items={[...(valideOT?[["OT clôturés à valider",ots.length,"text-amber-400"]]:[]),...(valideRef?[["Arborescence",arbo.length,"text-amber-400"],["Plans préventifs",plans.length,"text-amber-400"]]:[])]}/>}
   {valideOT&&<div className="text-xs text-slate-400">Validation des OT clôturés par le responsable maintenance, sur votre périmètre (unités et systèmes). « À reprendre » renvoie l'OT « À clôturer » avec votre motif ; le chargé du système est prévenu.</div>}
   {valideRef&&<div className="text-xs text-slate-400">Référentiels de vos systèmes, toutes unités. « À reprendre » renvoie l'élément à l'unité avec votre motif ; le chargé et le responsable du système sont prévenus. Toute modification faite ensuite par l'unité le remet « À valider ».</div>}

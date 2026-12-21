@@ -3,9 +3,10 @@
 // et renvoie (nouveau tour de revue). Le serveur contrôle chaque étape (rapports-core.js) et prévient les intervenants.
 import React,{useMemo,useState} from "react";
 import {api} from "../api.js";
+import {exporterXlsx} from "../excel.js";
 import {flushAll} from "../sync.js";
 import {ETATS_RAPPORT,ETATS_AFFICHES,LIBELLES_ETAT,libelleEtatRapport,LIB_EN_ANALYSE,revuesDuTour,totalErreurs,aDesRemarques} from "../../../server/src/rapports-core.js";
-import {Badge,Btn,Card,Field,Inp,KPI,Modal} from "../ui/base.jsx";
+import {Badge,Btn,Card,ExportBtn,Field,Inp,KPI,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 
 const ACCEPT=".xlsx,.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -129,6 +130,19 @@ export function RapportsPage({rapports,role,userId,userNom,sa,unitesUO,ouvert,se
  const peutSupprimer=(r)=>!!onSupprimer&&(peutSupprimerTout||(role==="uo"&&r.etat==="Brouillon"));
  const courant=ouvert&&rapports.find(r=>r.code===ouvert);
  const moisDernier=(()=>{const d=new Date(); d.setMonth(d.getMonth()-1); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");})();
+ // export Excel : les rapports affichés (filtres compris), puis le détail des revues de chaque tour
+ const exporter=()=>{
+  const titre="Rapports d'activité maintenance"+(fUnite?" — "+fUnite:"")+(fEtat?" — "+fEtat:"");
+  return exporterXlsx({fichier:"Rapports_activite"+(fUnite?"_"+fUnite:""),feuilles:[
+   {nom:"Rapports",titre,
+    colonnes:[{h:"Code"},{h:"Unité"},{h:"Période"},{h:"Titre",max:60},{h:"Tour",t:"num"},{h:"Revues terminées"},{h:"Erreurs (tour en cours)",t:"num"},{h:"État",max:55},{h:"Commentaire UO",max:60},{h:"Décision par"},{h:"Date décision",t:"datetime"},{h:"Motif / consignes",max:60},{h:"Fichiers joints",max:60}],
+    lignes:liste.map(r=>{const rv=revuesDuTour(r), att=r.attendus||[];
+     return [r.code,r.unit,moisLib(r.periode),r.titre,r.tour||1,att.length?att.filter(id=>rv[id]?.terminee).length+"/"+att.length:"",r.etat==="Brouillon"?"":totalErreurs(r),libelleEtatRapport(r),r.commentaireUO,r.decision?.par,r.decision?.le,r.decision?.motif,(r.fichiers||[]).map(x=>x.nom).join("\n")];})},
+   {nom:"Revues des experts",titre:"Revues des experts DG",
+    colonnes:[{h:"Code rapport"},{h:"Unité"},{h:"Période"},{h:"Tour",t:"num"},{h:"Expert"},{h:"Erreurs",t:"num"},{h:"Commentaire",max:80},{h:"Revue terminée"},{h:"Date",t:"datetime"}],
+    lignes:liste.flatMap(r=>Object.keys(r.revues||{}).map(Number).sort((a,b)=>a-b).flatMap(t=>Object.entries(r.revues[t]||{}).map(([id,x])=>
+     [r.code,r.unit,moisLib(r.periode),t,x.nom||id,Number(x.erreurs)||0,x.commentaire,x.terminee?"Oui":"Non",x.le])))}]});
+ };
  return (<div className="space-y-5" data-testid="rapports-page">
   <KPI items={[["À traiter par vous",rapports.filter(aFaire).length,"text-sky-400"],["Envoyés aux experts",nb(ETATS_AFFICHES[1]),"text-sky-400"],["En cours d'analyse",nb(ETATS_AFFICHES[2]),"text-amber-400"],["Attente responsable ingénierie DG",nb(ETATS_AFFICHES[3]),"text-amber-400"],["Envoyés à l'UO (correction)",nb(ETATS_AFFICHES[4]),"text-rose-400"],["Clôturés",nb("Clôturé"),"text-emerald-400"]]}/>
   <Card>
@@ -138,6 +152,7 @@ export function RapportsPage({rapports,role,userId,userNom,sa,unitesUO,ouvert,se
     <div className="flex gap-2 flex-wrap">
      <select aria-label="Filtrer par unité" value={fUnite} onChange={e=>setFUnite(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Toutes les unités</option>{unites.map(u=><option key={u}>{u}</option>)}</select>
      <select aria-label="Filtrer par état" value={fEtat} onChange={e=>setFEtat(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Tous les états</option>{ETATS_AFFICHES.map(x=><option key={x}>{x}</option>)}</select>
+     <ExportBtn onClick={exporter}/>
      {(role==="uo"||sa)&&unitesUO.length>0&&<Btn onClick={()=>setNouveau({unit:unitesUO[0],periode:moisDernier,titre:""})}><span className="flex items-center gap-1">{I.plus} Nouveau rapport</span></Btn>}
     </div>
    </div>

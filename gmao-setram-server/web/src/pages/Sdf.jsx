@@ -4,9 +4,10 @@
 // de traitement totale, réactivité (durée d'échéance / durée de traitement). Calculs et contrôles : server/src/sdf-core.js.
 import React,{useMemo,useState} from "react";
 import {api} from "../api.js";
+import {exporterXlsx} from "../excel.js";
 import {flushAll} from "../sync.js";
 import {ETAT_EN_COURS,ETAT_CLOTUREE,ETATS_SDF,controleSdf,dureeTraitement,dureeEcheance,enRetard,indicateursSdf,pourcent,dateValide} from "../../../server/src/sdf-core.js";
-import {Badge,Btn,Card,Field,Inp,KPI,Modal} from "../ui/base.jsx";
+import {Badge,Btn,Card,ExportBtn,Field,Inp,KPI,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 
 const ACCEPT=".xlsx,.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -110,6 +111,20 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
   }catch(x){ setErr(x.network?"Serveur injoignable : action non enregistrée.":x.message); }
   setEnvoi(false);
  }
+ // export Excel : les actions affichées (filtres compris) et les indicateurs tels qu'à l'écran
+ const pct=(x)=>x===null||x===undefined?"":x*100;
+ const exporter=()=>{
+  const periode=(fAnnee?" — "+fAnnee:"")+(fDu?" — du "+jj(fDu):"")+(fAu?" — au "+jj(fAu):"");
+  const titre="Sûreté de fonctionnement (SDF)"+(fUnite?" — "+fUnite:"")+periode;
+  return exporterXlsx({fichier:"Surete_de_fonctionnement"+(fUnite?"_"+fUnite:""),feuilles:[
+   {nom:"Actions SDF",titre:titre+(fEtat?" — "+fEtat:""),
+    colonnes:[{h:"Code"},{h:"Unité"},{h:"Date rapport",t:"date"},{h:"Ingénieur SDF"},{h:"Problème détecté",max:60},{h:"Action proposée",max:60},{h:"Responsable"},{h:"Échéance",t:"date"},{h:"Date action",t:"date"},{h:"Clôture",t:"date"},{h:"Durée d'échéance (j)",t:"num"},{h:"Durée de traitement (j)",t:"num"},{h:"Part durée totale (%)",t:"dec"},{h:"Réactivité",t:"pct"},{h:"État"},{h:"Échéance dépassée"},{h:"Fichiers joints",max:60}],
+    lignes:liste.map(a=>{const x=ind.parAction[a.code]||{};
+     return [a.code,a.unit,a.dateRapport,a.ingenieur,a.probleme,a.actionProposee,a.responsable,a.echeance,a.dateAction,a.dateCloture,x.echeance,x.traitement,pct(x.part),pct(x.reactivite),a.etat,enRetard(a,aujourdhui)?"Oui":"Non",(a.fichiers||[]).map(y=>y.nom).join("\n")];})},
+   {nom:"Indicateurs",titre:"Indicateurs"+(fUnite?" — "+fUnite:"")+periode,
+    colonnes:[{h:"Indicateur",max:60},{h:"Valeur"}],
+    lignes:[["Actions totales",ind.total],["En cours",ind.enCours],["Clôturées",ind.cloturees],["Taux de clôture (clôturées / totales)",pourcent(ind.tauxCloture)],["Réactivité globale (échéance / traitement)",pourcent(ind.reactiviteGlobale)],["Durée moyenne de traitement",ind.dureeMoyenne===null?"—":ind.dureeMoyenne.toFixed(1).replace(".",",")+" j"],["Durée de traitement totale",nbj(ind.totalTraitement||null)],["Échéance dépassée (en cours)",ind.enRetard]]}]});
+ };
  return (<div className="space-y-5" data-testid="sdf-page">
   <KPI items={[["Actions totales",ind.total,"text-slate-100"],["En cours",ind.enCours,"text-amber-400"],["Clôturées",ind.cloturees,"text-emerald-400"],["Taux de clôture (clôturées / totales)",pourcent(ind.tauxCloture),"text-sky-400"]]}/>
   <KPI items={[["Réactivité globale (échéance / traitement)",pourcent(ind.reactiviteGlobale),ind.reactiviteGlobale===null?"text-slate-400":ind.reactiviteGlobale>=1?"text-emerald-400":"text-rose-400"],["Durée moyenne de traitement",ind.dureeMoyenne===null?"—":ind.dureeMoyenne.toFixed(1).replace(".",",")+" j","text-slate-100"],["Durée de traitement totale",nbj(ind.totalTraitement||null),"text-slate-100"],["Échéance dépassée (en cours)",ind.enRetard,ind.enRetard?"text-rose-400":"text-emerald-400"]]}/>
@@ -125,6 +140,7 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
      <label className="flex items-center gap-1 text-xs text-slate-400">Rapports du<input type="date" aria-label="Rapports du" value={fDu} max={fAu||undefined} onChange={e=>setFDu(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"/></label>
      <label className="flex items-center gap-1 text-xs text-slate-400">au<input type="date" aria-label="Rapports au" value={fAu} min={fDu||undefined} onChange={e=>setFAu(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"/></label>
      {(fDu||fAu)&&<button type="button" className="text-xs text-sky-400 underline" onClick={()=>{setFDu("");setFAu("");}}>Effacer les dates</button>}
+     <ExportBtn onClick={exporter}/>
      {peutEcrire&&unitesSdf.length>0&&<Btn onClick={()=>{setNouveau(vide()); setFichiers([]); setErr("");}}><span className="flex items-center gap-1">{I.plus} Nouvelle action</span></Btn>}
     </div>
    </div>
