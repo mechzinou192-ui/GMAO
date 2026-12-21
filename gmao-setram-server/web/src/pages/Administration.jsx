@@ -7,6 +7,7 @@ import {KPI_ALL,KPI_BLOCS,KPI_VUES,VOLETS} from "../constantes.js";
 import {UNITS} from "../lib/unites.js";
 import {filtrerUtilisateurs,profilsPresents,unitesPresentes} from "../lib/filtreUtilisateurs.js";
 import {Btn,Card,Chk,Field,Inp,SubTabs} from "../ui/base.jsx";
+import {Personnalisation} from "./Personnalisation.jsx";
 import {PROFILS,catalogue,nomsProfils,profilsDelegables,nomProfil,NIVEAUX_DI,CLES_NIVEAUX_DI,ACTIONS,CLES_ACTIONS,VOLETS_ACTIONS,normaliserActions} from "../../../server/src/profils-core.js";
 import {PHRASE_REINITIALISATION,COLLECTIONS_METIER,COLLECTIONS_REFERENTIELS,REFERENTIELS_PAR_SYSTEME,phraseCorrecte} from "../../../server/src/reinitialisation-core.js";
 
@@ -16,7 +17,8 @@ export function AdminPage({systemsList,me,importRefs,superAdmin=true,unitesAdmin
  if(!superAdmin) return <div><div className="text-xs text-slate-400 mb-3">Gestion déléguée par le super administrateur : comptes de vos unités ({unitesAdmin.join(", ")}), profils d'unité uniquement. Il peut vous retirer cette délégation à tout moment.</div>
   <AdminAcces systemsList={systemsList} me={me} superAdmin={false} unites={unitesAdmin}/></div>;
  return (<div>
-  <div className="mb-4"><SubTabs value={vue} onChange={setVue} items={[["acces","Comptes et droits d'accès"],["profils","Profils (organigramme)"],["import","Import de données (Excel)"],["zero","Repartir de zéro"]]}/></div>
+  <div className="mb-4"><SubTabs value={vue} onChange={setVue} items={[["acces","Comptes et droits d'accès"],["profils","Profils (organigramme)"],["import","Import de données (Excel)"],["zero","Repartir de zéro"],["perso","Personnalisation"]]}/></div>
+  {vue==="perso" && <Personnalisation/>}
   {vue==="profils" && <EditeurProfils profilsPerso={profilsPerso} setProfilsPerso={setProfilsPerso}/>}
   {vue==="acces" && <AdminAcces systemsList={systemsList} me={me}/>}
   {vue==="import" && <CentreImport importRefs={importRefs} systemsList={systemsList}/>}

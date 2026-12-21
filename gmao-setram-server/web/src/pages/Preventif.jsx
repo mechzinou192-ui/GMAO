@@ -1,6 +1,7 @@
 // Planning préventif : plans, plage de déclenchement, agenda, formulaire de plan.
 import React,{useState,useMemo} from "react";
 import {exporterXlsx} from "../excel.js";
+import {marque} from "../marque.js";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {imprimerHtml} from "../imprimer.js";
 import {esc} from "../lib/impression.js";
@@ -269,7 +270,7 @@ function VueJour({jour,events,onOpenBT,onDeclencher}){
    <td>${esc((e.p.assignes||[]).join(", ")||"à définir")}</td><td>${esc(e.p.horaire||"Jour")}${(e.p.consignation||"Non")==="Oui"?"<br><b>Consignation</b>":""}</td>
    <td>${(e.p.taches||[]).length} tâche(s)${e.p.fmp?"<br><small>FMP "+esc(e.p.fmp.ref||e.p.fmp.fichier||"")+"</small>":""}</td><td>${esc(lot(e.p.outillage))}</td><td>${esc(e.bt?e.bt.code:"")}<br><small>${esc(e.etat)}</small></td><td></td></tr>`).join("");
   imprimerHtml(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Planning du ${esc(date)}</title><style>
-   body{font:12px/1.4 Montserrat,Arial,sans-serif;color:#141B3D;margin:18px}h1{font-size:18px;margin:0 0 4px;color:#2A3B90}.s{color:#646B85;margin-bottom:12px}
+   body{font:12px/1.4 ${marque().police||"Montserrat"},Arial,sans-serif;color:#141B3D;margin:18px}h1{font-size:18px;margin:0 0 4px;color:#2A3B90}.s{color:#646B85;margin-bottom:12px}
    table{border-collapse:collapse;width:100%}th,td{border:1px solid #9AA1B6;padding:5px 6px;vertical-align:top;text-align:left}th{background:#EEF0FA;font-size:11px}
    td:last-child{width:110px}small{color:#646B85}@page{size:A4 landscape;margin:12mm}</style></head><body>
    <h1>Planning préventif du ${esc(date)}</h1><div class="s">${events.length} visite(s) · Équipe : ${esc(equipe.join(", ")||"—")}${fe?" · "+esc(fe.nom)+" (jour non ouvré)":""}</div>

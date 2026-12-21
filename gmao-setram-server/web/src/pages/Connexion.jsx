@@ -1,11 +1,11 @@
 // Écrans de connexion, de chargement et de changement de mot de passe.
 import React,{useState,useEffect} from "react";
 import {api} from "../api.js";
-import {XL_LOGO} from "../excel.js";
+import {Logo} from "../ui/Logo.jsx";
 
 export function Splash({msg,action,actionLabel}){
- return <div style={{minHeight:"100vh",display:"grid",placeItems:"center",background:"#F4F6FA",fontFamily:"Montserrat,'Segoe UI',system-ui,sans-serif"}}>
-  <div style={{textAlign:"center",color:"#334155"}}><img src={XL_LOGO} alt="SETRAM" style={{width:180,height:"auto",marginBottom:14}}/>
+ return <div style={{minHeight:"100vh",display:"grid",placeItems:"center",background:"#F4F6FA",fontFamily:"var(--font)"}}>
+  <div style={{textAlign:"center",color:"#334155"}}><Logo alt="SETRAM" style={{width:180,height:"auto",marginBottom:14}}/>
    <div style={{fontSize:15}}>{msg}</div>
    {action&&<button onClick={action} style={{marginTop:16,height:42,padding:"0 22px",border:0,borderRadius:8,background:"#2A3B90",color:"#fff",fontSize:14,cursor:"pointer"}}>{actionLabel}</button>}
   </div></div>;
@@ -25,7 +25,7 @@ export function LoginPage({onLogin}){
  const compte=demo?demo.comptes.find(c=>c.id===id):null;
  return <div className="gm-login">
   <section className="gm-login-hero">
-   <div className="gm-login-brand"><img src={XL_LOGO} alt="SETRAM"/></div>
+   <div className="gm-login-brand"><Logo alt="SETRAM"/></div>
    <div className="gm-login-pitch">
     <div className="gm-login-kicker">GMAO · Réseau tramway</div>
     <h1>Gestion de la maintenance assistée par ordinateur</h1>
@@ -36,7 +36,7 @@ export function LoginPage({onLogin}){
   </section>
   <section className="gm-login-panel">
    <div className="gm-login-box">
-    <img className="gm-login-logo-sm" src={XL_LOGO} alt="SETRAM"/>
+    <Logo className="gm-login-logo-sm" alt="SETRAM"/>
     <h2>Connexion à votre compte</h2>
     <div className="gm-login-sub">Accédez à votre espace GMAO SETRAM</div>
     {demo && <div data-testid="bandeau-demo" className="gm-demo">
@@ -65,7 +65,7 @@ export function ChangePwPage({me,onDone,onLogout}){
   };
   const inp={width:"100%",height:46,border:"1px solid #e5e7eb",borderRadius:8,padding:"0 14px",fontSize:15,color:"#374151",background:"#fff",boxSizing:"border-box",outline:"none",marginTop:6};
   const lab={display:"block",fontSize:14,color:"#374151",fontWeight:500,marginTop:16};
-  return <div style={{minHeight:"100vh",background:"#F4F6FA",fontFamily:"Montserrat,'Segoe UI',system-ui,sans-serif",display:"grid",placeItems:"center",padding:16}}>
+  return <div style={{minHeight:"100vh",background:"#F4F6FA",fontFamily:"var(--font)",display:"grid",placeItems:"center",padding:16}}>
    <div style={{width:"100%",maxWidth:460,background:"#fff",border:"1px solid #e5e7eb",borderTop:"4px solid #2DC3EA",borderRadius:12,padding:"32px 30px",boxShadow:"0 4px 14px rgba(15,36,71,.06)"}}>
     <h2 style={{margin:0,fontSize:20,color:"#141B3D"}}>Choisissez un nouveau mot de passe</h2>
     <p style={{fontSize:13,color:"#64748b",margin:"8px 0 0"}}>Bonjour {me.nom}. Pour votre sécurité, vous devez remplacer le mot de passe provisoire avant de continuer. Minimum 10 caractères, avec au moins une lettre et un chiffre.</p>
