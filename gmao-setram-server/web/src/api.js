@@ -32,12 +32,30 @@ const call = async (method, path, body) => {
   return json;
 };
 
+// Envoi d'un fichier brut (police) : même gestion d'erreurs que call()
+const appelBinaire = async (path, buffer) => {
+  let r;
+  try {
+    r = await fetch('/api' + path, { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'gmao', 'X-Request-Id': nouvelId() }, body: buffer });
+  } catch { throw Object.assign(new Error('Serveur injoignable.'), { network: true }); }
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401) window.dispatchEvent(new Event('gmao:unauth'));
+    const e = json.error && typeof json.error === 'object' ? json.error : { message: json.error };
+    throw Object.assign(new Error(r.status === 413 ? 'Fichier trop volumineux (3 Mo maximum).' : e.message || 'Erreur ' + r.status), { status: r.status });
+  }
+  return json;
+};
+
 const apiReel = {
   login: (id, password, remember) => call('POST', '/auth/login', { id, password, remember }),
   logout: () => call('POST', '/auth/logout'),
   me: () => call('GET', '/auth/me'),
   personnalisation: () => call('GET', '/personnalisation'),
   enregistrerPersonnalisation: (body) => call('PUT', '/personnalisation', body),
+  ajouterPolice: (nom, buffer) => appelBinaire('/personnalisation/polices?nom=' + encodeURIComponent(nom), buffer),
+  supprimerPolice: (id) => call('DELETE', '/personnalisation/polices/' + id),
   changePassword: (current, next) => call('POST', '/auth/change-password', { current, next }),
 
   list: (collection, since, opts = {}) =>
