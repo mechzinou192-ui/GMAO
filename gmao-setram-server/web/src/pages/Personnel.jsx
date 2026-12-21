@@ -2,6 +2,7 @@
 import React,{useState} from "react";
 import {ROLES,posteOptions} from "../constantes.js";
 import {exporterXlsx,xlToDate} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {frDate,todayStr} from "../lib/dates.js";
 import {CDC_ETATS,CONTRAT_SEUIL_MOIS,HAB_SEUIL_MOIS,contratInfo,habFin,habListe,habStatus} from "../lib/echeances.js";
 import {libConge} from "../lib/jours.js";
@@ -16,6 +17,7 @@ export function SuiviHabilitations({inter,onEdit}){
  const vue=flt==="Toutes"?liste:flt==="Expirées"?liste.filter(x=>x.niveau==="rouge"):flt==="≤ 2 mois"?liste.filter(x=>x.niveau==="orange"):flt==="Valides"?liste.filter(x=>x.niveau==="vert"):aTraiter;
  // Plan de formation : une ligne par habilitation à renouveler, avec les personnes concernées
  const plan=Object.values(aTraiter.reduce((m,x)=>{const k=x.h.i; const g=m[k]||(m[k]={hab:k,pers:[],rouge:0,orange:0,minDays:1e9,fin:""}); g.pers.push(x); x.niveau==="rouge"?g.rouge++:g.orange++; if(x.days<g.minDays){g.minDays=x.days;g.fin=x.fin;} return m;},{})).sort((a,b)=>a.minDays-b.minDays);
+ const fh=useFiltres(vue,[{h:"Intervenant",v:x=>x.p.nom},{h:"Habilitation",v:x=>x.h.i},{h:"Dernière",v:x=>frDate(x.h.date)},{h:"Validité",v:x=>x.h.m+" mois"},{h:"Date de fin",v:x=>frDate(x.fin)},{h:"Statut",v:x=>x.c}]);
  const exportHab=()=>exporterXlsx({fichier:"Suivi_habilitations",feuilles:[
   {nom:"Suivi habilitations",titre:"Suivi des habilitations — rouge : date de fin atteinte · orange : fin dans "+HAB_SEUIL_MOIS+" mois ou moins",
    colonnes:[{h:"Intervenant"},{h:"Matricule"},{h:"Poste"},{h:"Habilitation"},{h:"Dernière habilitation",t:"date"},{h:"Validité (mois)",t:"num"},{h:"Date de fin",t:"date"},{h:"Jours restants",t:"num"},{h:"Statut"}],
@@ -49,8 +51,8 @@ export function SuiviHabilitations({inter,onEdit}){
   <div className="mt-4 flex flex-wrap items-center gap-1"><span className="text-xs text-slate-400 mr-1">Détail :</span>
    {["À traiter","Expirées","≤ 2 mois","Valides","Toutes"].map(o=><button type="button" key={o} onClick={()=>setFlt(o)} className={"px-2.5 py-1 rounded-lg text-xs border "+(flt===o?"bg-sky-600 border-sky-500 text-white":"bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700")}>{o}</button>)}</div>
   {vue.length===0?<div className="text-xs text-slate-500 mt-2">Aucune habilitation dans cette catégorie.</div>:
-  <div className="overflow-x-auto mt-2"><table className="w-full text-sm"><thead><tr className="text-slate-400 text-left"><th className="py-1">Intervenant</th><th>Habilitation</th><th>Dernière</th><th>Validité</th><th>Date de fin</th><th>Statut</th></tr></thead>
-   <tbody>{vue.map((x,i)=><tr key={x.p.mat+x.h.i+i} onClick={()=>onEdit(x.p)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
+  <div className="overflow-x-auto mt-2"><EffacerFiltres f={fh}/><table className="w-full text-sm"><thead><Entetes f={fh}/></thead>
+   <tbody>{fh.lignes.map((x,i)=><tr key={x.p.mat+x.h.i+i} onClick={()=>onEdit(x.p)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
     <td className="py-1.5">{x.p.nom}<div className="text-xs text-slate-500">{x.p.poste} — {x.p.mat}</div></td><td>{x.h.i}</td>
     <td className="text-xs text-slate-400">{frDate(x.h.date)}</td><td className="text-xs text-slate-400">{x.h.m} mois</td><td className="text-xs text-slate-300">{frDate(x.fin)}</td>
     <td><span className={"px-2 py-0.5 rounded-full text-xs whitespace-nowrap "+x.cl}>{x.c}</span></td></tr>)}</tbody></table></div>}
@@ -98,6 +100,12 @@ export function JoursFeries({feries,onChange}){
 }
 export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,feries,onChangeFeries,onAdd,onEdit}){
  const roles=ROLES;
+ const [qInter,setQInter]=useState(""); const [qPresta,setQPresta]=useState("");
+ const norm=(v)=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const trouve=(q,champs)=>!q.trim()||champs.some(v=>norm(v).includes(norm(q.trim())));
+ const interVus=inter.filter(p=>trouve(qInter,[p.nom,p.mat,p.poste,p.role,...(p.habs||[]).map(h=>h.i)]));
+ const prestaVus=(prestataires||[]).filter(x=>trouve(qPresta,[x.nom,x.mat,x.poste,x.contact,x.tel,x.email,x.contrat,...(x.systemes||[])]));
+ const champ=(label,aide,val,set)=><input type="search" aria-label={label} placeholder={aide} value={val} onChange={e=>set(e.target.value)} className="w-full sm:w-96 mb-3 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100"/>;
  const exportEquipe=()=>{
   const finHab=(h)=>habFin(h.date,h.m);
   const jours=(c)=>Math.round((xlToDate(c.au)-xlToDate(c.du))/86400000)+1;
@@ -105,16 +113,16 @@ export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,
   return exporterXlsx({fichier:"Intervenants",feuilles:[
    {nom:"Intervenants",titre:"Intervenants",
     colonnes:[{h:"Nom"},{h:"Matricule"},{h:"Poste / Fonction"},{h:"Rôle"},{h:"Taux horaire (DA/h)",t:"num"},{h:"Habilitations",t:"num"},{h:"Congés",t:"num"}],
-    lignes:inter.map(p=>[p.nom,p.mat,p.poste,p.role,p.taux,(p.habs||[]).length,(p.conges||[]).length])},
+    lignes:interVus.map(p=>[p.nom,p.mat,p.poste,p.role,p.taux,(p.habs||[]).length,(p.conges||[]).length])},
    {nom:"Habilitations",titre:"Habilitations des intervenants",
     colonnes:[{h:"Intervenant"},{h:"Matricule"},{h:"Habilitation"},{h:"Dernière habilitation",t:"date"},{h:"Validité (mois)",t:"num"},{h:"Expiration",t:"date"},{h:"Statut"}],
-    lignes:inter.flatMap(p=>(p.habs||[]).map(h=>[p.nom,p.mat,h.i,h.date,h.m,finHab(h),habStatus(h.date,h.m).c]))},
+    lignes:interVus.flatMap(p=>(p.habs||[]).map(h=>[p.nom,p.mat,h.i,h.date,h.m,finHab(h),habStatus(h.date,h.m).c]))},
    {nom:"Prestataires",titre:"Prestataires externes",
     colonnes:[{h:"Prestataire"},{h:"Réf."},{h:"Domaine"},{h:"Contact"},{h:"Téléphone"},{h:"Email"},{h:"Taux horaire (DA/h)",t:"num"},{h:"Systèmes d'intervention"},{h:"N° contrat"},{h:"Début contrat",t:"date"},{h:"Fin contrat",t:"date"},{h:"État du contrat"},{h:"Cahier des charges"}],
-    lignes:(prestataires||[]).map(x=>[x.nom,x.mat,x.poste,x.contact||"",x.tel||"",x.email||"",x.taux,(x.systemes||[]).join(", "),x.contrat||"",x.dateDebut||"",x.dateFin||"",contratInfo(x).c,x.cdc||""])},
+    lignes:prestaVus.map(x=>[x.nom,x.mat,x.poste,x.contact||"",x.tel||"",x.email||"",x.taux,(x.systemes||[]).join(", "),x.contrat||"",x.dateDebut||"",x.dateFin||"",contratInfo(x).c,x.cdc||""])},
    {nom:"Congés",titre:"Périodes de congé des intervenants",
     colonnes:[{h:"Intervenant"},{h:"Matricule"},{h:"Du",t:"date"},{h:"Au",t:"date"},{h:"Nombre de jours",t:"num"}],
-    lignes:inter.flatMap(p=>(p.conges||[]).map(c=>[p.nom,p.mat,c.du,c.au,jours(c)]))},
+    lignes:interVus.flatMap(p=>(p.conges||[]).map(c=>[p.nom,p.mat,c.du,c.au,jours(c)]))},
    {nom:"Jours fériés",titre:"Jours fériés",
     colonnes:[{h:"Jour férié"},{h:"Date",t:"date"},{h:"Récurrence"}],
     lignes:[...feries].map(f=>[f.nom,f.md?an+"-"+f.md:f.date,f.md?"Chaque année":"Ponctuel"]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])))}]});
@@ -135,8 +143,9 @@ export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,
    {(()=>{const al=(prestataires||[]).map(x=>({x,ci:contratInfo(x)})).filter(y=>y.ci.alerte); return al.length>0&&<div className={"mb-3 rounded-lg border px-3 py-2 text-xs "+(al.some(y=>y.ci.niveau==="rouge")?"border-rose-700 bg-rose-900/30 text-rose-300":"border-amber-700 bg-amber-900/20 text-amber-300")}>
     <div className="font-semibold mb-0.5">⚠ Contrats à renouveler — préparer le nouveau cahier des charges ({al.length})</div>
     {al.map(y=><div key={y.x.mat}>• {y.x.nom} — fin le {frDate(y.ci.fin)} : {y.ci.c}{y.x.cdc?" · cahier des charges : "+y.x.cdc:""}</div>)}</div>;})()}
-   {(prestataires||[]).length===0?<div className="text-xs text-slate-500">Aucun prestataire externe.</div>:
-   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{prestataires.map(x=>{return <div key={x.mat} onClick={()=>onEditPresta(x)} className="cursor-pointer rounded-lg border border-slate-700 hover:border-amber-500 p-3 transition">
+   {champ("Rechercher un prestataire","Rechercher un prestataire : nom, domaine, contact, système…",qPresta,setQPresta)}
+   {prestaVus.length===0?<div className="text-xs text-slate-500">{qPresta?"Aucun prestataire trouvé.":"Aucun prestataire externe."}</div>:
+   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{prestaVus.map(x=>{return <div key={x.mat} onClick={()=>onEditPresta(x)} className="cursor-pointer rounded-lg border border-slate-700 hover:border-amber-500 p-3 transition">
     <div className="flex justify-between"><div><div className="font-semibold text-slate-100">{x.nom} <span className="ml-1 px-1.5 py-0.5 rounded text-xs bg-amber-600 text-amber-50">Externe</span></div><div className="text-xs text-slate-400">{x.poste} — Réf. {x.mat}</div><div className="text-xs text-slate-500">{[x.contact,x.tel,x.email].filter(Boolean).join(" — ")||"Contact non renseigné"}</div></div><div className="text-sm text-sky-400">{x.taux} DA/h</div></div>
     <div className="flex flex-wrap gap-1 mt-2">{(x.systemes||[]).length===0?<span className="text-xs text-slate-500">Aucun système rattaché.</span>:x.systemes.map(c=><span key={c} className="px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-200">{c}</span>)}</div>
     {(()=>{const ci=contratInfo(x); return <div className="mt-2 flex flex-wrap items-center gap-1 text-xs"><span className="text-slate-400">Contrat{x.contrat?" "+x.contrat:""} : {x.dateDebut?frDate(x.dateDebut):"?"} → {x.dateFin?frDate(x.dateFin):"?"}</span><span className={"px-2 py-0.5 rounded-full "+ci.cl}>{ci.c}</span>{ci.alerte&&<span className="text-slate-400">· CDC : {x.cdc||"À préparer"}</span>}</div>;})()}
@@ -144,8 +153,13 @@ export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,
   </Card>
   <SuiviHabilitations inter={inter} onEdit={onEdit}/>
   <JoursFeries feries={feries} onChange={onChangeFeries}/>
+  <div>
+   <h3 className="text-sm font-semibold text-slate-200 mb-2">Intervenants</h3>
+   {champ("Rechercher un intervenant","Rechercher un intervenant : nom, matricule, poste, rôle, habilitation…",qInter,setQInter)}
+   {interVus.length===0&&<div className="text-xs text-slate-500">Aucun intervenant trouvé.</div>}
+  </div>
   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-   {inter.map(p=>(<Card key={p.mat} cls="cursor-pointer hover:border-sky-600 transition">
+   {interVus.map(p=>(<Card key={p.mat} cls="cursor-pointer hover:border-sky-600 transition">
     <div className="flex justify-between" onClick={()=>onEdit(p)}>
      <div>
       <div className="font-semibold text-slate-100">{p.nom}</div>
