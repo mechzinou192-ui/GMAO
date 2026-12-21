@@ -7,7 +7,7 @@ const valeurs=(c,l)=>{const v=[].concat(c.v(l)).filter(x=>x!==""&&x!==null&&x!==
 const comparer=(a,b)=>a.localeCompare(b,"fr",{numeric:true});
 const sansAccent=(s)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 
-export function useFiltres(lignes,colonnes,cle=""){
+export function useFiltres(lignes=[],colonnes,cle=""){
  const [etats,setEtats]=useState({});
  const {sel={},tri=null}=etats[cle]||{};
  const maj=(x)=>setEtats(e=>({...e,[cle]:{...e[cle],...x}}));
