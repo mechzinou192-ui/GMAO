@@ -1,8 +1,10 @@
 # Journal des modifications
 
+## Modèle des exports Excel
+- Administration › Personnalisation : couleurs, référence, texte du titre, orientation et date des exports Excel ; retour à la charte SETRAM. Migration 018.
+
 ## Personnalisation : toutes les polices
-- Police libre (nom exact de n'importe quelle police système), liste de polices courantes, détection des polices installées sur le poste (Chrome / Edge).
-- Ajout de polices par fichier (WOFF2, WOFF, TTF, OTF ; 3 Mo max) : stockées sur le serveur, affichées chez tous les utilisateurs. Migration 017.
+- Police système libre, détection des polices du poste, ajout de polices par fichier. Migration 017.
 
 ## Personnalisation
 - Administration › Personnalisation : logo et police (super administrateur). Migration 016.
