@@ -7,6 +7,7 @@ import React,{useState} from "react";
 import {piecesRestantAdemander,motifBlocageCloture} from "../lib/ds.js";
 import PiecesJointes from "../PiecesJointes.jsx";
 import {exporterXlsx} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {imprimerHtml} from "../imprimer.js";
 import {controleReleve,dernier,fmtNb} from "../lib/compteurs.js";
 import {coutBT,coutIntervenant,coutOutillageUnitaire} from "../lib/couts.js";
@@ -51,7 +52,10 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
  const q=cherche.trim().toLowerCase();
  // la recherche s'applique aussi à l'export : un seul OT affiché = un seul OT exporté
  const liste=bts.filter(b=>(filtre==="Tous"||b.etat===filtre)&&(!q||[b.code,b.di,b.eq,b.nom,b.assigne].some(v=>String(v||"").toLowerCase().includes(q))));
- const exportBT=()=>exporterXlsx(classeurOT(liste,pieces,titre+(filtre!=="Tous"?" — "+filtre:"")));
+ const fc=useFiltres(liste,[{h:"Code OT",v:b=>b.code},{h:"DI liée",v:b=>b.di},{h:"Équipement",v:b=>b.eq},{h:"Type",v:b=>b.type},
+  {h:"Assigné à",v:b=>b.assigne||(b.intervenants||[])[0]?.nom},{h:"Consigne / Panne",v:b=>b.consigne&&b.consigne!=="-"?b.consigne:(b.panne!=="-"?b.panne:"")},
+  {h:"Avancement",v:b=>avancement(b)===null?"":avancement(b)+" %"},{h:"Coût total",v:b=>coutBT(b,pieces).total.toLocaleString()+" DA"},{h:"État",v:b=>b.etat}]);
+ const exportBT=()=>exporterXlsx(classeurOT(fc.lignes,pieces,titre+(filtre!=="Tous"?" — "+filtre:"")));
  return (<div className="space-y-5">
   <KPI items={[
    ["OT en cours",bts.filter(b=>b.etat==="En cours").length,"text-amber-400"],
@@ -67,8 +71,9 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
    </div>
    <div className="flex flex-wrap gap-1 mt-2">{["Tous","En cours","En attente pièce","À clôturer","Clôturé"].map(f=><Btn key={f} cls={"text-xs "+(filtre===f?"bg-sky-600 text-white":"bg-slate-700 hover:bg-slate-600 text-slate-200")} onClick={()=>setFiltre(f)}>{f}</Btn>)}</div>
    <input type="search" value={cherche} onChange={e=>setCherche(e.target.value)} placeholder="Rechercher un OT : code, DI, équipement, intervenant…" aria-label="Rechercher un OT" data-testid="ot-recherche" className="w-full sm:w-96 mt-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100"/>
+   <EffacerFiltres f={fc}/>
    <div className="md:hidden mt-3 space-y-2" data-testid="bt-cartes">
-    {liste.map(b=><div key={b.code} onClick={()=>onOpenBT(b)} className="rounded-lg border border-slate-700 bg-slate-900/40 p-3 cursor-pointer active:bg-slate-700/40">
+    {fc.lignes.map(b=><div key={b.code} onClick={()=>onOpenBT(b)} className="rounded-lg border border-slate-700 bg-slate-900/40 p-3 cursor-pointer active:bg-slate-700/40">
      <div className="flex items-start justify-between gap-2"><span className="text-sky-400 font-medium">{b.code}</span><Badge t={b.etat}/></div>
      <div className="text-sm mt-1">{b.eq}</div><div className="text-xs text-slate-400">{b.nom}</div>
      <div className="flex flex-wrap gap-1 mt-1">{b.horaire==="Nuit" && <span className="px-1.5 rounded bg-indigo-700 text-indigo-50 text-[10px]">🌙 Nuit</span>}{b.consignation==="Oui" && <span className="px-1.5 rounded bg-rose-600 text-rose-50 text-[10px]">Consignation</span>}</div>
@@ -77,11 +82,11 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
      {avancement(b)!==null && <div className="mt-2"><ProgressBar pct={avancement(b)}/></div>}
      <div className="text-xs text-slate-400 mt-1">{coutBT(b,pieces).total.toLocaleString()} DA</div>
     </div>)}
-    {liste.length===0 && <div className="text-center text-slate-500 py-4 text-xs">Aucun OT.</div>}
+    {fc.lignes.length===0 && <div className="text-center text-slate-500 py-4 text-xs">Aucun OT.</div>}
    </div>
    <div className="hidden md:block overflow-x-auto mt-2"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code OT</th><th>DI liée</th><th>Équipement</th><th>Type</th><th>Assigné à</th><th>Consigne / Panne</th><th>Avancement</th><th>Coût total</th><th>État</th></tr></thead>
-    <tbody>{liste.map(b=><tr key={b.code} onClick={()=>onOpenBT(b)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
+    <thead><Entetes f={fc}/></thead>
+    <tbody>{fc.lignes.map(b=><tr key={b.code} onClick={()=>onOpenBT(b)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
      <td className="py-1.5 text-sky-400">{b.code}</td><td className="text-xs text-slate-400">{b.di||"—"}</td>
      <td>{b.eq}<br/><span className="text-xs text-slate-400">{b.nom}</span>
       <div className="flex flex-wrap gap-1 mt-0.5">{b.horaire==="Nuit" && <span className="px-1.5 rounded bg-indigo-700 text-indigo-50 text-[10px]">🌙 Nuit</span>}{b.consignation==="Oui" && <span className="px-1.5 rounded bg-rose-600 text-rose-50 text-[10px]">Consignation</span>}</div></td>
@@ -92,7 +97,7 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
      <td>{coutBT(b,pieces).total.toLocaleString()} DA</td>
      <td><Badge t={b.etat}/></td>
     </tr>)}
-    {liste.length===0 && <tr><td colSpan="9" className="text-center text-slate-500 py-4 text-xs">Aucun OT.</td></tr>}</tbody>
+    {fc.lignes.length===0 && <tr><td colSpan="9" className="text-center text-slate-500 py-4 text-xs">Aucun OT.</td></tr>}</tbody>
    </table></div>
   </Card>
  </div>);

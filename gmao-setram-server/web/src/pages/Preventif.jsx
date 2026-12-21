@@ -1,6 +1,7 @@
 // Planning préventif : plans, plage de déclenchement, agenda, formulaire de plan.
 import React,{useState,useMemo} from "react";
 import {exporterXlsx} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {imprimerHtml} from "../imprimer.js";
 import {esc} from "../lib/impression.js";
 import {SEUIL_DEFAUT,dernier,etatPlanCompteur,fmtNb,isCompteurPlan} from "../lib/compteurs.js";
@@ -47,9 +48,11 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
   return {p,bt,etat:bt?"En cours":(p.termine?"Terminé":etatCpt||(p.date<today?"En retard":"Planifié"))};
  });
  const cnt=(e)=>rows.filter(r=>r.etat===e).length;
+ const fc=useFiltres(rows,[{h:"Plan",v:r=>r.p.code},{h:"Système",v:r=>r.p.sys},{h:"Équipement",v:r=>r.p.eq},{h:"Périodicité",v:r=>isCompteurPlan(r.p)?"Compteur":r.p.periode},
+  {h:"Échéance",v:r=>r.p.date},{h:"Tâches",v:r=>r.p.taches.length},{h:"Assigné",v:r=>r.p.assignes||[]},{h:"Avancement de l'OT",v:r=>r.bt?(avancement(r.bt)||0)+" %":""},{h:"État",v:r=>r.etat}]);
  const exportPlanning=()=>exporterXlsx({fichier:"Planning_Preventif",feuilles:[{nom:"Planning préventif",titre:"Planning Préventif — Unité "+unit,
   colonnes:[{h:"Plan"},{h:"Système"},{h:"Code équipement"},{h:"Équipement"},{h:"Périodicité"},{h:"Échéance",t:"date"},{h:"Dernier passage",t:"date"},{h:"Nb tâches",t:"num"},{h:"Assigné(s)"},{h:"Durée de travail"},{h:"Consignation"},{h:"Travail exceptionnel"},{h:"OT ouvert"},{h:"Avancement de l'OT",t:"pct"},{h:"État"}],
-  lignes:rows.map(({p,bt,etat})=>[p.code,p.sys,p.eq,p.nom,p.periode+(isPeriodePlan(p)?" (du "+p.debut.split("-").reverse().join("/")+" au "+p.fin.split("-").reverse().join("/")+")":""),p.date,p.dernier||"",p.taches.length,(p.assignes||[]).join(", "),p.horaire||"Jour",p.consignation||"Non",p.exc?(p.motifExc||"Oui"):"",bt?bt.code:"",bt?(avancement(bt)||0):"",etat])}]});
+  lignes:fc.lignes.map(({p,bt,etat})=>[p.code,p.sys,p.eq,p.nom,p.periode+(isPeriodePlan(p)?" (du "+p.debut.split("-").reverse().join("/")+" au "+p.fin.split("-").reverse().join("/")+")":""),p.date,p.dernier||"",p.taches.length,(p.assignes||[]).join(", "),p.horaire||"Jour",p.consignation||"Non",p.exc?(p.motifExc||"Oui"):"",bt?bt.code:"",bt?(avancement(bt)||0):"",etat])}]});
  return (<div className="space-y-4">
   <KPI items={[["Plans préventifs",rows.length,"text-sky-400"],["Planifiés",cnt("Planifié"),"text-slate-300"],["En cours (OT ouvert)",cnt("En cours"),"text-amber-400"],["En retard",cnt("En retard"),"text-rose-400"]]}/>
   <PlageDeclenchement rows={rows} bts={bts} onDeclencherLot={onDeclencherLot}/>
@@ -69,10 +72,11 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
      <Btn cls="bg-emerald-700 hover:bg-emerald-600" onClick={onAdd}><span className="flex items-center gap-1">{I.plus} Nouveau plan</span></Btn>
     </div>
    </div>
+   <EffacerFiltres f={fc}/>
    <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Plan</th><th>Système</th><th>Équipement</th><th>Périodicité</th><th>Échéance</th><th>Tâches</th><th>Assigné</th><th>Avancement de l'OT</th><th>État</th><th></th></tr></thead>
-    <tbody>{rows.length===0 && <tr><td colSpan="10" className="text-xs text-slate-500 py-3 text-center">Aucun plan préventif pour cette unité.</td></tr>}
-    {rows.map(({p,bt,etat})=><tr key={p.code} onClick={()=>onEdit(p)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
+    <thead><Entetes f={fc} actions/></thead>
+    <tbody>{fc.lignes.length===0 && <tr><td colSpan="10" className="text-xs text-slate-500 py-3 text-center">Aucun plan préventif pour cette unité.</td></tr>}
+    {fc.lignes.map(({p,bt,etat})=><tr key={p.code} onClick={()=>onEdit(p)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
      <td className="py-1.5 text-sky-400">{p.code}{p.validationDG && p.validationDG.etat!=="Validé" && <span className="ml-1 align-middle"><Badge t={p.validationDG.etat}/></span>}{p.fmp && <div className="text-[11px] text-slate-500 font-normal" title={p.fmp.titre}>{p.fmp.ref||p.fmp.fichier}</div>}</td><td className="text-xs">{p.sys}</td>
      <td>{p.eq}<br/><span className="text-xs text-slate-400">{p.nom}</span></td>
      <td className="text-xs text-slate-400">{isCompteurPlan(p)?<span>Compteur<div className="text-slate-500">tous les {fmtNb(p.pas)} {(compteurs.find(c=>c.code===p.compteur)||{}).unite||""}</div></span>:p.periode}{isPeriodePlan(p) && <div className="text-slate-500">du {p.debut.split("-").reverse().join("/")} au {p.fin.split("-").reverse().join("/")}</div>}</td><td className="text-xs text-slate-400">{p.date}{p.exc && <div className="text-amber-400" title={p.motifExc}>Exceptionnel</div>}{p.dernier && <div className="text-slate-500">Dernier : {p.dernier}</div>}</td>

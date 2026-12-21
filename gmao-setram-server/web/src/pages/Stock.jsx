@@ -4,6 +4,7 @@ import {ARTICLES_COMMUNS} from "../lib/fonctionnalites.js";
 import {imprimerEtiquettesQr} from "../etiquettes.js";
 import React,{useState} from "react";
 import {exporterXlsx} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {Badge,Btn,Card,ETATS_MANUELS,ExportBtn,Field,Inp,StatutManuel,fmtFourn,ouiNon} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {DS_MODIFIABLES,lignesDS,totalDS,quantiteDS,construireLignes,lignesEnRupture} from "../lib/ds.js";
@@ -16,32 +17,39 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
  const [section,setSection]=useState("pieces");
  const CAT={pieces:"Pièce",consommables:"Consommable",outillage:"Outillage"};
  const titre=SECTIONS.find(x=>x[0]===section)[1];
+ const pc=(l)=>lignesDS(l).map(x=>x.pieceNom), da=(n)=>n.toLocaleString()+" DA";
+ const fArt=useFiltres(pieces.filter(p=>p.categorie===CAT[section]),[{h:"Code",v:p=>p.code},{h:"Désignation",v:p=>p.nom},{h:"Fournisseur 1",v:p=>p.fourn1?.nom},{h:"PU",v:p=>da(p.prix)},{h:"Stock",v:p=>p.stock},{h:"Seuils",v:p=>p.stock<p.min?"Sous le seuil min":"Seuil respecté"}],section);
+ const fDech=useFiltres(decharges,[{h:"Code",v:d=>d.code},{h:"Date",v:d=>d.date},{h:"Article",v:d=>d.pieceNom},{h:"Catégorie",v:d=>d.categorie},{h:"Qté",v:d=>d.qte},{h:"Valeur",v:d=>da(d.prix*d.qte)},{h:"Reçu par",v:d=>d.recu},{h:"OT lié",v:d=>d.bt}]);
+ const fDs=useFiltres(dss,[{h:"Code DS",v:d=>d.code},{h:"Équipement",v:d=>d.eq},{h:"Désignation",v:d=>d.designation},{h:"Pièces",v:pc},{h:"Qté totale",v:d=>quantiteDS(d)},{h:"Prix",v:d=>da(totalDS(d))},{h:"OT lié",v:d=>d.bt},{h:"État",v:d=>d.etat}]);
+ const fBs=useFiltres(bsList,[{h:"Code BS",v:b=>b.code},{h:"DS liée",v:b=>b.ds},{h:"Pièces",v:pc},{h:"Qté totale",v:b=>quantiteDS(b)},{h:"Prix",v:b=>da(totalDS(b))},{h:"État",v:b=>b.etat}]);
+ const fBr=useFiltres(brs,[{h:"Code BR",v:b=>b.code},{h:"Article",v:b=>b.pieceNom},{h:"Qté",v:b=>b.qte},{h:"Prix",v:b=>da(b.prix*b.qte)}]);
+ const fc=CAT[section]?fArt:{decharges:fDech,ds:fDs,bs:fBs,br:fBr}[section];
  const exportSection=()=>{
   // magasin par unité : chaque export ne contient que le magasin de l'unité affichée, nommée dans le fichier et le titre
   const U=unit?" — "+unit:"";
   const F={fichier:"Magasin_"+(unit?unit.replace(/[^A-Za-z0-9]/g,"")+"_":"")+titre.split(" (")[0].split(" — ")[0]};
   if(CAT[section]) return exporterXlsx({...F,feuilles:[{nom:titre,titre:titre+" — Gestion de stock"+U,
    colonnes:[{h:"Code"},...(ARTICLES_COMMUNS?[{h:"Code ART"}]:[]),{h:"Désignation"},{h:"Référence"},{h:"N° de série"},{h:"Prix unitaire (DA)",t:"num"},{h:"Stock",t:"num"},{h:"Seuil min",t:"num"},{h:"Seuil max",t:"num"},{h:"Sous le seuil min"},{h:"Valeur du stock (DA)",t:"num"},{h:"Constructeur"},{h:"Fournisseur 1"},{h:"Fournisseur 2"}],
-   lignes:pieces.filter(p=>p.categorie===CAT[section]).map(p=>[p.code,...(ARTICLES_COMMUNS?[p.codeArt||""]:[]),p.nom,p.ref||"",p.serie||"",p.prix,p.stock,p.min,p.max,ouiNon(p.stock<p.min),p.prix*p.stock,(p.constructeur||{}).nom||"",fmtFourn([p.fourn1]),fmtFourn([p.fourn2])])}]});
+   lignes:fArt.lignes.map(p=>[p.code,...(ARTICLES_COMMUNS?[p.codeArt||""]:[]),p.nom,p.ref||"",p.serie||"",p.prix,p.stock,p.min,p.max,ouiNon(p.stock<p.min),p.prix*p.stock,(p.constructeur||{}).nom||"",fmtFourn([p.fourn1]),fmtFourn([p.fourn2])])}]});
   if(section==="decharges") return exporterXlsx({...F,feuilles:[{nom:"Décharges",titre:"Décharges (Outillage / Consommables)"+U,
    colonnes:[{h:"Code"},{h:"Date",t:"date"},{h:"Code article"},{h:"Article"},{h:"Catégorie"},{h:"Quantité",t:"num"},{h:"Valeur (DA)",t:"num"},{h:"Reçu par"},{h:"OT lié"}],
-   lignes:decharges.map(d=>[d.code,d.date,d.piece,d.pieceNom,d.categorie,d.qte,d.prix*d.qte,d.recu,d.bt||""])}]});
+   lignes:fDech.lignes.map(d=>[d.code,d.date,d.piece,d.pieceNom,d.categorie,d.qte,d.prix*d.qte,d.recu,d.bt||""])}]});
   if(section==="ds") return exporterXlsx({...F,feuilles:[{nom:"DS",titre:"Demandes de Sortie (DS) — Pièces"+U,
    colonnes:[{h:"Code DS"},{h:"Code équipement"},{h:"Équipement"},{h:"Désignation",max:50},{h:"Code article"},{h:"Article"},{h:"Quantité",t:"num"},{h:"Montant (DA)",t:"num"},{h:"OT lié"},{h:"État"},{h:"Motif d'annulation"}],
    // une ligne Excel par pièce (une DS globale occupe plusieurs lignes, même code DS)
-   lignes:dss.flatMap(d=>lignesDS(d).map(l=>[d.code,d.eq,d.nom,d.designation,l.piece,l.pieceNom,l.qte,l.prix*l.qte,d.bt||"",d.etat,d.motif||""]))}]});
+   lignes:fDs.lignes.flatMap(d=>lignesDS(d).map(l=>[d.code,d.eq,d.nom,d.designation,l.piece,l.pieceNom,l.qte,l.prix*l.qte,d.bt||"",d.etat,d.motif||""]))}]});
   if(section==="bs") return exporterXlsx({...F,feuilles:[{nom:"BS",titre:"Bons de Sortie (BS)"+U,
    colonnes:[{h:"Code BS"},{h:"DS liée"},{h:"Code article"},{h:"Article"},{h:"Quantité",t:"num"},{h:"Montant (DA)",t:"num"},{h:"État"}],
-   lignes:bsList.flatMap(b=>lignesDS(b).map(l=>[b.code,b.ds,l.piece,l.pieceNom,l.qte,l.prix*l.qte,b.etat]))}]});
+   lignes:fBs.lignes.flatMap(b=>lignesDS(b).map(l=>[b.code,b.ds,l.piece,l.pieceNom,l.qte,l.prix*l.qte,b.etat]))}]});
   return exporterXlsx({...F,feuilles:[{nom:"BR",titre:"Bons de Retour (BR)"+U,
    colonnes:[{h:"Code BR"},{h:"Article"},{h:"Quantité",t:"num"},{h:"Montant (DA)",t:"num"}],
-   lignes:brs.map(b=>[b.code,b.pieceNom,b.qte,b.prix*b.qte])}]});
+   lignes:fBr.lignes.map(b=>[b.code,b.pieceNom,b.qte,b.prix*b.qte])}]});
  };
 
- const Articles=({categorie})=>{
-  const liste=pieces.filter(p=>p.categorie===categorie);
+ const Articles=()=>{
+  const liste=fArt.lignes;
   return (<div className="overflow-x-auto"><table className="w-full text-sm">
-   <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Désignation</th><th>Fournisseur 1</th><th>PU</th><th>Stock</th><th>Seuils</th></tr></thead>
+   <thead><Entetes f={fArt}/></thead>
    <tbody>{liste.length===0 && <tr><td colSpan="6" className="text-xs text-slate-500 py-2">Aucun article dans cette catégorie.</td></tr>}
    {liste.map(p=>{
     const under=p.stock<p.min;
@@ -79,22 +87,23 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
 
   <Card>
    <h2 className="font-semibold text-slate-100 mb-2">{titre}</h2>
+   <EffacerFiltres f={fc}/>
 
-   {CAT[section] && <Articles categorie={CAT[section]}/>}
+   {CAT[section] && Articles()}
 
    {section==="decharges" && <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Date</th><th>Article</th><th>Catégorie</th><th>Qté</th><th>Valeur</th><th>Reçu par</th><th>OT lié</th></tr></thead>
-    <tbody>{decharges.length===0 && <tr><td colSpan="8" className="text-xs text-slate-500 py-2">Aucune décharge pour le moment.</td></tr>}
-    {decharges.map(d=><tr key={d.code} className="border-t border-slate-700">
+    <thead><Entetes f={fDech}/></thead>
+    <tbody>{fDech.lignes.length===0 && <tr><td colSpan="8" className="text-xs text-slate-500 py-2">Aucune décharge pour le moment.</td></tr>}
+    {fDech.lignes.map(d=><tr key={d.code} className="border-t border-slate-700">
      <td className="py-1.5">{d.code}</td><td className="text-xs text-slate-400">{d.date}</td><td>{d.pieceNom}</td><td className="text-xs text-slate-400">{d.categorie}</td>
      <td>{d.qte}</td><td>{(d.prix*d.qte).toLocaleString()} DA</td><td>{d.recu}</td><td className="text-xs text-slate-400">{d.bt||"—"}</td>
     </tr>)}</tbody>
    </table></div>}
 
    {section==="ds" && <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code DS</th><th>Équipement</th><th>Désignation</th><th>Pièces</th><th>Qté totale</th><th>Prix</th><th>OT lié</th><th>État</th><th></th></tr></thead>
-    <tbody>{dss.length===0 && <tr><td colSpan="9" className="text-xs text-slate-500 py-2">Aucune DS pour le moment.</td></tr>}
-    {dss.map(d=><tr key={d.code} className="border-t border-slate-700 align-top">
+    <thead><Entetes f={fDs} actions/></thead>
+    <tbody>{fDs.lignes.length===0 && <tr><td colSpan="9" className="text-xs text-slate-500 py-2">Aucune DS pour le moment.</td></tr>}
+    {fDs.lignes.map(d=><tr key={d.code} className="border-t border-slate-700 align-top">
      <td className="py-1.5">{d.code}</td><td>{d.eq}<br/><span className="text-xs text-slate-400">{d.nom}</span></td>
      <td className="text-xs text-slate-400 max-w-xs">{d.designation}</td>
      <td data-testid={"ds-lignes-"+d.code}>{(()=>{const ls=lignesDS(d);const modif=DS_MODIFIABLES.includes(d.etat);const rupt=lignesEnRupture(ls,pieces).map(l=>l.piece);
@@ -113,9 +122,9 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
    </table></div>}
 
    {section==="bs" && <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code BS</th><th>DS liée</th><th>Pièces</th><th>Qté totale</th><th>Prix</th><th>État</th><th></th></tr></thead>
-    <tbody>{bsList.length===0 && <tr><td colSpan="7" className="text-xs text-slate-500 py-2">Aucun BS pour le moment.</td></tr>}
-    {bsList.map(b=><tr key={b.code} className="border-t border-slate-700">
+    <thead><Entetes f={fBs} actions/></thead>
+    <tbody>{fBs.lignes.length===0 && <tr><td colSpan="7" className="text-xs text-slate-500 py-2">Aucun BS pour le moment.</td></tr>}
+    {fBs.lignes.map(b=><tr key={b.code} className="border-t border-slate-700">
      <td className="py-1.5">{b.code}</td><td className="text-xs text-slate-400">{b.ds}</td><td>{lignesDS(b).map((l,i)=><div key={i} className="whitespace-nowrap">{l.pieceNom} × {l.qte}</div>)}</td>
      <td>{quantiteDS(b)}</td><td>{totalDS(b).toLocaleString()} DA</td><td><Badge t={b.etat}/></td>
      <td>{b.etat==="À traiter" && <Btn cls="bg-emerald-600 hover:bg-emerald-500 text-xs" onClick={()=>onTraiterBS(b.code)}>Traiter / Délivrer</Btn>}
@@ -124,9 +133,9 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
    </table></div>}
 
    {section==="br" && <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code BR</th><th>Article</th><th>Qté</th><th>Prix</th></tr></thead>
-    <tbody>{brs.length===0 && <tr><td colSpan="4" className="text-xs text-slate-500 py-2">Aucun BR pour le moment.</td></tr>}
-    {brs.map(b=><tr key={b.code} className="border-t border-slate-700">
+    <thead><Entetes f={fBr}/></thead>
+    <tbody>{fBr.lignes.length===0 && <tr><td colSpan="4" className="text-xs text-slate-500 py-2">Aucun BR pour le moment.</td></tr>}
+    {fBr.lignes.map(b=><tr key={b.code} className="border-t border-slate-700">
      <td className="py-1.5">{b.code}</td><td>{b.pieceNom}</td><td>{b.qte}</td><td>{(b.prix*b.qte).toLocaleString()} DA</td>
     </tr>)}</tbody>
    </table></div>}

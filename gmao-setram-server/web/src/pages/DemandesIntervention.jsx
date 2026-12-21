@@ -2,6 +2,7 @@
 import React,{useState,useMemo} from "react";
 import PiecesJointes from "../PiecesJointes.jsx";
 import {exporterXlsx} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {Badge,Btn,Card,ExportBtn,Field,Info,Inp,KPI,ouiNon,typeLabel,ETATS_MANUELS,StatutManuel} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {cheminTexte,codeSysteme,codeSousSysteme,noeudDI,noeudTexte,noeudsSelectionnables,champsNoeud,nomComposeNoeud} from "../lib/arbre.js";
@@ -20,9 +21,15 @@ export function Chemin({chemin,compact=false}){
 
 /* ===== Page 1 : Demandes d'Intervention (créées par l'Exploitation) ===== */
 export function DIPage({dis,bts,onNewDI,onOpenDI,onGenererBT,chemin=()=>[]}){
+ const [cherche,setCherche]=useState("");
+ const q=cherche.trim().toLowerCase();
+ const otDe=(d)=>bts.find(b=>b.di===d.code)?.code||"";
+ const trouvees=dis.filter(d=>!q||[d.code,noeudDI(d,chemin(d)).code,noeudDI(d,chemin(d)).nom,d.demandeur,d.designation,d.emplacement,otDe(d)].some(v=>String(v||"").toLowerCase().includes(q)));
+ const fc=useFiltres(trouvees,[{h:"Code DI",v:d=>d.code},{h:"Nœud (système → …)",v:d=>noeudDI(d,chemin(d)).code},{h:"Demandeur",v:d=>d.demandeur},{h:"Désignation",v:d=>d.designation},
+  {h:"Type",v:d=>typeLabel(d)},{h:"Emplacement",v:d=>d.emplacement},{h:"Date événement",v:d=>d.dateEvt},{h:"Perturb.",v:d=>d.perturb?"Oui":"Non"},{h:"OT lié",v:otDe},{h:"État",v:d=>d.etat}]);
  const exportDI=()=>exporterXlsx({fichier:"Demandes_Intervention_DI",feuilles:[{nom:"DI",titre:"Demandes d'Intervention (DI)",
   colonnes:[{h:"Code DI"},{h:"Code du nœud"},{h:"Chemin (système → nœud)",max:60},{h:"Désignation du nœud"},{h:"Demandeur"},{h:"Désignation",max:50},{h:"Type de maintenance"},{h:"Emplacement"},{h:"Date événement",t:"datetime"},{h:"Date création",t:"datetime"},{h:"Perturbation"},{h:"OT lié"},{h:"État"}],
-  lignes:dis.map(d=>{const bt=bts.find(b=>b.di===d.code);return [d.code,noeudDI(d,chemin(d)).code,cheminTexte(chemin(d)),noeudDI(d,chemin(d)).nom,d.demandeur,d.designation,typeLabel(d),d.emplacement,d.dateEvt,d.dateCreation,ouiNon(d.perturb),bt?bt.code:"",d.etat];})}]});
+  lignes:fc.lignes.map(d=>{const bt=bts.find(b=>b.di===d.code);return [d.code,noeudDI(d,chemin(d)).code,cheminTexte(chemin(d)),noeudDI(d,chemin(d)).nom,d.demandeur,d.designation,typeLabel(d),d.emplacement,d.dateEvt,d.dateCreation,ouiNon(d.perturb),bt?bt.code:"",d.etat];})}]});
  return (<div className="space-y-5">
   <KPI items={[
    ["DI ouvertes",dis.filter(d=>d.etat!=="Traité").length,"text-sky-400"],
@@ -35,8 +42,10 @@ export function DIPage({dis,bts,onNewDI,onOpenDI,onGenererBT,chemin=()=>[]}){
     <div><h2 className="font-semibold text-slate-100">Demandes d'Intervention (DI)</h2><div className="text-xs text-slate-500">Créées par le service Exploitation — cliquez sur une ligne pour ouvrir la DI</div></div>
     <div className="flex gap-2"><ExportBtn onClick={exportDI}/>{onNewDI&&<Btn onClick={onNewDI}><span className="flex items-center gap-1">{I.plus} Nouvelle DI</span></Btn>}</div>
    </div>
+   <input type="search" value={cherche} onChange={e=>setCherche(e.target.value)} placeholder="Rechercher une DI : code, équipement, demandeur, désignation…" aria-label="Rechercher une DI" data-testid="di-recherche" className="w-full sm:w-96 mt-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100"/>
+   <EffacerFiltres f={fc}/>
    <div className="md:hidden mt-3 space-y-2" data-testid="di-cartes">
-    {dis.map(d=>{const bt=bts.find(b=>b.di===d.code);return <div key={d.code} onClick={()=>onOpenDI(d)} className="rounded-lg border border-slate-700 bg-slate-900/40 p-3 cursor-pointer active:bg-slate-700/40">
+    {fc.lignes.map(d=>{const bt=bts.find(b=>b.di===d.code);return <div key={d.code} onClick={()=>onOpenDI(d)} className="rounded-lg border border-slate-700 bg-slate-900/40 p-3 cursor-pointer active:bg-slate-700/40">
      <div className="flex items-start justify-between gap-2"><span className="text-sky-400 font-medium">{d.code}</span><Badge t={d.etat}/></div>
      <div className="text-sm mt-1">{noeudDI(d,chemin(d)).code}</div><div className="text-xs text-slate-400">{noeudDI(d,chemin(d)).nom}</div><Chemin compact chemin={chemin(d)}/>
      <div className="text-sm text-slate-300 mt-1 break-words">{d.designation}</div>
@@ -44,11 +53,11 @@ export function DIPage({dis,bts,onNewDI,onOpenDI,onGenererBT,chemin=()=>[]}){
      {bt && <div className="text-xs text-slate-400">OT lié : {bt.code}</div>}
      {onGenererBT && d.etat==="À Transmettre" && <div className="mt-2"><Btn cls="bg-sky-600 hover:bg-sky-500 text-white w-full" onClick={(e)=>{e.stopPropagation();onGenererBT(d);}}>Générer OT</Btn></div>}
     </div>;})}
-    {dis.length===0 && <div className="text-center text-slate-500 py-4 text-xs">Aucune DI.</div>}
+    {fc.lignes.length===0 && <div className="text-center text-slate-500 py-4 text-xs">Aucune DI.</div>}
    </div>
    <div className="hidden md:block overflow-x-auto mt-2"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code DI</th><th>Nœud (système → …)</th><th>Demandeur</th><th>Désignation</th><th>Type</th><th>Emplacement</th><th>Date événement</th><th>Perturb.</th><th>OT lié</th><th>État</th><th></th></tr></thead>
-    <tbody>{dis.map(d=>{const bt=bts.find(b=>b.di===d.code);return <tr key={d.code} onClick={()=>onOpenDI(d)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
+    <thead><Entetes f={fc} actions/></thead>
+    <tbody>{fc.lignes.map(d=>{const bt=bts.find(b=>b.di===d.code);return <tr key={d.code} onClick={()=>onOpenDI(d)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
      <td className="py-1.5 text-sky-400">{d.code}</td><td>{noeudDI(d,chemin(d)).code}<br/><span className="text-xs text-slate-400">{noeudDI(d,chemin(d)).nom}</span><Chemin compact chemin={chemin(d)}/></td>
      <td className="text-xs text-slate-400">{d.demandeur||"—"}</td>
      <td className="text-xs text-slate-400 max-w-xs">{d.designation}</td><td className="text-xs text-slate-400">{typeLabel(d)}</td><td className="text-xs text-slate-400">{d.emplacement}</td>
