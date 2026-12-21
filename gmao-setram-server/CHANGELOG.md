@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## Export Excel : Rapports d'activité, Validation, Sûreté de fonctionnement
+- Bouton « Exporter Excel » sur les trois volets (charte SETRAM, comme les autres volets).
+- Rapports d'activité et SDF : l'export suit les filtres affichés. Validation : une feuille par liste visible.
+
 ## Sûreté de fonctionnement (SDF) — nouveau volet sous « Rapports d'activité »
 - **Nouveau module « Sûreté de fonctionnement »** (volet 9 des droits, profil **Ingénieur SDF**, un par unité). Chaque fiche = une action de maintenance issue d'un rapport SDF :
   l'ingénieur décrit d'abord le problème détecté et l'action proposée (le rapport Excel / Word / PDF ne se joint qu'ensuite), son nom est repris automatiquement, puis il indique le responsable
