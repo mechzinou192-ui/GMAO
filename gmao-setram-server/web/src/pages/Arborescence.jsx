@@ -4,6 +4,7 @@ import {ORG_DOM} from "../constantes.js";
 import {MAX_ETIQUETTES,imprimerEtiquettesQr} from "../etiquettes.js";
 import {noeudsSelectionnables} from "../lib/arbre.js";
 import {exporterXlsx} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {MAX_FICHIERS_PAR_CERTIFICAT,PERIODICITES,RESULTATS,dateFr,dateValide,infoEtat,nouvelUuid,tailleFr} from "../lib/controles.js";
 import {api} from "../api.js";
 import {UNIT_ABBR} from "../lib/unites.js";
@@ -70,22 +71,26 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
   if(l.length>MAX_ETIQUETTES && !window.confirm(l.length+" nœuds : seules les "+MAX_ETIQUETTES+" premières étiquettes seront imprimées. Ouvrez un système ou un sous-système pour réduire la liste. Continuer ?")) return;
   imprimerEtiquettesQr(l,{type:"eq",titre:"Étiquettes arborescence — scanner pour déclarer une anomalie"});
  };
+ // filtres d'en-tête des trois tableaux de matériel ; export et étiquettes suivent les lignes affichées
+ const fMes=useFiltres(mesureList,[{h:"Code",v:m=>m.code},{h:"Désignation",v:m=>m.nom},{h:"Dernier étalonnage",v:m=>m.etalonnage},{h:"Prochain étalonnage",v:m=>m.prochainControle||m.peremption},{h:"Organisme vérificateur",v:m=>m.organisme},{h:"État",v:m=>infoEtat(m.statut).c}]);
+ const fCtrl=useFiltres(ctrlList,[{h:"Code",v:c=>c.code},{h:"Équipement",v:c=>c.nom},{h:"Organisme de contrôle",v:c=>c.organisme},{h:"Périodicité légale",v:c=>c.periodicite},{h:"Prochain contrôle",v:c=>c.prochainControle?dateFr(c.prochainControle):""},{h:"État",v:c=>infoEtat(c.statut).c}]);
+ const fOrg=useFiltres(organismes,[{h:"Code",v:o=>o.code},{h:"Organisme",v:o=>o.nom},{h:"Domaines",v:o=>o.domaines||[]},{h:"Contact",v:o=>o.contact},{h:"Téléphone",v:o=>o.tel},{h:"Email",v:o=>o.email}]);
  // Étiquettes QR du matériel : appareils de mesure ou contrôles réglementaires (onglet affiché)
  const etiquettesMat=()=>{
-  const l=(tab==="ctrl"?ctrlList:mesureList).map(m=>({code:m.code,nom:m.nom,niveau:tab==="ctrl"?"Contrôle réglementaire":"Appareil de mesure"}));
+  const l=(tab==="ctrl"?fCtrl:fMes).lignes.map(m=>({code:m.code,nom:m.nom,niveau:tab==="ctrl"?"Contrôle réglementaire":"Appareil de mesure"}));
   if(!l.length) return;
   imprimerEtiquettesQr(l,{type:"mat",titre:"Étiquettes matériel — scanner pour ouvrir la fiche",pied:"Scanner = ouvrir la fiche"});
  };
  const exportArbo=()=>{
   if(tab==="mesure") return exporterXlsx({fichier:"Appareils_de_Mesure",feuilles:[{nom:"Appareils de mesure",titre:"Appareils de Mesure & Métrologie",
    colonnes:[{h:"Code"},{h:"Désignation"},{h:"Dernier étalonnage",t:"date"},{h:"Prochain étalonnage",t:"date"},{h:"Périodicité"},{h:"Organisme vérificateur"},{h:"État"}],
-   lignes:mesureList.map(m=>[m.code,m.nom,m.etalonnage,m.prochainControle||m.peremption,m.periodicite||"",m.organisme,infoEtat(m.statut).c])}]});
+   lignes:fMes.lignes.map(m=>[m.code,m.nom,m.etalonnage,m.prochainControle||m.peremption,m.periodicite||"",m.organisme,infoEtat(m.statut).c])}]});
   if(tab==="org") return exporterXlsx({fichier:"Organismes",feuilles:[{nom:"Organismes",titre:"Organismes de contrôle et d'étalonnage",
    colonnes:[{h:"Code"},{h:"Organisme"},{h:"Domaines"},{h:"Contact"},{h:"Téléphone"},{h:"Email"}],
-   lignes:organismes.map(o=>[o.code,o.nom,(o.domaines||[]).join(" / "),o.contact||"",o.tel||"",o.email||""])}]});
+   lignes:fOrg.lignes.map(o=>[o.code,o.nom,(o.domaines||[]).join(" / "),o.contact||"",o.tel||"",o.email||""])}]});
   if(tab==="ctrl") return exporterXlsx({fichier:"Controles_Reglementaires",feuilles:[{nom:"Contrôles réglementaires",titre:"Équipements soumis au Contrôle Réglementaire",
    colonnes:[{h:"Code"},{h:"Équipement"},{h:"Organisme de contrôle"},{h:"Périodicité légale"},{h:"Dernier contrôle",t:"date"},{h:"Prochain contrôle",t:"date"},{h:"État"}],
-   lignes:ctrlList.map(c=>[c.code,c.nom,c.organisme,c.periodicite,c.dernierControle||"",c.prochainControle||"",infoEtat(c.statut).c])}]});
+   lignes:fCtrl.lignes.map(c=>[c.code,c.nom,c.organisme,c.periodicite,c.dernierControle||"",c.prochainControle||"",infoEtat(c.statut).c])}]});
   const eqs=equipements.filter(e=>e.unit===unit&&e.system!=="MESURE"&&e.system!=="CTRL");
   const nomSys=(c)=>{const x=systemsList.find(y=>y[0]===c);return c+(x?" — "+x[1]:"");};
   const nomSub=(sys,c)=>{const x=(treeStruct[sys]||[]).find(y=>y.code===c);return c+(x?" — "+x.sub:"");};
@@ -170,9 +175,10 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
   {tab==="mesure" && <Card>
    <h2 className="font-semibold text-slate-100 mb-2">Appareils de Mesure & Métrologie</h2>
    <div className="text-xs text-slate-500 mb-2">Cliquez sur une ligne pour voir/modifier sa fiche.</div>
+   <EffacerFiltres f={fMes}/>
    <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Désignation</th><th>Dernier étalonnage</th><th>Prochain étalonnage</th><th>Organisme vérificateur</th><th>État</th><th></th></tr></thead>
-    <tbody>{mesureList.map(m=>{const s=infoEtat(m.statut);return(<tr key={m.code} onClick={()=>onEditMesure(m)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
+    <thead><Entetes f={fMes} actions/></thead>
+    <tbody>{fMes.lignes.map(m=>{const s=infoEtat(m.statut);return(<tr key={m.code} onClick={()=>onEditMesure(m)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
      <td className="py-1.5">{m.code}</td><td>{m.nom}</td><td className="text-xs text-slate-400">{m.etalonnage}</td>
      <td className="text-xs text-slate-400">{m.prochainControle||m.peremption}</td><td className="text-xs text-slate-400">{m.organisme}</td>
      <td><span className={"px-2 py-0.5 rounded-full text-xs "+s.cl}>{s.c}</span>{m.forcage&&<span className="ml-1 text-amber-400 text-xs" title={"État forcé par le super administrateur : "+m.forcage.motif} data-testid="marqueur-force">⚑</span>}</td>
@@ -184,9 +190,10 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
   {tab==="ctrl" && <Card>
    <h2 className="font-semibold text-slate-100 mb-2">Équipements soumis au Contrôle Réglementaire</h2>
    <div className="text-xs text-slate-500 mb-2">Cliquez sur une ligne pour voir/modifier sa fiche.</div>
+   <EffacerFiltres f={fCtrl}/>
    <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Équipement</th><th>Organisme de contrôle</th><th>Périodicité légale</th><th>Prochain contrôle</th><th>État</th><th></th></tr></thead>
-    <tbody>{ctrlList.map(c=><tr key={c.code} onClick={()=>onEditCtrl(c)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
+    <thead><Entetes f={fCtrl} actions/></thead>
+    <tbody>{fCtrl.lignes.map(c=><tr key={c.code} onClick={()=>onEditCtrl(c)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
      <td className="py-1.5">{c.code}</td><td>{c.nom}</td><td className="text-xs text-slate-400">{c.organisme}</td>
      <td className="text-xs text-slate-400">{c.periodicite}</td>
      <td className="text-xs text-slate-400">{dateFr(c.prochainControle)}</td>
@@ -199,9 +206,10 @@ export function Arbo({onSupprimerEquip,onSupprimerSousEquip,onSupprimerMesure,on
   {tab==="org" && <Card>
    <h2 className="font-semibold text-slate-100 mb-2">Organismes de contrôle et d'étalonnage</h2>
    <div className="text-xs text-slate-500 mb-2">Ces organismes sont proposés dans les fiches « Appareils de Mesure » (étalonnage) et « Contrôles Réglementaires ». Cliquez sur une ligne pour la modifier.</div>
+   <EffacerFiltres f={fOrg}/>
    <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Organisme</th><th>Domaines</th><th>Contact</th><th>Téléphone</th><th>Email</th><th></th></tr></thead>
-    <tbody>{organismes.map(o=><tr key={o.code} onClick={()=>onEditOrg(o)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
+    <thead><Entetes f={fOrg} actions/></thead>
+    <tbody>{fOrg.lignes.map(o=><tr key={o.code} onClick={()=>onEditOrg(o)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30">
      <td className="py-1.5">{o.code}</td><td className="font-medium">{o.nom}</td>
      <td>{(o.domaines||[]).map(d=><span key={d} className="mr-1 px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-200">{d}</span>)}</td>
      <td className="text-xs text-slate-400">{o.contact||"—"}</td><td className="text-xs text-slate-400">{o.tel||"—"}</td><td className="text-xs text-slate-400">{o.email||"—"}</td>
