@@ -563,6 +563,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
     },
 
     /* ───── écran de connexion : profils de démonstration ───── */
+    personnalisation: async () => ({ demo: true }),
     demo: async () => ({ demo: true, statique: true, resetHeures: 0,
       comptes: comptes.map(({ id, nom, role, password, description }) => ({ id, nom, role, motDePasse: password, description })) }),
 
