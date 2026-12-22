@@ -2,7 +2,8 @@
 import React,{useState,useEffect} from "react";
 import {Btn,Card} from "../ui/base.jsx";
 import {XL_LOGO,CHARTE_ORIGINE,texteSur} from "../excel.js";
-import {POLICES_INTEGREES,POLICES_SYSTEME,enregistrerMarque,ajouterPolice,supprimerPolice,nomPoliceValide,pileCss,useMarque} from "../marque.js";
+import {POLICES_INTEGREES,POLICES_SYSTEME,enregistrerMarque,ajouterPolice,supprimerPolice,nomPoliceValide,pileCss,useMarque,ajouterModele,supprimerModele} from "../marque.js";
+import {modeleDepart,ligneTableau} from "../excelModele.js";
 
 // L'image est convertie en PNG 352 × 205 (proportions conservées, centrée) : jamais déformée, à l'écran comme dans Excel
 const preparer=(fichier)=>new Promise((ok,ko)=>{
@@ -72,6 +73,7 @@ export function Personnalisation(){
    <Btn onClick={()=>sauver({logo:null,police:null})}>Revenir à l'origine (SETRAM)</Btn>
   </div>
   {msg&&<div className="text-sm text-slate-300" role="status">{msg}</div>}
+  <ModeleExcel/>
   <CharteExcel/>
  </div></Card>);
 }
@@ -103,6 +105,25 @@ function CharteExcel(){
    <div className="p-1">Ligne 1</div><div className="p-1" style={{background:c.alterne}}>Ligne 2</div>
   </div>
   <div className="flex gap-2 flex-wrap"><Btn onClick={()=>sauver(c)}>Enregistrer la charte Excel</Btn><Btn onClick={()=>sauver(null)}>Charte Excel d'origine</Btn></div>
+  {msg&&<div className="text-sm text-slate-300" role="status">{msg}</div>}
+ </div>);
+}
+
+function ModeleExcel(){
+ const {modele}=useMarque(); const [msg,setMsg]=useState("");
+ const importer=async(e)=>{const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{const ExcelJS=(await import("exceljs")).default, wb=new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+   if(!ligneTableau(wb.worksheets[0])) throw new Error("Repère {{tableau}} introuvable en colonne A de la première feuille.");
+   await ajouterModele(f); setMsg("Modèle importé : les prochains exports l'utilisent.");}catch(err){setMsg(err.message);}};
+ const depart=async()=>{const ExcelJS=(await import("exceljs")).default;
+  const url=URL.createObjectURL(new Blob([await modeleDepart(ExcelJS).xlsx.writeBuffer()])); const a=document.createElement("a");
+  a.href=url; a.download="modele_export_SETRAM.xlsx"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),3000);};
+ const retirer=async()=>{try{await supprimerModele(); setMsg("Modèle supprimé.");}catch(err){setMsg(err.message);}};
+ return (<div className="space-y-2 border-t border-slate-700 pt-4">
+  <div className="text-sm font-semibold text-slate-200">Fichier modèle Excel (.xlsx)</div>
+  <div className="text-xs text-slate-500">{modele?"Modèle actif : "+modele+" (il remplace les réglages ci-dessous).":"Aucun modèle : charte actuelle."} Gardez le repère {"{{tableau}}"} en colonne A.</div>
+  <input type="file" accept=".xlsx" aria-label="Fichier modèle Excel" onChange={importer} className="block text-sm text-slate-300"/>
+  <div className="flex gap-2 flex-wrap"><Btn onClick={depart}>Télécharger le modèle de départ</Btn>{modele&&<Btn onClick={retirer}>Supprimer le modèle</Btn>}</div>
   {msg&&<div className="text-sm text-slate-300" role="status">{msg}</div>}
  </div>);
 }
