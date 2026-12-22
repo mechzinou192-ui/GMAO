@@ -40,9 +40,9 @@ export const personnalisationRouter = express.Router();
 
 personnalisationRouter.get('/', async (req, res, next) => {
   try {
-    const { rows } = await q('SELECT logo, police, excel FROM personnalisation WHERE id = 1');
+    const { rows } = await q('SELECT logo, police, excel, modele_nom FROM personnalisation WHERE id = 1');
     const p = await q('SELECT id, nom, format, taille FROM polices_perso ORDER BY lower(nom)');
-    res.json({ logo: rows[0]?.logo || null, police: rows[0]?.police || null, excel: rows[0]?.excel || null, polices: p.rows, demo: !!config.demo });
+    res.json({ logo: rows[0]?.logo || null, police: rows[0]?.police || null, excel: rows[0]?.excel || null, modele: rows[0]?.modele_nom || null, polices: p.rows, demo: !!config.demo });
   } catch (e) { next(e); }
 });
 
@@ -105,4 +105,32 @@ personnalisationRouter.delete('/polices/:id', authRequired, superAdminRequired, 
     await audit(req, 'police.suppression', { detail: { nom: r.rows[0].nom } });
     res.json({ ok: true });
   } catch (e) { next(e); }
+});
+
+// Modèle .xlsx des exports : lu par les comptes connectés, géré par le super administrateur
+personnalisationRouter.get('/modele', authRequired, async (req, res, next) => {
+  try {
+    const { rows } = await q('SELECT modele FROM personnalisation WHERE id = 1');
+    if (!rows[0]?.modele) return res.status(404).end();
+    res.set('Content-Type', 'application/octet-stream').send(Buffer.from(rows[0].modele));
+  } catch (e) { next(e); }
+});
+const enregistrerModele = async (req, data, nom) => {
+  await q(`INSERT INTO personnalisation (id, modele, modele_nom, updated_by) VALUES (1, $1, $2, $3)
+           ON CONFLICT (id) DO UPDATE SET modele = $1, modele_nom = $2, updated_by = $3, updated_at = now()`, [data, nom, req.user.id]);
+  await audit(req, 'modele_excel.' + (data ? 'ajout' : 'suppression'), { detail: { nom } });
+};
+personnalisationRouter.post('/modele', authRequired, superAdminRequired, mustNotChangePw,
+  express.raw({ type: () => true, limit: 1024 * 1024 }), async (req, res, next) => {
+    if (config.demo) return res.status(403).json({ error: 'Désactivé dans la version de démonstration.' });
+    const b = req.body;
+    const nom = String(req.query.nom || 'modele.xlsx').slice(0, 100);
+    if (!Buffer.isBuffer(b) || !b.subarray(0, 2).equals(Buffer.from('PK')) || !b.includes('xl/workbook.xml') || b.includes('vbaProject')) {
+      return res.status(400).json({ error: 'Fichier .xlsx attendu (sans macros).' });
+    }
+    try { await enregistrerModele(req, b, nom); res.status(201).json({ modele: nom }); } catch (e) { next(e); }
+  });
+personnalisationRouter.delete('/modele', authRequired, superAdminRequired, mustNotChangePw, async (req, res, next) => {
+  if (config.demo) return res.status(403).json({ error: 'Désactivé dans la version de démonstration.' });
+  try { await enregistrerModele(req, null, null); res.json({ ok: true }); } catch (e) { next(e); }
 });
