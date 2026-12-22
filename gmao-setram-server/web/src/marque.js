@@ -12,7 +12,7 @@ export const TAILLE_MAX_POLICE=3*1024*1024;
 export const nomPoliceValide=(n)=>typeof n==="string"&&/^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(n)&&n===n.trim();
 
 const CLE="gmao_personnalisation", CLE_POLICES="gmao_polices", abonnes=new Set();
-let etat={logo:null,police:null,excel:null,modele:null,polices:[],demo:false};
+let etat={logo:null,police:null,modele:null,polices:[],demo:false};
 
 export const marque=()=>etat;
 export const pileCss=(p)=>'"'+(p||"Montserrat")+'","Segoe UI",system-ui,Arial,sans-serif';
@@ -27,7 +27,7 @@ function injecterPolices(liste){
 }
 function appliquer(x){
  const polices=(x.polices||etat.polices||[]).filter(p=>nomPoliceValide(p.nom)&&p.url);
- etat={logo:x.logo||null,police:nomPoliceValide(x.police)?x.police:null,excel:x.excel===undefined?etat.excel:x.excel,modele:x.modele===undefined?etat.modele:x.modele,polices,demo:!!x.demo};
+ etat={logo:x.logo||null,police:nomPoliceValide(x.police)?x.police:null,modele:x.modele===undefined?etat.modele:x.modele,polices,demo:!!x.demo};
  injecterPolices(polices);
  if(etat.police) document.documentElement.style.setProperty("--font",pileCss(etat.police));
  else document.documentElement.style.removeProperty("--font");
@@ -47,10 +47,9 @@ export async function chargerMarque(){
   appliquer(x);
  }catch{/* serveur injoignable : charte d'origine */}
 }
-export async function enregistrerMarque({logo,police,excel}){
- const corps=excel===undefined?{logo,police}:{logo,police,excel};
- if(etat.demo){ try{localStorage.setItem(CLE,JSON.stringify({...lire(CLE,{}),...corps}));}catch{/* non conservé */} appliquer({...corps,demo:true}); }
- else appliquer({...(await api.enregistrerPersonnalisation(corps)),polices:etat.polices});
+export async function enregistrerMarque({logo,police}){
+ if(etat.demo){ try{localStorage.setItem(CLE,JSON.stringify({logo,police}));}catch{/* non conservé */} appliquer({logo,police,demo:true}); }
+ else appliquer({...(await api.enregistrerPersonnalisation({logo,police})),polices:etat.polices});
 }
 
 // Reconnaissance du format au contenu du fichier (comme le serveur)
