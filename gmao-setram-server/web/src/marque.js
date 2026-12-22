@@ -12,7 +12,7 @@ export const TAILLE_MAX_POLICE=3*1024*1024;
 export const nomPoliceValide=(n)=>typeof n==="string"&&/^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(n)&&n===n.trim();
 
 const CLE="gmao_personnalisation", CLE_POLICES="gmao_polices", abonnes=new Set();
-let etat={logo:null,police:null,excel:null,polices:[],demo:false};
+let etat={logo:null,police:null,excel:null,modele:null,polices:[],demo:false};
 
 export const marque=()=>etat;
 export const pileCss=(p)=>'"'+(p||"Montserrat")+'","Segoe UI",system-ui,Arial,sans-serif';
@@ -27,7 +27,7 @@ function injecterPolices(liste){
 }
 function appliquer(x){
  const polices=(x.polices||etat.polices||[]).filter(p=>nomPoliceValide(p.nom)&&p.url);
- etat={logo:x.logo||null,police:nomPoliceValide(x.police)?x.police:null,excel:x.excel===undefined?etat.excel:x.excel,polices,demo:!!x.demo};
+ etat={logo:x.logo||null,police:nomPoliceValide(x.police)?x.police:null,excel:x.excel===undefined?etat.excel:x.excel,modele:x.modele===undefined?etat.modele:x.modele,polices,demo:!!x.demo};
  injecterPolices(polices);
  if(etat.police) document.documentElement.style.setProperty("--font",pileCss(etat.police));
  else document.documentElement.style.removeProperty("--font");
@@ -42,7 +42,7 @@ const polices_demo=()=>lire(CLE_POLICES,[]).map((p,i)=>({id:"d"+i,nom:p.nom,form
 export async function chargerMarque(){
  try{
   let x=await api.personnalisation();
-  if(x.demo) x={...lire(CLE,{}),polices:polices_demo(),demo:true};
+  if(x.demo) x={modele:lire("gmao_modele",null)?.nom||null,...lire(CLE,{}),polices:polices_demo(),demo:true};
   else x={...x,polices:(x.polices||[]).map(urlServeur)};
   appliquer(x);
  }catch{/* serveur injoignable : charte d'origine */}
@@ -84,4 +84,20 @@ export async function supprimerPolice(p){
   if(etat.police===p.nom) await enregistrerMarque({logo:etat.logo,police:null});
  } else await api.supprimerPolice(p.id);
  await chargerMarque();
+}
+
+export async function ajouterModele(fichier){
+ if(fichier.size>1024*1024) throw new Error("Modèle trop volumineux (1 Mo maximum).");
+ const buf=await lireFichier(fichier);
+ if(etat.demo){ localStorage.setItem("gmao_modele",JSON.stringify({nom:fichier.name,b64:versBase64(buf)})); }
+ else await api.ajouterModele(fichier.name,buf);
+ appliquer({...etat,modele:fichier.name});
+}
+export async function supprimerModele(){
+ if(etat.demo) localStorage.removeItem("gmao_modele"); else await api.supprimerModele();
+ appliquer({...etat,modele:null});
+}
+export async function lireModele(){
+ if(etat.demo) return Uint8Array.from(atob(lire("gmao_modele",{}).b64),c=>c.charCodeAt(0)).buffer;
+ return api.lireModele();
 }

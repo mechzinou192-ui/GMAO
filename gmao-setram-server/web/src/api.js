@@ -56,6 +56,13 @@ const apiReel = {
   enregistrerPersonnalisation: (body) => call('PUT', '/personnalisation', body),
   ajouterPolice: (nom, buffer) => appelBinaire('/personnalisation/polices?nom=' + encodeURIComponent(nom), buffer),
   supprimerPolice: (id) => call('DELETE', '/personnalisation/polices/' + id),
+  ajouterModele: (nom, buffer) => appelBinaire('/personnalisation/modele?nom=' + encodeURIComponent(nom), buffer),
+  supprimerModele: () => call('DELETE', '/personnalisation/modele'),
+  lireModele: async () => {
+    const r = await fetch('/api/personnalisation/modele', { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('Modèle Excel illisible (erreur ' + r.status + ').');
+    return r.arrayBuffer();
+  },
   changePassword: (current, next) => call('POST', '/auth/change-password', { current, next }),
 
   list: (collection, since, opts = {}) =>
