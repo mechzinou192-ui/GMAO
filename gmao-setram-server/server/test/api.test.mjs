@@ -1944,3 +1944,23 @@ test('personnalisation : charte Excel enregistrée, conservée, refusée si inva
   assert.equal((await admin.call('PUT', '/personnalisation', { logo: null, police: null, excel: null })).status, 200);
   assert.equal((await anon.call('GET', '/personnalisation')).body.excel, null);
 });
+
+test('personnalisation : modèle Excel importé, lu par un compte connecté, refusé si invalide', async () => {
+  const hdr = (c) => ({ 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'gmao', Cookie: c.cookie });
+  const envoyer = (c, corps) => fetch(base + '/personnalisation/modele?nom=modele.xlsx', { method: 'POST', headers: hdr(c), body: corps });
+  const bon = Buffer.concat([Buffer.from('PK'), Buffer.from('xl/workbook.xml')]);
+  const simple = new Client();   // compte créé par le test des polices
+  await simple.call('POST', '/auth/login', { id: 'p.police', password: 'Police2026motdepasse' });
+  assert.equal((await envoyer(admin, Buffer.from('pas un xlsx'))).status, 400);
+  assert.equal((await envoyer(admin, Buffer.concat([bon, Buffer.from('xl/vbaProject.bin')]))).status, 400);
+  assert.equal((await envoyer(simple, bon)).status, 403);
+  assert.equal((await envoyer(admin, bon)).status, 201);
+  assert.equal((await anon.call('GET', '/personnalisation')).body.modele, 'modele.xlsx');
+  const lu = await fetch(base + '/personnalisation/modele', { headers: { Cookie: simple.cookie } });
+  assert.equal(lu.status, 200);
+  assert.deepEqual(Buffer.from(await lu.arrayBuffer()), bon);
+  assert.equal((await fetch(base + '/personnalisation/modele')).status, 401);
+  assert.equal((await simple.call('DELETE', '/personnalisation/modele')).status, 403);
+  assert.equal((await admin.call('DELETE', '/personnalisation/modele')).status, 200);
+  assert.equal((await anon.call('GET', '/personnalisation')).body.modele, null);
+});
