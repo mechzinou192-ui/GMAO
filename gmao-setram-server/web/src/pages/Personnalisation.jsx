@@ -1,7 +1,7 @@
 // Administration › Personnalisation : logo et police de l'application (polices intégrées, système, détectées ou ajoutées).
 import React,{useState,useEffect} from "react";
 import {Btn,Card} from "../ui/base.jsx";
-import {XL_LOGO,CHARTE_ORIGINE,texteSur} from "../excel.js";
+import {XL_LOGO} from "../excel.js";
 import {POLICES_INTEGREES,POLICES_SYSTEME,enregistrerMarque,ajouterPolice,supprimerPolice,nomPoliceValide,pileCss,useMarque,ajouterModele,supprimerModele} from "../marque.js";
 import {modeleDepart,ligneTableau} from "../excelModele.js";
 
@@ -74,40 +74,9 @@ export function Personnalisation(){
   </div>
   {msg&&<div className="text-sm text-slate-300" role="status">{msg}</div>}
   <ModeleExcel/>
-  <CharteExcel/>
  </div></Card>);
 }
 
-function CharteExcel(){
- const actuel=useMarque();
- const [c,setC]=useState({...CHARTE_ORIGINE,...actuel.excel}); const [msg,setMsg]=useState("");
- useEffect(()=>{setC({...CHARTE_ORIGINE,...actuel.excel});},[actuel]);
- const maj=(k,v)=>setC(x=>({...x,[k]:v}));
- const sauver=async(excel)=>{try{await enregistrerMarque({logo:actuel.logo,police:actuel.police,excel});setC({...CHARTE_ORIGINE,...excel});setMsg("Charte Excel enregistrée.");}catch(err){setMsg(err.message);}};
- const champ="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm";
- return (<div className="space-y-3 border-t border-slate-700 pt-4" data-testid="charte-excel">
-  <div className="text-sm font-semibold text-slate-200">Modèle des exports Excel</div>
-  <div className="flex gap-4 flex-wrap">{[["principal","Bandeau et en-têtes"],["bordure","Cadres"],["alterne","Lignes alternées"],["soustitre","Sous-titre"]].map(([k,l])=>
-   <label key={k} className="text-xs text-slate-300 flex items-center gap-2"><input type="color" value={c[k]} onChange={e=>maj(k,e.target.value)}/>{l}</label>)}</div>
-  <label className="block text-xs text-slate-300">Référence<input value={c.reference} maxLength={120} onChange={e=>maj("reference",e.target.value)} className={champ+" block w-full"}/></label>
-  <label className="block text-xs text-slate-300">Texte après le titre<input value={c.suffixe} maxLength={60} onChange={e=>maj("suffixe",e.target.value)} className={champ+" block w-full"}/></label>
-  <div className="flex gap-4 flex-wrap items-center text-xs text-slate-300">
-   <label>Orientation d'impression <select value={c.orientation} onChange={e=>maj("orientation",e.target.value)} className={champ}><option value="landscape">Paysage</option><option value="portrait">Portrait</option></select></label>
-   <label className="flex items-center gap-2"><input type="checkbox" checked={c.date} onChange={e=>maj("date",e.target.checked)}/>Afficher la date</label>
-  </div>
-  <div aria-label="Aperçu Excel" className="bg-white text-black text-xs text-center p-2" style={{fontFamily:pileCss(actuel.police)}}>
-   <img src={actuel.logo||XL_LOGO} alt="" style={{width:90,margin:"0 auto"}}/>
-   <div className="p-1" style={{border:"1px solid "+c.bordure}}>Référence : {c.reference}{c.date&&" — Date : jj/mm/aaaa"}</div>
-   <div className="p-1 font-bold" style={{border:"1px solid "+c.bordure,color:c.principal}}>Titre{c.suffixe&&" — "+c.suffixe}</div>
-   <div className="p-1 mt-1 text-left" style={{background:c.principal,color:texteSur(c.principal)}}>Bandeau</div>
-   <div className="p-1 text-left italic" style={{background:c.soustitre}}>2 lignes</div>
-   <div className="p-1" style={{background:c.principal,color:texteSur(c.principal)}}>En-têtes</div>
-   <div className="p-1">Ligne 1</div><div className="p-1" style={{background:c.alterne}}>Ligne 2</div>
-  </div>
-  <div className="flex gap-2 flex-wrap"><Btn onClick={()=>sauver(c)}>Enregistrer la charte Excel</Btn><Btn onClick={()=>sauver(null)}>Charte Excel d'origine</Btn></div>
-  {msg&&<div className="text-sm text-slate-300" role="status">{msg}</div>}
- </div>);
-}
 
 function ModeleExcel(){
  const {modele}=useMarque(); const [msg,setMsg]=useState("");
