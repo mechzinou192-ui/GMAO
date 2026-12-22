@@ -3,9 +3,6 @@
 ## Fichier modèle Excel
 - Administration › Personnalisation : import d'un modèle .xlsx pour les exports, modèle de départ téléchargeable. Migration 019.
 
-## Modèle des exports Excel
-- Administration › Personnalisation : couleurs, référence, texte du titre, orientation et date des exports Excel ; retour à la charte SETRAM. Migration 018.
-
 ## Personnalisation : toutes les polices
 - Police système libre, détection des polices du poste, ajout de polices par fichier. Migration 017.
 
