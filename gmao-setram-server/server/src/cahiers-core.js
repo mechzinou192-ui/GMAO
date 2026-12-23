@@ -10,16 +10,16 @@
 import { TYPES_CONTRAT, dateValide } from './contrats-core.js';
 export const ETAT_EN_COURS = 'En cours';
 export const ETAT_CLOTURE = 'Clôturé';
-// états intermédiaires : chacun est daté dans l'historique (suivi[])
+// états calculés automatiquement (etatCahier) à partir des dates du cahier
 export const ETATS_SUIVI = [
   'Envoyé à la cellule des marchés',
   'Retour de la cellule des marchés',
   'Envoyé aux achats',
   'Retour des achats',
 ];
-// anciens libellés : conservés pour les cahiers déjà enregistrés, plus proposés dans les listes
+// anciens libellés : tolérés sur les cahiers déjà enregistrés, jamais affichés (l'état affiché est recalculé)
 const ETATS_ANCIENS = ['Envoyé au service concerné', 'Retour du service concerné'];
-export const ETATS_CAHIER = [ETAT_EN_COURS, ...ETATS_SUIVI, ETAT_CLOTURE];
+export const ETATS_CAHIER = [...ETATS_SUIVI, ETAT_CLOTURE];
 export const PROCEDURES = ['Consultation', 'Appel d\'offres'];
 export const destinataireTransmission = (p) => (p === PROCEDURES[1] ? 'à la cellule des marchés' : 'aux achats');
 // versions à joindre avant la clôture : première, puis pour chaque réserve son document et la version corrigée, et la finale
@@ -38,6 +38,19 @@ const texte = (t, min, max) => typeof t === 'string' && t.trim().length >= min &
 // la réserve en cours de traitement (dernière, sans date de fin de traitement), sinon null
 export const reserveOuverte = (c) => (c?.reserves || []).find((r) => !r.dateFinTraitement) || null;
 export const peutCloturer = (c) => !!c && c.etat !== ETAT_CLOTURE && !reserveOuverte(c) && !versionsManquantes(c).length;
+
+// Envoyé (transmission, puis chaque fin de traitement) ↔ Retour (remise d'une réserve), puis Clôturé
+const libEnvoi = (p) => ETATS_SUIVI[p === PROCEDURES[1] ? 0 : 2];
+const libRetour = (p) => ETATS_SUIVI[p === PROCEDURES[1] ? 1 : 3];
+export const etatCahier = (c) => (c?.etat === ETAT_CLOTURE ? ETAT_CLOTURE : reserveOuverte(c) ? libRetour(c?.procedure) : libEnvoi(c?.procedure));
+export const historiqueCahier = (c) => [
+  { etat: libEnvoi(c?.procedure), date: c?.dateTransmissionAchats },
+  ...(c?.reserves || []).flatMap((r) => [
+    { etat: libRetour(c?.procedure), date: r.dateRemise },
+    ...(r.dateFinTraitement ? [{ etat: libEnvoi(c?.procedure), date: r.dateFinTraitement }] : []),
+  ]),
+  ...(c?.etat === ETAT_CLOTURE ? [{ etat: ETAT_CLOTURE, date: c.dateSortieFinale }] : []),
+];
 
 export function controleCahier(cur, next) {
   if (!next) return null;                                                          // suppression
@@ -66,8 +79,7 @@ export function controleCahier(cur, next) {
     } else if (i < res.length - 1) return `Réserve n°${r.numero} : indiquez sa date de fin de traitement avant d'ouvrir la suivante.`;
     if (f.some((x) => x.version > res.length)) return 'Une pièce jointe se rapporte à une réserve inexistante.';
   }
-  if (!ETATS_CAHIER.includes(next.etat) && !(ETATS_ANCIENS.includes(next.etat) && next.etat === cur?.etat)) return 'État invalide.';
-  if (ETATS_SUIVI.includes(next.etat) && next.etat !== cur?.etat && !dateValide(next.suivi?.at(-1)?.date)) return 'Choisissez la date de ce changement d\'état.';
+  if (next.etat !== ETAT_EN_COURS && !ETATS_CAHIER.includes(next.etat) && !(ETATS_ANCIENS.includes(next.etat) && next.etat === cur?.etat)) return 'État invalide.';
   if (next.etat === ETAT_CLOTURE) {
     if (reserveOuverte(next)) return 'Une réserve est encore en cours de traitement : impossible de clôturer.';
     if (!dateValide(next.dateSortieFinale)) return 'Choisissez la date de sortie finale du cahier des charges.';

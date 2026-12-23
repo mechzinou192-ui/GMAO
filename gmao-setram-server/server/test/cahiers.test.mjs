@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { controleCahier, peutCloturer } from '../src/cahiers-core.js';
+import { controleCahier, peutCloturer, etatCahier } from '../src/cahiers-core.js';
 
 const base = { code: 'CDC-ALG-2026-001', unit: 'ALG', nom: 'Rames', type: 'Matériel roulant', createurId: 'u1', createur: 'A. B.', dateRedaction: '2026-01-10',
   dateTransmissionAchats: '2026-01-20', destinataires: [{ id: 'u2', nom: 'C. D.' }, { nom: 'Externe X' }], fichiers: [{ id: 'f0', version: 0 }], reserves: [], etat: 'En cours' };
@@ -24,14 +24,15 @@ test('cahier des charges : cycle réserves → clôture', () => {
   assert.match(controleCahier(null, { ...base, dateSortieFinale: '2026-03-01' }), /pas de date de sortie/);
 });
 
-test('cahier des charges : états cellule des marchés / achats, datés ; anciens états conservés', () => {
-  for (const etat of ['Envoyé à la cellule des marchés', 'Retour de la cellule des marchés', 'Envoyé aux achats', 'Retour des achats']) {
-    assert.match(controleCahier(base, { ...base, etat }), /date de ce changement/);
-    assert.equal(controleCahier(base, { ...base, etat, suivi: [{ etat, date: '2026-02-01' }] }), null);
-  }
-  const ancien = { ...base, etat: 'Envoyé au service concerné' };
-  assert.equal(controleCahier(ancien, { ...ancien, nom: 'Rames 2' }), null);
-  assert.match(controleCahier(base, ancien), /État invalide/);
+test('cahier des charges : état calculé automatiquement', () => {
+  const r1 = { numero: 1, dateRemise: '2026-02-01' };
+  const ao = { ...base, procedure: 'Appel d\'offres' };
+  assert.equal(etatCahier(base), 'Envoyé aux achats');
+  assert.equal(etatCahier(ao), 'Envoyé à la cellule des marchés');
+  assert.equal(etatCahier({ ...base, reserves: [r1] }), 'Retour des achats');
+  assert.equal(etatCahier({ ...ao, reserves: [r1] }), 'Retour de la cellule des marchés');
+  assert.equal(etatCahier({ ...ao, reserves: [{ ...r1, dateFinTraitement: '2026-02-10' }] }), 'Envoyé à la cellule des marchés');
+  assert.equal(etatCahier({ ...ao, etat: 'Clôturé' }), 'Clôturé');
 });
 
 test('profils : les volets contrats (10) et cahiers (11) sont conservés sur un profil personnalisé ou de base', async () => {

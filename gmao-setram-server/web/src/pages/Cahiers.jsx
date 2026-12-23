@@ -5,7 +5,7 @@ import {api} from "../api.js";
 import {exporterXlsx} from "../excel.js";
 import {flushAll} from "../sync.js";
 import {TYPES_CONTRAT} from "../../../server/src/contrats-core.js";
-import {ETAT_EN_COURS,ETAT_CLOTURE,controleCahier,reserveOuverte,peutCloturer,ETATS_CAHIER,PROCEDURES,destinataireTransmission,versionsRequises,versionsManquantes,estDeVersion} from "../../../server/src/cahiers-core.js";
+import {ETAT_EN_COURS,ETAT_CLOTURE,controleCahier,reserveOuverte,peutCloturer,ETATS_CAHIER,etatCahier,historiqueCahier,PROCEDURES,destinataireTransmission,versionsRequises,versionsManquantes,estDeVersion} from "../../../server/src/cahiers-core.js";
 import {dateValide} from "../../../server/src/contrats-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
@@ -20,13 +20,13 @@ const useAnnuaire=()=>{ const [l,setL]=useState([]); useEffect(()=>{ let ok=true
 function FicheCahier({r,nouveau,unites,peutEcrire,onCreer,onSave,onSupprimer,onFermer}){
  const annuaire=useAnnuaire();
  const [f,setF]=useState(nouveau?{unit:unites[0]||"",nom:"",type:"",procedure:"",createurId:"",dateRedaction:"",dateTransmissionAchats:""}:{});
- const [etat,setEtat]=useState(""); const [dateEtat,setDateEtat]=useState(""); const [choix,setChoix]=useState(""); const [manuel,setManuel]=useState(""); const [dateFinale,setDateFinale]=useState("");
+ const [choix,setChoix]=useState(""); const [manuel,setManuel]=useState(""); const [dateFinale,setDateFinale]=useState("");
  const [err,setErr]=useState(""); const [envoi,setEnvoi]=useState(false);
  const maj=(k)=>(e)=>setF(x=>({...x,[k]:e.target.value}));
  const nomDe=(id)=>annuaire.find(u=>u.id===id)?.nom||id;
- const sauver=async(next)=>{ setErr(""); const msg=controleCahier(r,next); if(msg){ setErr(msg); return false; } setEnvoi(true); try{ await onSave(next); setEnvoi(false); return true; }catch(x){ setErr(x.message); setEnvoi(false); return false; } };
+ const sauver=async(brut)=>{ setErr(""); const next={...brut,etat:etatCahier(brut)}; const msg=controleCahier(r,next); if(msg){ setErr(msg); return false; } setEnvoi(true); try{ await onSave(next); setEnvoi(false); return true; }catch(x){ setErr(x.message); setEnvoi(false); return false; } };
  async function creer(){
-  setErr(""); const d={...f,nom:f.nom.trim(),createur:nomDe(f.createurId),destinataires:[],fichiers:[],reserves:[],etat:ETAT_EN_COURS};
+  setErr(""); const d={...f,nom:f.nom.trim(),createur:nomDe(f.createurId),destinataires:[],fichiers:[],reserves:[]}; d.etat=etatCahier(d);
   if(!d.unit) return setErr("Choisissez l'unité.");
   if(!d.procedure) return setErr("Choisissez Consultation ou Appel d'offres.");
   const msg=controleCahier(null,d); if(msg) return setErr(msg);
@@ -65,12 +65,12 @@ function FicheCahier({r,nouveau,unites,peutEcrire,onCreer,onSave,onSupprimer,onF
  }
  async function retirer(fic){ try{ await api.deleteFile(fic.id); }catch(x){ if(x.status!==404){ setErr(x.message); return; } } sauver({...r,fichiers:r.fichiers.filter(x=>x.id!==fic.id)}); }
  const clore=()=>sauver({...r,etat:ETAT_CLOTURE,dateSortieFinale:dateFinale});
- const rouvrir=()=>{ const n={...r,etat:ETAT_EN_COURS}; delete n.dateSortieFinale; return sauver(n); };
+ const rouvrir=()=>{ const n={...r,etat:ETAT_EN_COURS}; /* recalculé par sauver */ delete n.dateSortieFinale; return sauver(n); };
  const manque=versionsManquantes(r);
  const lecture=(l,v)=><div><div className="text-xs text-slate-400">{l}</div><div>{v||"—"}</div></div>;
  return <Modal title={"Cahier des charges "+r.code+" — "+r.unit} onClose={()=>onFermer()} wide>
   <div className="space-y-4 text-sm" data-testid="fiche-cahier">
-   <div className="grid sm:grid-cols-3 gap-3"><div className="sm:col-span-3"><Badge t={r.etat}/> <span className="text-slate-400 text-xs ml-2">{r.type}</span></div>
+   <div className="grid sm:grid-cols-3 gap-3"><div className="sm:col-span-3"><Badge t={etatCahier(r)}/> <span className="text-slate-400 text-xs ml-2">{r.type}</span></div>
     {lecture("Nom / référence du contrat",r.nom)}{lecture("Créateur",r.createur)}{lecture("Date de rédaction",jj(r.dateRedaction))}{lecture("Procédure",r.procedure)}{lecture("Transmission "+destinataireTransmission(r.procedure),jj(r.dateTransmissionAchats))}{clos&&lecture("Sortie finale",jj(r.dateSortieFinale))}</div>
    <div><div className="text-xs text-slate-400 mb-1">Destinataires du cahier</div>
     <ul className="space-y-1">{(r.destinataires||[]).map((d,i)=><li key={i} className="flex items-center gap-2">👤 {d.nom}{!d.id&&<span className="text-xs text-slate-500">(saisi à la main)</span>}{edit&&<button type="button" className="text-rose-400 text-xs" aria-label={"Retirer "+d.nom} onClick={()=>retirerDest(i)}>✕</button>}</li>)}
@@ -94,11 +94,7 @@ function FicheCahier({r,nouveau,unites,peutEcrire,onCreer,onSave,onSupprimer,onF
     {edit&&<Btn cls="bg-slate-700 hover:bg-slate-600 mt-2" onClick={nouvelleReserve} disabled={!!ouverte||envoi}>+ Réserve n°{reserves.length+1}</Btn>}
     {edit&&ouverte&&<div className="text-xs text-amber-400 mt-1">Indiquez la fin de traitement de la réserve n°{ouverte.numero}, puis joignez le nouveau cahier.</div>}</div>
    <div className="border-t border-slate-700 pt-3"><div className="text-xs text-slate-400 mb-1">Suivi de l'état</div>
-    {(r.suivi||[]).map((x,i)=><div key={i} className="text-xs">{jj(x.date)} — {x.etat}</div>)}
-    {edit&&<div className="flex gap-2 flex-wrap items-end mt-1">
-     <select aria-label="Nouvel état" value={etat} onChange={e=>setEtat(e.target.value)} className={zone+" !w-auto !mt-0"}><option value="">— Nouvel état —</option>{ETATS_CAHIER.filter(x=>x!==ETAT_CLOTURE&&x!==r.etat).map(x=><option key={x}>{x}</option>)}</select>
-     <Inp type="date" aria-label="Date du changement d'état" value={dateEtat} onChange={e=>setDateEtat(e.target.value)}/>
-     <Btn disabled={!etat||!dateEtat||envoi} onClick={()=>sauver({...r,etat,suivi:[...(r.suivi||[]),{etat,date:dateEtat}]})}>Changer l'état</Btn></div>}</div>
+    {historiqueCahier(r).map((x,i)=><div key={i} className="text-xs">{jj(x.date)} — {x.etat}</div>)}</div>
    {edit&&manque.length>0&&<div className="text-xs text-amber-400">Pour clôturer, joignez : {manque.map(s=>s.lib).join(" ; ")}.</div>}
    {(edit||clos)&&<div className="border-t border-slate-700 pt-3">
     {clos?<div className="flex items-center gap-3">Cahier clôturé le <b>{jj(r.dateSortieFinale)}</b>{peutEcrire&&<Btn cls="bg-slate-700 hover:bg-slate-600" onClick={rouvrir}>Rouvrir</Btn>}</div>
@@ -112,25 +108,24 @@ function FicheCahier({r,nouveau,unites,peutEcrire,onCreer,onSave,onSupprimer,onF
 
 export function CahiersSection({cahiers,unitesEcriture,sa,onCreer,onSave,onSupprimer}){
  const [ouvert,setOuvert]=useState(null); const [nouveau,setNouveau]=useState(false); const [fEtat,setFEtat]=useState("");
- const etatsFiltre=[...new Set([...ETATS_CAHIER,...cahiers.map(c=>c.etat)])];
- const liste=cahiers.filter(c=>!fEtat||c.etat===fEtat); const courant=ouvert&&cahiers.find(c=>c.code===ouvert);
+ const liste=cahiers.filter(c=>!fEtat||etatCahier(c)===fEtat); const courant=ouvert&&cahiers.find(c=>c.code===ouvert);
  const peutEcrire=(u)=>sa||unitesEcriture.includes(u);
- const fc=useFiltres(liste,[{h:"Code",v:c=>c.code},{h:"Unité",v:c=>c.unit},{h:"Nom / référence",v:c=>c.nom},{h:"Type",v:c=>c.type===TYPES_CONTRAT[0]?"Matériel roulant":"Hors mat. roulant"},{h:"Créateur",v:c=>c.createur},{h:"Rédaction",v:c=>jj(c.dateRedaction)},{h:"Procédure",v:c=>c.procedure},{h:"Transmission",v:c=>jj(c.dateTransmissionAchats)},{h:"Réserves",v:c=>(c.reserves||[]).length},{h:"Sortie finale",v:c=>jj(c.dateSortieFinale)},{h:"État",v:c=>c.etat}]);
+ const fc=useFiltres(liste,[{h:"Code",v:c=>c.code},{h:"Unité",v:c=>c.unit},{h:"Nom / référence",v:c=>c.nom},{h:"Type",v:c=>c.type===TYPES_CONTRAT[0]?"Matériel roulant":"Hors mat. roulant"},{h:"Créateur",v:c=>c.createur},{h:"Rédaction",v:c=>jj(c.dateRedaction)},{h:"Procédure",v:c=>c.procedure},{h:"Transmission",v:c=>jj(c.dateTransmissionAchats)},{h:"Réserves",v:c=>(c.reserves||[]).length},{h:"Sortie finale",v:c=>jj(c.dateSortieFinale)},{h:"État",v:c=>etatCahier(c)}]);
  const exporter=()=>exporterXlsx({fichier:"Cahiers_des_charges",feuilles:[{nom:"Cahiers des charges",titre:"Suivi des cahiers des charges"+(fEtat?" — "+fEtat:""),
   colonnes:[{h:"Code"},{h:"Unité"},{h:"Nom / référence",max:50},{h:"Type"},{h:"Créateur"},{h:"Rédaction",t:"date"},{h:"Procédure"},{h:"Transmission",t:"date"},{h:"Réserves",t:"num"},{h:"Sortie finale",t:"date"},{h:"État"},{h:"Destinataires",max:60}],
-  lignes:fc.lignes.map(c=>[c.code,c.unit,c.nom,c.type,c.createur,c.dateRedaction,c.procedure||"",c.dateTransmissionAchats,(c.reserves||[]).length,c.dateSortieFinale||"",c.etat,(c.destinataires||[]).map(d=>d.nom).join(" ; ")])}]});
+  lignes:fc.lignes.map(c=>[c.code,c.unit,c.nom,c.type,c.createur,c.dateRedaction,c.procedure||"",c.dateTransmissionAchats,(c.reserves||[]).length,c.dateSortieFinale||"",etatCahier(c),(c.destinataires||[]).map(d=>d.nom).join(" ; ")])}]});
  return (<Card>
   <div className="flex justify-between items-center flex-wrap gap-2 mb-2" data-testid="cahiers-section">
    <div className="text-sm font-medium text-slate-200">Cahiers des charges</div>
    <div className="flex gap-2 flex-wrap items-center">
-    <select aria-label="Filtrer les cahiers par état" value={fEtat} onChange={e=>setFEtat(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Tous les états</option>{etatsFiltre.map(x=><option key={x}>{x}</option>)}</select>
+    <select aria-label="Filtrer les cahiers par état" value={fEtat} onChange={e=>setFEtat(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Tous les états</option>{ETATS_CAHIER.map(x=><option key={x}>{x}</option>)}</select>
     <ExportBtn onClick={exporter}/>
     {unitesEcriture.length>0&&<Btn onClick={()=>setNouveau(true)}><span className="flex items-center gap-1">{I.plus} Nouveau cahier des charges</span></Btn>}</div></div>
   {liste.length===0?<div className="text-xs text-slate-500">Aucun cahier des charges.</div>:
    <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-xs"><thead><Entetes f={fc}/></thead>
    <tbody>{fc.lignes.map(c=><tr key={c.code} onClick={()=>setOuvert(c.code)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30" data-testid={"cahier-"+c.code}>
     <td className="py-1.5 text-sky-400 whitespace-nowrap">{c.code}</td><td>{c.unit}</td><td className="max-w-[14rem] truncate" title={c.nom}>{c.nom}</td><td>{c.type===TYPES_CONTRAT[0]?"Matériel roulant":"Hors mat. roulant"}</td><td>{c.createur}</td>
-    <td className="whitespace-nowrap">{jj(c.dateRedaction)}</td><td>{c.procedure||"—"}</td><td className="whitespace-nowrap">{jj(c.dateTransmissionAchats)}</td><td>{(c.reserves||[]).length}</td><td className="whitespace-nowrap">{jj(c.dateSortieFinale)}</td><td><Badge t={c.etat}/></td></tr>)}</tbody></table></div>}
+    <td className="whitespace-nowrap">{jj(c.dateRedaction)}</td><td>{c.procedure||"—"}</td><td className="whitespace-nowrap">{jj(c.dateTransmissionAchats)}</td><td>{(c.reserves||[]).length}</td><td className="whitespace-nowrap">{jj(c.dateSortieFinale)}</td><td><Badge t={etatCahier(c)}/></td></tr>)}</tbody></table></div>}
   {nouveau&&<FicheCahier nouveau unites={unitesEcriture} peutEcrire onCreer={onCreer} onSave={onSave} onSupprimer={onSupprimer} onFermer={(code)=>{ setNouveau(false); if(code) setOuvert(code); }}/>}
   {courant&&<FicheCahier key={courant.code+"-"+courant.etat+"-"+(courant.reserves||[]).length+"-"+(courant.fichiers||[]).length+"-"+(courant.destinataires||[]).length} r={courant} peutEcrire={peutEcrire(courant.unit)} onCreer={onCreer} onSave={onSave} onSupprimer={(r)=>{onSupprimer(r); setOuvert(null);}} onFermer={()=>setOuvert(null)}/>}
  </Card>);

@@ -20,7 +20,7 @@ describe("cahiers des charges",()=>{
   fireEvent.change(screen.getByLabelText("Date de transmission aux achats"),{target:{value:"2026-01-20"}});
   fireEvent.click(screen.getByText("Créer le cahier des charges"));
   await waitFor(()=>expect(onCreer).toHaveBeenCalled());
-  expect(onCreer.mock.calls[0][0]).toMatchObject({createurId:"u1",createur:"Karim B.",etat:"En cours",reserves:[]});
+  expect(onCreer.mock.calls[0][0]).toMatchObject({createurId:"u1",createur:"Karim B.",etat:"Envoyé aux achats",reserves:[]});
  });
  it("ajoute des destinataires (liste + saisie à la main), puis réserve n°1, clôture bloquée tant qu'elle est ouverte",async()=>{
   const onSave=vi.fn(); let c=cahier;
