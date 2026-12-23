@@ -5,7 +5,8 @@ import React,{useState} from "react";
 const VIDE="(Vide)";
 const valeurs=(c,l)=>{const v=[].concat(c.v(l)).filter(x=>x!==""&&x!==null&&x!==undefined&&x!=="—").map(String); return v.length?v:[VIDE];};
 // dates jj/mm/aaaa triées dans le temps, montants / pourcentages / durées triés par valeur, le reste par ordre alphabétique
-const cleTri=(s)=>{const d=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if(d) return +(d[3]+d[2]+d[1]); const n=s.match(/^(-?[\d\s]+(?:,\d+)?)\s*(?:DA|%|j|mois)?$/); return n?Number(n[1].replace(/\s/g,"").replace(",",".")):null;};
+const MOIS=["janvier","fevrier","mars","avril","mai","juin","juillet","aout","septembre","octobre","novembre","decembre"];
+const cleTri=(s)=>{const p=s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/^([a-z]+) (\d{4})$/); if(p&&MOIS.includes(p[1])) return +p[2]*100+MOIS.indexOf(p[1]); const d=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if(d) return +(d[3]+d[2]+d[1]); const n=s.match(/^(-?[\d\s]+(?:,\d+)?)\s*(?:DA|%|j|mois)?$/); return n?Number(n[1].replace(/\s/g,"").replace(",",".")):null;};
 const comparer=(a,b)=>{const x=cleTri(a),y=cleTri(b); return x!==null&&y!==null?x-y:a.localeCompare(b,"fr",{numeric:true});};
 const sansAccent=(s)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 

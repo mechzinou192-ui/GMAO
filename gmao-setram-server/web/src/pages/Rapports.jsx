@@ -8,6 +8,7 @@ import {flushAll} from "../sync.js";
 import {ETATS_RAPPORT,ETATS_AFFICHES,LIBELLES_ETAT,libelleEtatRapport,LIB_EN_ANALYSE,revuesDuTour,totalErreurs,aDesRemarques} from "../../../server/src/rapports-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,KPI,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 
 const ACCEPT=".xlsx,.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const fr=(s)=>String(s||"").slice(0,16).replace("T"," ");
@@ -129,6 +130,8 @@ export function RapportsPage({rapports,role,userId,userNom,sa,unitesUO,ouvert,se
  const nb=(e)=>rapports.filter(r=>libelleEtatRapport(r)===e).length;
  const peutSupprimer=(r)=>!!onSupprimer&&(peutSupprimerTout||(role==="uo"&&r.etat==="Brouillon"));
  const courant=ouvert&&rapports.find(r=>r.code===ouvert);
+ const revues=(r)=>(r.attendus||[]).length?r.attendus.filter(id=>revuesDuTour(r)[id]?.terminee).length+"/"+r.attendus.length:"—";
+ const fc=useFiltres(liste,[{h:"Code",v:r=>r.code},{h:"Unité",v:r=>r.unit},{h:"Période",v:r=>moisLib(r.periode)},{h:"Titre",v:r=>r.titre},{h:"Tour",v:r=>r.tour||1},{h:"Revues",v:revues},{h:"Erreurs",v:r=>r.etat==="Brouillon"?"—":totalErreurs(r)},{h:"État",v:r=>libelleEtatRapport(r)}]);
  const moisDernier=(()=>{const d=new Date(); d.setMonth(d.getMonth()-1); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");})();
  // export Excel : les rapports affichés (filtres compris), puis le détail des revues de chaque tour
  const exporter=()=>{
@@ -136,11 +139,11 @@ export function RapportsPage({rapports,role,userId,userNom,sa,unitesUO,ouvert,se
   return exporterXlsx({fichier:"Rapports_activite"+(fUnite?"_"+fUnite:""),feuilles:[
    {nom:"Rapports",titre,
     colonnes:[{h:"Code"},{h:"Unité"},{h:"Période"},{h:"Titre",max:60},{h:"Tour",t:"num"},{h:"Revues terminées"},{h:"Erreurs (tour en cours)",t:"num"},{h:"État",max:55},{h:"Commentaire UO",max:60},{h:"Décision par"},{h:"Date décision",t:"datetime"},{h:"Motif / consignes",max:60},{h:"Fichiers joints",max:60}],
-    lignes:liste.map(r=>{const rv=revuesDuTour(r), att=r.attendus||[];
+    lignes:fc.lignes.map(r=>{const rv=revuesDuTour(r), att=r.attendus||[];
      return [r.code,r.unit,moisLib(r.periode),r.titre,r.tour||1,att.length?att.filter(id=>rv[id]?.terminee).length+"/"+att.length:"",r.etat==="Brouillon"?"":totalErreurs(r),libelleEtatRapport(r),r.commentaireUO,r.decision?.par,r.decision?.le,r.decision?.motif,(r.fichiers||[]).map(x=>x.nom).join("\n")];})},
    {nom:"Revues des experts",titre:"Revues des experts DG",
     colonnes:[{h:"Code rapport"},{h:"Unité"},{h:"Période"},{h:"Tour",t:"num"},{h:"Expert"},{h:"Erreurs",t:"num"},{h:"Commentaire",max:80},{h:"Revue terminée"},{h:"Date",t:"datetime"}],
-    lignes:liste.flatMap(r=>Object.keys(r.revues||{}).map(Number).sort((a,b)=>a-b).flatMap(t=>Object.entries(r.revues[t]||{}).map(([id,x])=>
+    lignes:fc.lignes.flatMap(r=>Object.keys(r.revues||{}).map(Number).sort((a,b)=>a-b).flatMap(t=>Object.entries(r.revues[t]||{}).map(([id,x])=>
      [r.code,r.unit,moisLib(r.periode),t,x.nom||id,Number(x.erreurs)||0,x.commentaire,x.terminee?"Oui":"Non",x.le])))}]});
  };
  return (<div className="space-y-5" data-testid="rapports-page">
@@ -157,12 +160,12 @@ export function RapportsPage({rapports,role,userId,userNom,sa,unitesUO,ouvert,se
     </div>
    </div>
    {liste.length===0?<div className="text-xs text-slate-500">Aucun rapport.</div>:
-   <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left text-xs"><th className="py-1">Code</th><th>Unité</th><th>Période</th><th>Titre</th><th>Tour</th><th>Revues</th><th>Erreurs</th><th>État</th></tr></thead>
-    <tbody>{liste.map(r=>{const rv=revuesDuTour(r); const fini=(r.attendus||[]).filter(id=>rv[id]?.terminee).length;
+   <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-sm">
+    <thead className="text-xs"><Entetes f={fc}/></thead>
+    <tbody>{fc.lignes.map(r=>{
      return <tr key={r.code} onClick={()=>setOuvert(r.code)} className={"border-t border-slate-700 cursor-pointer hover:bg-slate-700/30"+(aFaire(r)?" font-semibold":"")} data-testid={"rapport-"+r.code}>
       <td className="py-1.5 text-sky-400">{r.code}{aFaire(r)&&<span className="ml-1 text-[10px] text-sky-300 uppercase">à traiter</span>}</td><td>{r.unit}</td><td>{moisLib(r.periode)}</td><td className="max-w-xs truncate">{r.titre}</td>
-      <td>{r.tour||1}</td><td>{(r.attendus||[]).length?fini+"/"+r.attendus.length:"—"}</td><td>{r.etat==="Brouillon"?"—":totalErreurs(r)}</td><td><Badge t={libelleEtatRapport(r)}/></td></tr>;})}</tbody>
+      <td>{r.tour||1}</td><td>{revues(r)}</td><td>{r.etat==="Brouillon"?"—":totalErreurs(r)}</td><td><Badge t={libelleEtatRapport(r)}/></td></tr>;})}</tbody>
    </table></div>}
   </Card>
   {nouveau&&<Modal title="Nouveau rapport d'activité" onClose={()=>setNouveau(null)}>

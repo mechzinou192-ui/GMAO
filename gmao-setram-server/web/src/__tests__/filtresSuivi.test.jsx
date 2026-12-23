@@ -19,3 +19,14 @@ describe("filtres d'en-tête des contrats",()=>{
   expect(codes()).toEqual(["1"]);
  });
 });
+
+const {RapportsPage}=await import("../pages/Rapports.jsx");
+describe("filtres d'en-tête des rapports d'activité",()=>{
+ it("trie la période dans le temps et non par nom de mois",()=>{
+  const r=(code,periode)=>({code,unit:"Alger",periode,titre:code,etat:"Brouillon",fichiers:[]});
+  render(<RapportsPage rapports={[r("RAP-1","2026-11"),r("RAP-2","2026-10")]} role="lecture" unitesUO={[]} sa={false} setOuvert={()=>{}}/>);
+  const ordre=()=>screen.getAllByTestId(/^rapport-RAP/).map(x=>x.getAttribute("data-testid").slice(-1));
+  fireEvent.click(screen.getByLabelText("Filtrer Période")); fireEvent.click(screen.getByText("↑ Trier A → Z"));
+  expect(ordre()).toEqual(["2","1"]);
+ });
+});
