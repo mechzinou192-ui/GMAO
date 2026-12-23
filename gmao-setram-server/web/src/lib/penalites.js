@@ -1,7 +1,8 @@
 // Calculs du « Modèle Pénalités » (mêmes règles que les formules Excel).
-export const DEFAUTS={annee:2024,arrete:"",ht:0,plaf:0.07,lim1:15,lim2:30,penA:1800,penB:2500,penC:3000,methode:"Contractuelle",
+export const DEFAUTS={annee:2024,duree:5,arrete:"",ht:0,plaf:0.07,lim1:15,lim2:30,penA:1800,penB:2500,penC:3000,methode:"Contractuelle",
  tmp0:0.99,tmp1:0.98,tmp2:0.97,tmpP1:100000,tmpP2:250000,tmpP3:400000,penPas:50000,s1:1.1,s2:1.125,s3:0.025};
-export const moisSuivi=(annee)=>Array.from({length:60},(_,i)=>`${+annee+Math.floor(i/12)}-${String(i%12+1).padStart(2,"0")}`);
+export const dureeSuivi=(d)=>Math.min(30,Math.max(1,Math.floor(Number(d))||5));
+export const moisSuivi=(annee,duree)=>Array.from({length:12*dureeSuivi(duree)},(_,i)=>`${+annee+Math.floor(i/12)}-${String(i%12+1).padStart(2,"0")}`);
 const n=(v)=>Number(v)||0;
 const jour=(d)=>Date.parse(d+"T00:00:00Z")/864e5;
 const finMois=(m)=>new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7),0)).toISOString().slice(0,10);
@@ -41,7 +42,7 @@ export function lignePas(l,P,mois){
 export function synthese(doc){
  const P={...DEFAUTS,...doc.params};
  if(!P.arrete) P.arrete=new Date().toISOString().slice(0,10);
- const mois=moisSuivi(P.annee),pas=(doc.pas||[]).map(l=>lignePas(l,P,mois));
+ const mois=moisSuivi(P.annee,P.duree),pas=(doc.pas||[]).map(l=>lignePas(l,P,mois));
  let cumul=0;
  const lignes=mois.filter(m=>m<=P.arrete.slice(0,7)).map(m=>{
   const tmp=penTMP(doc.tmp?.[m],P)?.pen||0;

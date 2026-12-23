@@ -11,6 +11,10 @@ describe('volet Pénalités', () => {
       indispo: [{ date: '2024-02-05', besoin: 10, reserve: 2, dispo: 10, debut: '06:00', fin: '06:45' }] });
     expect(r.total).toBe(9269000);
   });
+  it('durée du suivi réglable', () => {
+    expect(synthese({ params: { arrete: '2040-12-31' } }).lignes.length).toBe(60);
+    expect(synthese({ params: { arrete: '2040-12-31', duree: 7 } }).lignes.at(-1).m).toBe('2030-12');
+  });
   it('s’affiche', () => {
     render(<Penalites unites={['Alger']} docs={[]} onSave={() => {}} />);
     expect(screen.getByText('Total pénalités')).toBeTruthy();
