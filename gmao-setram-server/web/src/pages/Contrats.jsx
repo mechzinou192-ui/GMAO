@@ -8,6 +8,7 @@ import {flushAll} from "../sync.js";
 import {TYPES_CONTRAT,TYPE_ROULANT,ETAT_INCOMPLET,ETAT_ACTIF,PREAVIS_MOIS,controleContrat,dateFinContrat,dateNotification,dateValide} from "../../../server/src/contrats-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {CahiersSection} from "./Cahiers.jsx";
 
 const ACCEPT=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const fichierOk=(f)=>/\.(pdf|docx)$/i.test(f.name);
@@ -70,7 +71,7 @@ function FicheContrat({r,nouveau,unites,peutEcrire,onSave,onCreer,onSupprimer,on
  </Modal>;
 }
 
-export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,onSave,onSupprimer}){
+export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,onSave,onSupprimer,voirContrats=true,voirCahiers=false,cahiers=[],unitesCahiers=[],onCreerCahier,onSaveCahier,onSupprimerCahier}){
  const [ouvert,setOuvert]=useState(null); const [nouveau,setNouveau]=useState(false);
  const [fType,setFType]=useState(""); const [fUnite,setFUnite]=useState("");
  const unites=useMemo(()=>[...new Set(contrats.map(c=>c.unit))].sort(),[contrats]);
@@ -82,7 +83,7 @@ export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,
   lignes:liste.map(c=>[c.code,c.unit,c.nom,c.type,c.dateDebut,c.dureeMois,dateFinContrat(c)||"",dateNotification(c)||"",c.montant,c.etat,(c.fichiers||[]).map(x=>x.nom).join(" ; ")])}]});
  const sel="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm";
  return (<div className="space-y-5" data-testid="contrats-page">
-  <Card>
+  {voirContrats&&<Card>
    <div className="flex justify-between items-center flex-wrap gap-2 mb-2">
     <div><h2 className="font-semibold text-slate-100">Suivi Contrats et Cahiers des Charges</h2>
      <div className="text-xs text-slate-500 max-w-3xl">Contrats de matériel roulant (alerte 12 mois avant l'expiration) et hors matériel roulant (alerte 6 mois avant). Le contrat signé (Word ou PDF) est obligatoire.</div></div>
@@ -103,7 +104,8 @@ export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,
      <td className="whitespace-nowrap">{jj(dateFinContrat(c))}</td><td className="whitespace-nowrap">{jj(dateNotification(c))}</td><td className="whitespace-nowrap">{montant(c.montant)}</td>
      <td><Badge t={c.etat}/></td></tr>)}</tbody>
    </table></div>}
-  </Card>
+  </Card>}
+  {voirCahiers&&<CahiersSection cahiers={cahiers} unitesEcriture={unitesCahiers} sa={sa} onCreer={onCreerCahier} onSave={onSaveCahier} onSupprimer={onSupprimerCahier}/>}
   {nouveau&&<FicheContrat nouveau unites={unitesEcriture} peutEcrire onCreer={onCreer} onSave={onSave} onSupprimer={onSupprimer} onFermer={()=>setNouveau(false)}/>}
   {courant&&<FicheContrat key={courant.code+"-"+courant.etat+"-"+(courant.fichiers||[]).length} r={courant} unites={unitesEcriture} peutEcrire={peutEcrire(courant.unit)} onCreer={onCreer} onSave={onSave} onSupprimer={(r)=>{onSupprimer(r); setOuvert(null);}} onFermer={()=>setOuvert(null)}/>}
  </div>);
