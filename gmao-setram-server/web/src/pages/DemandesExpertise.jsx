@@ -5,6 +5,7 @@ import React,{useState} from "react";
 import {api} from "../api.js";
 import {flushAll} from "../sync.js";
 import {Badge,Btn,Card,Field,Inp,KPI,Modal} from "../ui/base.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 
 export const ACCEPT_DOCS=".pdf,.docx,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const ico=(mime)=>/sheet/.test(mime)?"📊":/word/.test(mime)?"📝":"📄";
@@ -144,6 +145,7 @@ export function DemandesExpertise({demandes,user,userId,demander,repondre,unites
  const [filtre,setFiltre]=useState("ouvertes");
  const liste=demandes.filter(d=>filtre==="toutes"||!["Traitée","Annulée"].includes(d.etat));
  const d=ouverte&&demandes.find(x=>x.code===ouverte);
+ const fc=useFiltres(liste,[{h:"Code",v:x=>x.code},{h:"Unité",v:x=>x.unit},{h:"Système",v:x=>x.system},{h:"Type",v:x=>x.type+(x.urgence==="Urgente"?" (urgente)":"")},{h:"Objet",v:x=>x.objet},{h:"Demandeur",v:x=>x.demandeur},{h:"Date",v:x=>x.le},{h:"Docs",v:x=>(x.fichiers||[]).length},{h:"État",v:x=>x.etat}]);
  const nb=(e)=>demandes.filter(x=>x.etat===e).length;
  return (<Card>
   <div data-testid="demandes-expertise">
@@ -157,10 +159,11 @@ export function DemandesExpertise({demandes,user,userId,demander,repondre,unites
   <div className="mb-3"><KPI items={[["Envoyées",nb("Envoyée"),"text-sky-400"],["En cours",nb("En cours"),"text-amber-400"],["Traitées",nb("Traitée"),"text-emerald-400"],["Urgentes ouvertes",demandes.filter(x=>x.urgence==="Urgente"&&!["Traitée","Annulée"].includes(x.etat)).length,"text-rose-400"]]}/></div>
   <div className="text-xs text-slate-400 mb-2">{demander?"Décrivez votre problème et joignez votre rapport (PDF, Word ou Excel) : l'expert DG du système est prévenu, prend en charge et vous répond ici.":"Demandes des chargés et responsables maintenance sur vos systèmes : prenez-les en charge, répondez (avec vos documents si besoin) puis clôturez."}</div>
   {liste.length===0 ? <div className="text-xs text-slate-500">Aucune demande{filtre==="ouvertes"?" en cours":""}.</div> :
-  <div className="overflow-x-auto"><table className="w-full text-sm">
-   <thead><tr className="text-slate-400 text-left text-xs"><th className="py-1">Code</th><th>Type</th><th>Objet</th><th>Demandeur</th><th>Date</th><th>Docs</th><th>État</th></tr></thead>
-   <tbody>{liste.map(x=><tr key={x.code} className="border-t border-slate-700 align-top" data-testid={"dem-"+x.code}>
-    <td className="py-1.5"><button type="button" className="text-sky-400 hover:underline text-left" onClick={()=>setOuverte(x.code)}>{x.code}</button><div className="text-xs text-slate-500">{x.unit} · {x.system}</div></td>
+  <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-sm">
+   <thead className="text-xs"><Entetes f={fc}/></thead>
+   <tbody>{fc.lignes.map(x=><tr key={x.code} className="border-t border-slate-700 align-top" data-testid={"dem-"+x.code}>
+    <td className="py-1.5"><button type="button" className="text-sky-400 hover:underline text-left" onClick={()=>setOuverte(x.code)}>{x.code}</button></td>
+    <td className="text-xs text-slate-400">{x.unit}</td><td className="text-xs text-slate-400">{x.system}</td>
     <td className="text-xs">{x.type}{x.urgence==="Urgente"&&<div className="text-rose-300 font-semibold">urgente</div>}</td>
     <td className="text-sm">{x.objet}<div className="text-xs text-slate-400 max-w-md truncate">{x.probleme}</div></td>
     <td className="text-xs text-slate-400">{x.demandeur}</td>

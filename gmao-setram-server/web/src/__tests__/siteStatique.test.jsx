@@ -235,7 +235,7 @@ describe('application complète en mode site statique', () => {
     // relevé : une valeur inférieure au dernier relevé est refusée, une valeur supérieure est enregistrée
     const ligne = screen.getAllByText('MR.ALG.BOG.01-KM').find((e) => e.tagName === 'TD');
     fireEvent.click(ligne);
-    const champ = await screen.findByLabelText(/Valeur lue/);
+    const champ = await screen.findByLabelText(/^Valeur lue \(/);
     fireEvent.change(champ, { target: { value: '10' } });
     fireEvent.click(screen.getByText('Enregistrer le relevé'));
     expect(await screen.findByText(/inférieure au dernier relevé/)).toBeTruthy();

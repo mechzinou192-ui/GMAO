@@ -3,6 +3,7 @@ import React,{useCallback,useEffect,useRef,useState} from "react";
 import {api} from "../api.js";
 import {refreshAll} from "../sync.js";
 import {Btn,Card,Field,Inp} from "../ui/base.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {COULEURS_SUIVI,ETATS_CONTROLE,MAX_FICHIERS_PAR_CERTIFICAT,MOTIF_MIN,RESULTATS,dateFr,infoEtat,libelleResultat,nouvelUuid,prochaineEcheance,tailleFr} from "../lib/controles.js";
 
 const sel="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1";
@@ -189,6 +190,7 @@ export function HistoriqueControle({collection,item,organismes,peutAjouter=false
   try{await api.leverForcage({collection,code:item.code});await refreshAll().catch(()=>{});apresAction();}
   catch(x){setErr(msgErreur(x,"forçage non levé"));}
  }
+ const fj=useFiltres(journal||[],[{h:"Date",v:j=>heureFr(j.at)},{h:"Ancien état",v:j=>j.ancienEtat},{h:"Nouvel état",v:j=>j.nouvelEtat},{h:"Cause",v:j=>j.cause},{h:"Par",v:j=>j.par}]);
  const forcage=d&&d.forcage;
  const etat=infoEtat((d&&d.etat)||item.statut);
  const enCours=d&&d.echeanceEnCours;
@@ -246,9 +248,9 @@ export function HistoriqueControle({collection,item,organismes,peutAjouter=false
   </div>)}</div>
   <div className="mt-3">
    <button type="button" className="text-xs text-sky-400" onClick={voirJournal}>{journal?"Masquer":"Afficher"} le journal des changements d'état</button>
-   {journal&&<table className="w-full text-xs mt-1" data-testid="journal-etats"><thead><tr className="text-slate-400 text-left"><th>Date</th><th>Ancien état</th><th>Nouvel état</th><th>Cause</th><th>Par</th></tr></thead>
+   {journal&&<div className="overflow-x-auto"><EffacerFiltres f={fj}/><table className="w-full text-xs mt-1" data-testid="journal-etats"><thead><Entetes f={fj}/></thead>
     <tbody>{journal.length===0&&<tr><td colSpan={5} className="text-slate-500 py-1">Aucun changement enregistré.</td></tr>}
-     {journal.map(j=><tr key={j.id} className="border-t border-slate-700 align-top"><td className="py-1 pr-2 whitespace-nowrap">{heureFr(j.at)}</td><td className="pr-2">{j.ancienEtat||"—"}</td><td className="pr-2">{j.nouvelEtat}</td><td className="pr-2 text-slate-400">{j.cause}</td><td className="text-slate-500">{j.par}</td></tr>)}</tbody></table>}
+     {fj.lignes.map(j=><tr key={j.id} className="border-t border-slate-700 align-top"><td className="py-1 pr-2 whitespace-nowrap">{heureFr(j.at)}</td><td className="pr-2">{j.ancienEtat||"—"}</td><td className="pr-2">{j.nouvelEtat}</td><td className="pr-2 text-slate-400">{j.cause}</td><td className="text-slate-500">{j.par}</td></tr>)}</tbody></table></div>}
   </div>
  </div>);
 }

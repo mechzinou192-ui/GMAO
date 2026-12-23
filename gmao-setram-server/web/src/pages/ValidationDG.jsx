@@ -9,6 +9,7 @@ import React,{useState} from "react";
 import {parcourir,libelleProfondeur} from "../../../server/src/arbre-core.js";
 import {Badge,Btn,Card,ExportBtn,KPI} from "../ui/base.jsx";
 import {exporterXlsx} from "../excel.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {DemandesExpertise} from "./DemandesExpertise.jsx";
 
 const maintenant=()=>new Date().toISOString().slice(0,16).replace("T"," ");
@@ -17,7 +18,8 @@ function Ligne({e,onOuvrir,onValider,onReprendre}){
  const [motif,setMotif]=useState(null);
  return (<tr className="border-t border-slate-700 align-top" data-testid={"val-"+e.code}>
   <td className="py-1.5">{onOuvrir?<button type="button" className="text-sky-400 hover:underline text-left" onClick={onOuvrir}>{e.code}</button>:e.code}
-   <div className="text-xs text-slate-500">{e.unite||"—"} · {e.systeme||"—"}</div></td>
+   </td>
+  <td className="text-xs text-slate-400">{e.unite||"—"}</td><td className="text-xs text-slate-400">{e.systeme||"—"}</td>
   <td className="text-sm">{e.titre}{e.detail&&<div className="text-xs text-slate-400 max-w-md">{e.detail}</div>}</td>
   <td className="text-xs text-slate-400 whitespace-nowrap">{e.date||""}</td>
   <td><Badge t={e.v?.etat||"À valider"}/>{e.v?.motif&&<div className="text-xs text-rose-300 mt-0.5 max-w-xs">{e.v.motif}</div>}</td>
@@ -34,15 +36,18 @@ function Ligne({e,onOuvrir,onValider,onReprendre}){
 }
 
 function Groupe({titre,liste,vide,onOuvrir,onValider,onReprendre}){
+ const fc=useFiltres(liste,[{h:"Code",v:e=>e.code},{h:"Unité",v:e=>e.unite},{h:"Système",v:e=>e.systeme},{h:"Élément",v:e=>e.titre},{h:"Date",v:e=>e.date},{h:"État",v:e=>e.v?.etat||"À valider"}]);
+ // « Tout valider » ne porte que sur les lignes affichées par les filtres
+ const aValider=fc.lignes.filter(e=>e.v?.etat!=="À reprendre");
  return (<Card>
   <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
    <h2 className="font-semibold text-slate-100">{titre} <span className="text-slate-500 font-normal">({liste.length})</span></h2>
-   {liste.filter(e=>e.v?.etat!=="À reprendre").length>1 && <Btn cls="bg-emerald-700 hover:bg-emerald-600 text-xs text-white" onClick={()=>{ const l=liste.filter(e=>e.v?.etat!=="À reprendre"); if(window.confirm("Valider les "+l.length+" éléments de « "+titre+" » ?")) l.forEach(onValider); }}>Tout valider</Btn>}
+   {aValider.length>1 && <Btn cls="bg-emerald-700 hover:bg-emerald-600 text-xs text-white" onClick={()=>{ if(window.confirm("Valider les "+aValider.length+" éléments affichés de « "+titre+" » ?")) aValider.forEach(onValider); }}>Tout valider</Btn>}
   </div>
   {liste.length===0 ? <div className="text-xs text-slate-500">{vide}</div> :
-  <div className="overflow-x-auto"><table className="w-full text-sm">
-   <thead><tr className="text-slate-400 text-left text-xs"><th className="py-1">Code</th><th>Élément</th><th>Date</th><th>État</th><th></th></tr></thead>
-   <tbody>{liste.map(e=><Ligne key={e.code} e={e} onOuvrir={onOuvrir?()=>onOuvrir(e):null} onValider={()=>onValider(e)} onReprendre={(m)=>onReprendre(e,m)}/>)}</tbody>
+  <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-sm">
+   <thead className="text-xs"><Entetes f={fc} actions/></thead>
+   <tbody>{fc.lignes.map(e=><Ligne key={e.code} e={e} onOuvrir={onOuvrir?()=>onOuvrir(e):null} onValider={()=>onValider(e)} onReprendre={(m)=>onReprendre(e,m)}/>)}</tbody>
   </table></div>}
  </Card>);
 }

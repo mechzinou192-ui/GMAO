@@ -30,3 +30,16 @@ describe("filtres d'en-tête des rapports d'activité",()=>{
   expect(ordre()).toEqual(["2","1"]);
  });
 });
+
+const {ValidationDG}=await import("../pages/ValidationDG.jsx");
+describe("filtres de la Validation",()=>{
+ it("« Tout valider » ne valide que les lignes affichées",()=>{
+  const ot=(code,eq)=>({code,eq,nom:code,etat:"Clôturé",validationDG:{etat:"À valider"}});
+  const onSaveOT=vi.fn(); vi.spyOn(window,"confirm").mockReturnValue(true);
+  render(<ValidationDG user="u" bts={[ot("OT-1","A"),ot("OT-2","A"),ot("OT-3","B")]} equipements={[]} planning={[]} treeStruct={{}} uniteDe={()=>"Alger"} systemeDe={(e)=>e} onSaveOT={onSaveOT} valideRef={false}/>);
+  fireEvent.click(screen.getByLabelText("Filtrer Système"));
+  fireEvent.change(screen.getByLabelText("Chercher une valeur"),{target:{value:"a"}});
+  fireEvent.click(screen.getByText("Tout valider"));
+  expect(onSaveOT.mock.calls.map(c=>c[0].code)).toEqual(["OT-1","OT-2"]);
+ });
+});

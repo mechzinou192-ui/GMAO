@@ -5,6 +5,7 @@ import {GRANDEURS,ajouterReleve,codeCompteur,controleReleve,dernier,etatPlanComp
 import {frDate,todayStr} from "../lib/dates.js";
 import {Badge,Btn,Card,ExportBtn,Field,Info,Inp,KPI,Modal,ZoneSuppression} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 
 /* ===== Compteurs d'équipement (km, heures, cycles) et maintenance conditionnelle ===== */
 export const statutBadge=(s)=>s==="Dépassé"?"En retard":s==="À déclencher"?"À déclencher":s==="OK"?"Planifié":"Sans relevé";
@@ -21,13 +22,16 @@ export function CompteursPage({compteurs,planning,bts,equipements,unit,user,onSa
  const plansDe=(c)=>planning.filter(p=>isCompteurPlan(p)&&p.compteur===c.code);
  const plans=planning.filter(p=>isCompteurPlan(p)&&p.unit===unit).map(p=>{const c=compteurs.find(x=>x.code===p.compteur);return {p,c,st:etatPlanCompteur(p,c),bt:bts.find(b=>b.plan===p.code&&b.etat!=="Clôturé")};})
   .sort((a,b)=>(b.st.pct||0)-(a.st.pct||0));
+ const bt_=(x)=>x.bt?"En cours":statutBadge(x.st.statut);
+ const fp=useFiltres(plans,[{h:"Plan",v:x=>x.p.code},{h:"Équipement",v:x=>x.p.eq},{h:"Pas",v:x=>"Tous les "+fmtNb(x.st.pas)+" "+x.st.unite},{h:"Consommation depuis le dernier passage",v:x=>x.st.statut==="Sans relevé"?"—":x.st.pct+" %"},{h:"Prochaine échéance",v:x=>x.st.prochain!=null?fmtNb(x.st.prochain)+" "+x.st.unite:"—"},{h:"Date estimée",v:x=>x.st.dateEstimee?frDate(x.st.dateEstimee):"—"},{h:"État",v:bt_}]);
+ const fk=useFiltres(liste,[{h:"Compteur",v:c=>c.code},{h:"Équipement",v:c=>c.eq},{h:"Grandeur",v:c=>c.grandeur},{h:"Dernier relevé",v:c=>dernier(c)?frDate(dernier(c).date):"—"},{h:"Usage moyen",v:c=>moyenneJour(c)!=null?fmtNb(moyenneJour(c))+" "+c.unite+" / jour":"—"},{h:"Plans",v:c=>plansDe(c).length}]);
  const exportCpt=()=>exporterXlsx({fichier:"Compteurs_equipements",feuilles:[
   {nom:"Compteurs",titre:"Compteurs d'équipements — Unité "+unit,colonnes:[{h:"Compteur"},{h:"Équipement"},{h:"Désignation"},{h:"Grandeur"},{h:"Dernière valeur",t:"num"},{h:"Unité"},{h:"Date du relevé",t:"date"},{h:"Moyenne / jour",t:"num"},{h:"Plans liés",t:"num"}],
-   lignes:liste.map(c=>{const d=dernier(c);return [c.code,c.eq,c.nom,c.grandeur,d?d.cumul:"",c.unite,d?d.date:"",Math.round(moyenneJour(c)||0),plansDe(c).length];})},
+   lignes:fk.lignes.map(c=>{const d=dernier(c);return [c.code,c.eq,c.nom,c.grandeur,d?d.cumul:"",c.unite,d?d.date:"",Math.round(moyenneJour(c)||0),plansDe(c).length];})},
   {nom:"Relevés",titre:"Historique des relevés",colonnes:[{h:"Compteur"},{h:"Date",t:"date"},{h:"Valeur lue",t:"num"},{h:"Valeur cumulée",t:"num"},{h:"Remplacement"},{h:"Saisi par"}],
-   lignes:liste.flatMap(c=>serie(c).map(p=>[c.code,p.date,p.brut,p.cumul,p.reset?"Oui":"",p.par]))},
+   lignes:fk.lignes.flatMap(c=>serie(c).map(p=>[c.code,p.date,p.brut,p.cumul,p.reset?"Oui":"",p.par]))},
   {nom:"Plans compteur",titre:"Plans préventifs déclenchés au compteur",colonnes:[{h:"Plan"},{h:"Équipement"},{h:"Compteur"},{h:"Pas",t:"num"},{h:"Dernier passage",t:"num"},{h:"Prochaine échéance",t:"num"},{h:"Consommé",t:"pct"},{h:"Date estimée",t:"date"},{h:"Statut"},{h:"OT ouvert"}],
-   lignes:plans.map(({p,st,bt})=>[p.code,p.eq,p.compteur,st.pas,st.valeurDernier??"",st.prochain??"",(st.pct||0)/100,st.dateEstimee,st.statut,bt?bt.code:""])}]});
+   lignes:fp.lignes.map(({p,st,bt})=>[p.code,p.eq,p.compteur,st.pas,st.valeurDernier??"",st.prochain??"",(st.pct||0)/100,st.dateEstimee,st.statut,bt?bt.code:""])}]});
  return (<div className="space-y-4">
   <KPI items={[["Compteurs suivis",liste.length,"text-sky-400"],["Plans au compteur",plans.length,"text-slate-300"],["À déclencher",plans.filter(x=>x.st.statut==="À déclencher").length,"text-amber-400"],["Échéance dépassée",plans.filter(x=>x.st.statut==="Dépassé").length,"text-rose-400"]]}/>
   <Card>
@@ -35,10 +39,10 @@ export function CompteursPage({compteurs,planning,bts,equipements,unit,user,onSa
     <div><h2 className="font-semibold text-slate-100">Plans déclenchés au compteur</h2>
      <div className="text-xs text-slate-500">Un plan passe « À déclencher » quand le seuil d'alerte est atteint, et « En retard » quand le pas est dépassé. La date est estimée d'après l'usage moyen des 90 derniers jours.</div></div>
    </div>
-   <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Plan</th><th>Équipement</th><th>Pas</th><th>Consommation depuis le dernier passage</th><th>Prochaine échéance</th><th>Date estimée</th><th>État</th><th></th></tr></thead>
+   <div className="overflow-x-auto"><EffacerFiltres f={fp}/><table className="w-full text-sm">
+    <thead><Entetes f={fp} actions/></thead>
     <tbody>{plans.length===0&&<tr><td colSpan="8" className="text-xs text-slate-500 py-3 text-center">Aucun plan au compteur : créez un plan préventif et choisissez « Déclenchement : compteur ».</td></tr>}
-    {plans.map(({p,st,bt})=><tr key={p.code} onClick={()=>onEditPlan(p)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
+    {fp.lignes.map(({p,st,bt})=><tr key={p.code} onClick={()=>onEditPlan(p)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
      <td className="py-1.5 text-sky-400">{p.code}</td><td>{p.eq}<br/><span className="text-xs text-slate-400">{p.intitule||p.nom}</span></td>
      <td className="text-xs text-slate-400">Tous les {fmtNb(st.pas)} {st.unite}</td><td><JaugeCompteur st={st}/></td>
      <td className="text-xs">{st.prochain!=null?fmtNb(st.prochain)+" "+st.unite:"—"}<div className="text-slate-500">actuel : {fmtNb(st.valeur)}</div></td>
@@ -52,10 +56,10 @@ export function CompteursPage({compteurs,planning,bts,equipements,unit,user,onSa
     <div><h2 className="font-semibold text-slate-100">Compteurs d'équipements</h2><div className="text-xs text-slate-500">Kilométrage des rames, heures de fonctionnement des groupes et ponts roulants… Saisissez les relevés ici ou à la clôture de l'OT.</div></div>
     <div className="flex gap-2"><ExportBtn onClick={exportCpt}/><Btn cls="bg-emerald-700 hover:bg-emerald-600" onClick={()=>setNouveau(true)}><span className="flex items-center gap-1">{I.plus} Nouveau compteur</span></Btn></div>
    </div>
-   <div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Compteur</th><th>Équipement</th><th>Grandeur</th><th>Dernier relevé</th><th>Usage moyen</th><th>Plans</th><th></th></tr></thead>
+   <div className="overflow-x-auto"><EffacerFiltres f={fk}/><table className="w-full text-sm">
+    <thead><Entetes f={fk} actions/></thead>
     <tbody>{liste.length===0&&<tr><td colSpan="7" className="text-xs text-slate-500 py-3 text-center">Aucun compteur pour cette unité.</td></tr>}
-    {liste.map(c=>{const d=dernier(c),m=moyenneJour(c);return <tr key={c.code} onClick={()=>setReleve(c)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/40">
+    {fk.lignes.map(c=>{const d=dernier(c),m=moyenneJour(c);return <tr key={c.code} onClick={()=>setReleve(c)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/40">
      <td className="py-1.5 text-sky-400">{c.code}</td><td>{c.eq}<br/><span className="text-xs text-slate-400">{c.nom}</span></td><td className="text-xs text-slate-400">{c.grandeur}</td>
      <td>{d?<><b>{fmtNb(d.cumul)} {c.unite}</b><div className="text-xs text-slate-500">le {frDate(d.date)}</div></>:<span className="text-xs text-slate-500">Aucun relevé</span>}</td>
      <td className="text-xs text-slate-400">{m!=null?fmtNb(m)+" "+c.unite+" / jour":"—"}</td><td className="text-xs">{plansDe(c).length}</td>
@@ -94,6 +98,7 @@ export function ReleveForm({compteur,user,onSubmit}){
  const [f,setF]=useState({date:todayStr(),valeur:"",reset:false,ancienne:""});
  const [err,setErr]=useState("");
  const s=serie(compteur), d=dernier(compteur), m=moyenneJour(compteur);
+ const fh=useFiltres([...s].reverse(),[{h:"Date",v:p=>frDate(p.date)},{h:"Valeur lue",v:p=>fmtNb(p.brut)},{h:"Cumul",v:p=>fmtNb(p.cumul)},{h:"Saisi par",v:p=>p.par}]);
  function valider(){ const e=controleReleve(compteur,f); if(e){setErr(e);return;} onSubmit(ajouterReleve(compteur,{...f,par:user})); }
  return (<div>
   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm mb-3">
@@ -110,7 +115,7 @@ export function ReleveForm({compteur,user,onSubmit}){
   {err&&<div className="text-xs text-rose-400 text-right mt-2">{err}</div>}
   <div className="flex justify-end mt-3"><Btn onClick={valider}>Enregistrer le relevé</Btn></div>
   <div className="text-xs text-slate-400 mt-4 mb-1 font-medium">Historique ({s.length})</div>
-  <div className="overflow-x-auto max-h-60"><table className="w-full text-sm"><thead><tr className="text-left"><th>Date</th><th>Valeur lue</th><th>Cumul</th><th>Saisi par</th></tr></thead>
-   <tbody>{[...s].reverse().map((p,i)=><tr key={i} className="border-t border-slate-700"><td className="py-1">{frDate(p.date)}</td><td>{fmtNb(p.brut)}{p.reset&&<span className="text-amber-400 text-xs"> · nouveau compteur</span>}</td><td>{fmtNb(p.cumul)}</td><td className="text-xs text-slate-400">{p.par}</td></tr>)}</tbody></table></div>
+  <div className="overflow-x-auto max-h-60"><EffacerFiltres f={fh}/><table className="w-full text-sm"><thead><Entetes f={fh}/></thead>
+   <tbody>{fh.lignes.map((p,i)=><tr key={i} className="border-t border-slate-700"><td className="py-1">{frDate(p.date)}</td><td>{fmtNb(p.brut)}{p.reset&&<span className="text-amber-400 text-xs"> · nouveau compteur</span>}</td><td>{fmtNb(p.cumul)}</td><td className="text-xs text-slate-400">{p.par}</td></tr>)}</tbody></table></div>
  </div>);
 }
