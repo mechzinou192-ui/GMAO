@@ -10,9 +10,16 @@
 import { TYPES_CONTRAT, dateValide } from './contrats-core.js';
 export const ETAT_EN_COURS = 'En cours';
 export const ETAT_CLOTURE = 'Clôturé';
-export const ETAT_ENVOYE = 'Envoyé au service concerné';
-export const ETAT_RETOUR = 'Retour du service concerné';
-export const ETATS_CAHIER = [ETAT_EN_COURS, ETAT_ENVOYE, ETAT_RETOUR, ETAT_CLOTURE];
+// états intermédiaires : chacun est daté dans l'historique (suivi[])
+export const ETATS_SUIVI = [
+  'Envoyé à la cellule des marchés',
+  'Retour de la cellule des marchés',
+  'Envoyé aux achats',
+  'Retour des achats',
+];
+// anciens libellés : conservés pour les cahiers déjà enregistrés, plus proposés dans les listes
+const ETATS_ANCIENS = ['Envoyé au service concerné', 'Retour du service concerné'];
+export const ETATS_CAHIER = [ETAT_EN_COURS, ...ETATS_SUIVI, ETAT_CLOTURE];
 export const PROCEDURES = ['Consultation', 'Appel d\'offres'];
 export const destinataireTransmission = (p) => (p === PROCEDURES[1] ? 'à la cellule des marchés' : 'aux achats');
 // versions à joindre avant la clôture : première, puis pour chaque réserve son document et la version corrigée, et la finale
@@ -59,8 +66,8 @@ export function controleCahier(cur, next) {
     } else if (i < res.length - 1) return `Réserve n°${r.numero} : indiquez sa date de fin de traitement avant d'ouvrir la suivante.`;
     if (f.some((x) => x.version > res.length)) return 'Une pièce jointe se rapporte à une réserve inexistante.';
   }
-  if (!ETATS_CAHIER.includes(next.etat)) return 'État invalide.';
-  if ((next.etat === ETAT_ENVOYE || next.etat === ETAT_RETOUR) && next.etat !== cur?.etat && !dateValide(next.suivi?.at(-1)?.date)) return 'Choisissez la date de ce changement d\'état.';
+  if (!ETATS_CAHIER.includes(next.etat) && !(ETATS_ANCIENS.includes(next.etat) && next.etat === cur?.etat)) return 'État invalide.';
+  if (ETATS_SUIVI.includes(next.etat) && next.etat !== cur?.etat && !dateValide(next.suivi?.at(-1)?.date)) return 'Choisissez la date de ce changement d\'état.';
   if (next.etat === ETAT_CLOTURE) {
     if (reserveOuverte(next)) return 'Une réserve est encore en cours de traitement : impossible de clôturer.';
     if (!dateValide(next.dateSortieFinale)) return 'Choisissez la date de sortie finale du cahier des charges.';

@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## Cahiers des charges : états de suivi détaillés
+- « Envoyé / Retour du service concerné » remplacés par : Envoyé à la cellule des marchés, Retour de la cellule des marchés, Envoyé aux achats, Retour des achats. Chaque changement reste daté ; les cahiers déjà enregistrés gardent leur ancien état.
+
 ## Suivi Contrats et Cahiers des Charges — étape 2 : cahiers des charges
 - Cahiers des charges (volet 11, distinct du volet 10 des contrats) : créateur choisi parmi les utilisateurs, dates de rédaction et de transmission aux achats, destinataires (liste ou saisie à la main), versions du cahier en Word / PDF, réserves successives (remise, fin de traitement), clôture avec la date de sortie finale. Nouveaux profils « Suivi cahiers des charges » et « Suivi contrats et cahiers des charges ».
 

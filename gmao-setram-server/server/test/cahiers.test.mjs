@@ -24,6 +24,16 @@ test('cahier des charges : cycle réserves → clôture', () => {
   assert.match(controleCahier(null, { ...base, dateSortieFinale: '2026-03-01' }), /pas de date de sortie/);
 });
 
+test('cahier des charges : états cellule des marchés / achats, datés ; anciens états conservés', () => {
+  for (const etat of ['Envoyé à la cellule des marchés', 'Retour de la cellule des marchés', 'Envoyé aux achats', 'Retour des achats']) {
+    assert.match(controleCahier(base, { ...base, etat }), /date de ce changement/);
+    assert.equal(controleCahier(base, { ...base, etat, suivi: [{ etat, date: '2026-02-01' }] }), null);
+  }
+  const ancien = { ...base, etat: 'Envoyé au service concerné' };
+  assert.equal(controleCahier(ancien, { ...ancien, nom: 'Rames 2' }), null);
+  assert.match(controleCahier(base, ancien), /État invalide/);
+});
+
 test('profils : les volets contrats (10) et cahiers (11) sont conservés sur un profil personnalisé ou de base', async () => {
   const p = await import('../src/profils-core.js');
   p.definirProfilsPersonnalises([{ nom: 'Agent CDC', volets: [1, 10, 11] }, { nom: 'Exploitation', volets: [11], surcharge: true }]);

@@ -112,6 +112,7 @@ function FicheCahier({r,nouveau,unites,peutEcrire,onCreer,onSave,onSupprimer,onF
 
 export function CahiersSection({cahiers,unitesEcriture,sa,onCreer,onSave,onSupprimer}){
  const [ouvert,setOuvert]=useState(null); const [nouveau,setNouveau]=useState(false); const [fEtat,setFEtat]=useState("");
+ const etatsFiltre=[...new Set([...ETATS_CAHIER,...cahiers.map(c=>c.etat)])];
  const liste=cahiers.filter(c=>!fEtat||c.etat===fEtat); const courant=ouvert&&cahiers.find(c=>c.code===ouvert);
  const peutEcrire=(u)=>sa||unitesEcriture.includes(u);
  const fc=useFiltres(liste,[{h:"Code",v:c=>c.code},{h:"Unité",v:c=>c.unit},{h:"Nom / référence",v:c=>c.nom},{h:"Type",v:c=>c.type===TYPES_CONTRAT[0]?"Matériel roulant":"Hors mat. roulant"},{h:"Créateur",v:c=>c.createur},{h:"Rédaction",v:c=>jj(c.dateRedaction)},{h:"Procédure",v:c=>c.procedure},{h:"Transmission",v:c=>jj(c.dateTransmissionAchats)},{h:"Réserves",v:c=>(c.reserves||[]).length},{h:"Sortie finale",v:c=>jj(c.dateSortieFinale)},{h:"État",v:c=>c.etat}]);
@@ -122,7 +123,7 @@ export function CahiersSection({cahiers,unitesEcriture,sa,onCreer,onSave,onSuppr
   <div className="flex justify-between items-center flex-wrap gap-2 mb-2" data-testid="cahiers-section">
    <div className="text-sm font-medium text-slate-200">Cahiers des charges</div>
    <div className="flex gap-2 flex-wrap items-center">
-    <select aria-label="Filtrer les cahiers par état" value={fEtat} onChange={e=>setFEtat(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Tous les états</option>{ETATS_CAHIER.map(x=><option key={x}>{x}</option>)}</select>
+    <select aria-label="Filtrer les cahiers par état" value={fEtat} onChange={e=>setFEtat(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"><option value="">Tous les états</option>{etatsFiltre.map(x=><option key={x}>{x}</option>)}</select>
     <ExportBtn onClick={exporter}/>
     {unitesEcriture.length>0&&<Btn onClick={()=>setNouveau(true)}><span className="flex items-center gap-1">{I.plus} Nouveau cahier des charges</span></Btn>}</div></div>
   {liste.length===0?<div className="text-xs text-slate-500">Aucun cahier des charges.</div>:
