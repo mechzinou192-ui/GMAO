@@ -615,14 +615,15 @@ describe('application complète en mode site statique', () => {
     fireEvent.change(modal.getByLabelText('Action proposée'), { target: { value: 'Rééquilibrer le rotor et changer les roulements' } });
     expect(joindre().disabled).toBe(false);
     fireEvent.change(joindre(), { target: { files: [new File(['%PDF-1.7\n' + 'x'.repeat(60)], 'rapport-sdf.pdf', { type: 'application/pdf' })] } });
-    fireEvent.change(modal.getByLabelText("Responsable de l'action"), { target: { value: 'Chef de district CFO' } });
+    await modal.findByRole('option', { name: 'Démo — Ingénieur SDF' });
+    fireEvent.change(modal.getByLabelText("Responsable de l'action"), { target: { value: 'Démo — Ingénieur SDF' } });
     fireEvent.change(modal.getByLabelText('Date du rapport'), { target: { value: '2026-12-01' } });
     fireEvent.change(modal.getByLabelText("Date de l'action"), { target: { value: '2026-12-03' } });
     fireEvent.change(modal.getByLabelText('Échéance'), { target: { value: '2026-12-20' } });
     fireEvent.click(screen.getByText("Enregistrer l'action"));
     const fiche = within(await screen.findByTestId('fiche-sdf'));
     const nouveau = actions().find((a) => a.probleme.startsWith('Vibrations'));
-    expect(nouveau).toMatchObject({ etat: 'En cours', ingenieur: 'Démo — Ingénieur SDF', ingenieurId: 'demo.sdf', responsable: 'Chef de district CFO', unit: 'Alger' });
+    expect(nouveau).toMatchObject({ etat: 'En cours', ingenieur: 'Démo — Ingénieur SDF', ingenieurId: 'demo.sdf', responsable: 'Démo — Ingénieur SDF', unit: 'Alger' });
     await waitFor(() => expect(actions().find((a) => a.code === nouveau.code).fichiers.map((f) => f.nom)).toEqual(['rapport-sdf.pdf']));
     expect(fiche.getByText('rapport-sdf.pdf')).toBeTruthy();
     // clôture : date de clôture obligatoire, jamais avant l'action

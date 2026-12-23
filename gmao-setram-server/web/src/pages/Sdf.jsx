@@ -2,7 +2,7 @@
 // (problème détecté, action proposée, responsable, échéance, dates). L'action démarre « En cours » ; l'ingénieur la clôture
 // avec sa date de mise en œuvre et sa date de clôture. Trois indicateurs : taux de clôture, part de chaque action dans la durée
 // de traitement totale, réactivité (durée d'échéance / durée de traitement). Calculs et contrôles : server/src/sdf-core.js.
-import React,{useMemo,useState} from "react";
+import React,{useMemo,useState,useEffect} from "react";
 import {api} from "../api.js";
 import {exporterXlsx} from "../excel.js";
 import {flushAll} from "../sync.js";
@@ -10,6 +10,17 @@ import {ETAT_EN_COURS,ETAT_CLOTUREE,ETATS_SDF,controleSdf,dureeTraitement,dureeE
 import {Badge,Btn,Card,ExportBtn,Field,Inp,KPI,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
+
+// Liste des comptes actifs ; un nom déjà saisi à la main reste proposé pour ne pas le perdre.
+function ChoixResponsable({value,onChange,name}){
+ const [noms,setNoms]=useState([]);
+ useEffect(()=>{ let ok=true; api.annuaire().then(r=>ok&&setNoms([...new Set((r.users||[]).map(u=>u.nom))])).catch(()=>{}); return ()=>{ok=false;}; },[]);
+ return <select name={name} aria-label="Responsable de l'action" value={value||""} onChange={onChange} className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-sm text-slate-100">
+  <option value="">— Choisir un utilisateur —</option>
+  {value&&!noms.includes(value)&&<option value={value}>{value}</option>}
+  {noms.map(n=><option key={n} value={n}>{n}</option>)}
+ </select>;
+}
 
 const ACCEPT=".xlsx,.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const ico=(mime)=>/sheet/.test(mime)?"📊":/word/.test(mime)?"📝":"📄";
@@ -54,7 +65,7 @@ function FicheAction({r,peutEcrire,userId,aujourdhui,onSave,onSupprimer,onFermer
    {modifiable?<div className="grid sm:grid-cols-2 gap-x-4">
      <Field label="Problème détecté"><textarea aria-label="Problème détecté" rows={3} className={zone} value={f.probleme} onChange={maj("probleme")}/></Field>
      <Field label="Action proposée"><textarea aria-label="Action proposée" rows={3} className={zone} value={f.actionProposee} onChange={maj("actionProposee")}/></Field>
-     <Field label="Responsable de l'action"><Inp aria-label="Responsable de l'action" value={f.responsable} onChange={maj("responsable")}/></Field>
+     <Field label="Responsable de l'action"><ChoixResponsable value={f.responsable} onChange={maj("responsable")}/></Field>
      <Field label="Date du rapport"><Inp type="date" aria-label="Date du rapport" value={f.dateRapport} onChange={maj("dateRapport")}/></Field>
      <Field label="Date de l'action (mise en œuvre)"><Inp type="date" aria-label="Date de l'action" value={f.dateAction} onChange={maj("dateAction")}/></Field>
      <Field label="Échéance"><Inp type="date" aria-label="Échéance" value={f.echeance} onChange={maj("echeance")}/></Field>
@@ -165,7 +176,7 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
     <Field label="Ingénieur SDF (automatique)"><Inp aria-label="Ingénieur SDF" value={userNom} readOnly disabled/></Field>
     <Field label="Problème détecté"><textarea name="probleme" aria-label="Problème détecté" rows={3} className={zone} value={nouveau.probleme} onChange={sel} placeholder="Description courte du problème"/></Field>
     <Field label="Action proposée"><textarea name="actionProposee" aria-label="Action proposée" rows={3} className={zone} value={nouveau.actionProposee} onChange={sel} placeholder="Action de maintenance proposée"/></Field>
-    <Field label="Responsable de l'action (qui la réalise)"><Inp name="responsable" aria-label="Responsable de l'action" value={nouveau.responsable} onChange={sel}/></Field>
+    <Field label="Responsable de l'action (qui la réalise)"><ChoixResponsable name="responsable" value={nouveau.responsable} onChange={sel}/></Field>
     <Field label="Date du rapport"><Inp type="date" name="dateRapport" aria-label="Date du rapport" value={nouveau.dateRapport} onChange={sel}/></Field>
     <Field label="Date de l'action (mise en œuvre)"><Inp type="date" name="dateAction" aria-label="Date de l'action" value={nouveau.dateAction} onChange={sel}/></Field>
     <Field label="Échéance de l'action"><Inp type="date" name="echeance" aria-label="Échéance" value={nouveau.echeance} onChange={sel}/></Field>
