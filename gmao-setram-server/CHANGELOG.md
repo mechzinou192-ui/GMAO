@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## Suivi Contrats et Cahiers des Charges — étape 2 : cahiers des charges
+- Cahiers des charges (volet 11, distinct du volet 10 des contrats) : créateur choisi parmi les utilisateurs, dates de rédaction et de transmission aux achats, destinataires (liste ou saisie à la main), versions du cahier en Word / PDF, réserves successives (remise, fin de traitement), clôture avec la date de sortie finale. Nouveaux profils « Suivi cahiers des charges » et « Suivi contrats et cahiers des charges ».
+
 ## Suivi Contrats et Cahiers des Charges — étape 1 : contrats
 - Nouvel onglet sous « Rapports d'activité » (volet 10) : nom / référence, type (matériel roulant ou hors matériel roulant), date de début, durée en mois, montant, contrat signé en Word ou PDF obligatoire. Nouveau profil « Suivi contrats ». Le super administrateur choisit qui voit et qui gère les contrats dans Administration › droits.
 
