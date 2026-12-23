@@ -128,7 +128,7 @@ export const periodeFmp = (s) => {
   // « bimestriel » avant « mensuel », etc. : on teste le début du mot (masculin ou féminin)
   const table = [['quotidien', 'Quotidien'], ['journalier', 'Quotidien'], ['hebdo', 'Hebdomadaire'], ['bimensuel', 'Bimensuel'], ['mensuel', 'Mensuel'], ['bimestriel', 'Bimestriel'],
     ['trimestriel', 'Trimestriel'], ['quadrimestriel', 'Quadrimestriel'], ['semestriel', 'Semestriel'], ['octomestriel', 'Octomestriel'], ['annuel', 'Annuel'],
-    ['bisannuel', 'Bisannuel'], ['biennal', 'Bisannuel'], ['trisannuel', 'Trisannuel'], ['quinquennal', 'Quinquennal'], ['sexennal', 'Sexennal'], ['decennal', 'Décennal'], ['duodecennal', 'Duodécennal']];
+    ['bisannuel', 'Bisannuel'], ['biennal', 'Bisannuel'], ['trisannuel', 'Trisannuel'], ['quadriennal', 'Quadriennal'], ['quadriannuel', 'Quadriennal'], ['quinquennal', 'Quinquennal'], ['sexennal', 'Sexennal'], ['decennal', 'Décennal'], ['duodecennal', 'Duodécennal']];
   const hit = table.find(([debut]) => n.startsWith(debut));
   return hit ? hit[1] : '';
 };

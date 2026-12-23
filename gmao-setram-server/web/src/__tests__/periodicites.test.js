@@ -7,8 +7,8 @@ import { optiPeriodeVoisine, optiOccParAn } from '../lib/optimisation.js';
 const occ = (per, k, base = '2026-01-31') => fmtD(occurrence(parseD(base), per, k));
 
 describe('nouvelles périodicités du préventif', () => {
-  it('la liste proposée contient les 16 périodicités, de la plus courte à la plus longue', () => {
-    expect(PERIODES).toEqual(['Quotidien', 'Hebdomadaire', 'Bimensuel', 'Mensuel', 'Bimestriel', 'Trimestriel', 'Quadrimestriel', 'Semestriel', 'Octomestriel', 'Annuel', 'Bisannuel', 'Trisannuel', 'Quinquennal', 'Sexennal', 'Décennal', 'Duodécennal']);
+  it('la liste proposée contient les 17 périodicités, de la plus courte à la plus longue', () => {
+    expect(PERIODES).toEqual(['Quotidien', 'Hebdomadaire', 'Bimensuel', 'Mensuel', 'Bimestriel', 'Trimestriel', 'Quadrimestriel', 'Semestriel', 'Octomestriel', 'Annuel', 'Bisannuel', 'Trisannuel', 'Quadriennal', 'Quinquennal', 'Sexennal', 'Décennal', 'Duodécennal']);
     expect(PERIODES_LISTE).toBe(PERIODES);
   });
   it('calcule les échéances', () => {
@@ -19,6 +19,7 @@ describe('nouvelles périodicités du préventif', () => {
     expect(occ('Octomestriel', 1)).toBe('2026-09-30');                  // 31 janv. + 8 mois -> fin de mois
     expect(occ('Bisannuel', 1)).toBe('2028-01-31');
     expect(occ('Trisannuel', 1)).toBe('2029-01-31');
+    expect(occ('Quadriennal', 1)).toBe('2030-01-31');
     expect(occ('Quinquennal', 1)).toBe('2031-01-31');
     expect(occ('Sexennal', 1)).toBe('2032-01-31');
     expect(occ('Décennal', 1)).toBe('2036-01-31');
@@ -42,6 +43,7 @@ describe('nouvelles périodicités du préventif', () => {
     expect(periodeFmp('Octomestrielle')).toBe('Octomestriel');
     expect(periodeFmp('Bisannuelle')).toBe('Bisannuel');
     expect(periodeFmp('Trisannuelle')).toBe('Trisannuel');
+    expect(periodeFmp('Quadriennale')).toBe('Quadriennal');
     expect(periodeFmp('Quinquennale')).toBe('Quinquennal');
     expect(periodeFmp('Sexennale')).toBe('Sexennal');
     expect(periodeFmp('Décennale')).toBe('Décennal');

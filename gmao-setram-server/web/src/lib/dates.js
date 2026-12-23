@@ -18,7 +18,7 @@ export function addMonths(d,n){
 export const PERIODES_DEF={
  Quotidien:{jours:1}, Hebdomadaire:{jours:7}, Bimensuel:{jours:15},
  Mensuel:{mois:1}, Bimestriel:{mois:2}, Trimestriel:{mois:3}, Quadrimestriel:{mois:4}, Semestriel:{mois:6}, Octomestriel:{mois:8},
- Annuel:{mois:12}, Bisannuel:{mois:24}, Trisannuel:{mois:36}, Quinquennal:{mois:60}, Sexennal:{mois:72}, Décennal:{mois:120}, Duodécennal:{mois:144},
+ Annuel:{mois:12}, Bisannuel:{mois:24}, Trisannuel:{mois:36}, Quadriennal:{mois:48}, Quinquennal:{mois:60}, Sexennal:{mois:72}, Décennal:{mois:120}, Duodécennal:{mois:144},
 };
 export const PERIODES_LISTE=Object.keys(PERIODES_DEF);
 // Durée approximative en jours (pour comparer / ordonner des périodicités)
