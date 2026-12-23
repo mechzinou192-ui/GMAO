@@ -1,7 +1,7 @@
 // Application connectée : données synchronisées, actions métier, mise en page (menu, en-tête, onglets).
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
 import React,{useState,useEffect,useRef,useMemo} from "react";
-import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF,CONTRATS,VOLET_CONTRATS} from "./constantes.js";
+import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF,CONTRATS,VOLET_CONTRATS,VOLET_CAHIERS} from "./constantes.js";
 import {Logo} from "./ui/Logo.jsx";
 import {ajouterReleve,dernier,etatPlanCompteur,isCompteurPlan} from "./lib/compteurs.js";
 import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
@@ -59,7 +59,9 @@ export function GmaoApp({session,onLogout}){
  const delegue=!sa&&!!catalogue()[nomProfil(session.role)]?.delegationComptes&&!!session.gestionComptes;
  const voletRapports=sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(VOLET_RAPPORTS));
  const voletSdf=sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(VOLET_SDF));   // sûreté de fonctionnement : volet 9 sur au moins une unité
- const voletContrats=sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(VOLET_CONTRATS));   // suivi des contrats : volet 10 sur au moins une unité
+ const aVolet=(v)=>sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(v));
+ const voletContrats=aVolet(VOLET_CONTRATS)||aVolet(VOLET_CAHIERS);   // onglet : volet 10 (contrats) ou 11 (cahiers des charges) sur au moins une unité
+ const ecritureUnites=(v)=>sa?UNITS:unitsOk.filter(u=>(session.droits[u]?.volets||[]).includes(v)&&!catalogue()[nomProfil(session.role)]?.lectureSeule);
  const tabOk=(i)=>i===ACCUEIL?true:i===7?(sa||delegue):i===VALIDATION?(sa||accesValidation(session)):i===RAPPORTS?voletRapports:i===SDF?voletSdf:i===CONTRATS?voletContrats:i===MATERIAUX?(sa||grant.volets.includes(VOLET_MATERIAUX)):(sa||grant.volets.includes(i));   // l'accueil est toujours accessible (il ne montre que les volets autorisés)
  // capacités du profil (le serveur les revérifie à chaque enregistrement)
  const profil=sa?"Super administrateur":nomProfil(session.role);
@@ -114,6 +116,7 @@ export function GmaoApp({session,onLogout}){
  const [rapports,setRapports]=useSynced("rapports");
  const [sdf,setSdf]=useSynced("sdf");
  const [contrats,setContrats]=useSynced("contrats");
+ const [cahiers,setCahiers]=useSynced("cahiers");
  const [chargesRAM,setChargesRAM]=useSynced("charge_ram");   // charge mensuelle du rapport d'activité (RAM), par unité et par mois
  // Unités de l'export « Par unité » : celles où l'utilisateur a le volet Indicateurs (une seule pour un agent d'unité ; toutes pour le super administrateur, les experts et le responsable DG)
  const unitesRHdroit=UNITS.filter(u=>(session.droits[u]?.volets||[]).includes(6));
@@ -860,7 +863,10 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
      onSave={(r)=>setSdf(l=>l.map(x=>x.code===r.code?r:x))} onSupprimer={(r)=>setSdf(l=>l.filter(x=>x.code!==r.code))}
      onCreer={async(f)=>{const nums=await numeros("sdf",{unit:f.unit}); if(!nums) return null; const rec={...f,code:nums[0]}; setSdf(l=>[rec,...l]); return rec;}}/>}
    {tab===CONTRATS && <ContratsPage contrats={contrats} userId={session.id} userNom={user} sa={sa}
-     unitesEcriture={sa?UNITS:unitsOk.filter(u=>(session.droits[u]?.volets||[]).includes(VOLET_CONTRATS)&&!catalogue()[nomProfil(session.role)]?.lectureSeule)}
+     voirContrats={aVolet(VOLET_CONTRATS)} voirCahiers={aVolet(VOLET_CAHIERS)} cahiers={cahiers}
+     unitesEcriture={ecritureUnites(VOLET_CONTRATS)} unitesCahiers={ecritureUnites(VOLET_CAHIERS)}
+     onSaveCahier={(r)=>setCahiers(l=>l.map(x=>x.code===r.code?r:x))} onSupprimerCahier={(r)=>setCahiers(l=>l.filter(x=>x.code!==r.code))}
+     onCreerCahier={async(f)=>{const nums=await numeros("cahiers",{unit:f.unit}); if(!nums) return null; const rec={...f,code:nums[0]}; setCahiers(l=>[rec,...l]); return rec;}}
      onSave={(r)=>setContrats(l=>l.map(x=>x.code===r.code?r:x))} onSupprimer={(r)=>setContrats(l=>l.filter(x=>x.code!==r.code))}
      onCreer={async(f)=>{const nums=await numeros("contrats",{unit:f.unit}); if(!nums) return null; const rec={...f,code:nums[0]}; setContrats(l=>[rec,...l]); return rec;}}/>}
    {tab===VALIDATION && <ValidationDG user={user} bts={bts} equipements={equipements} planning={planning} treeStruct={treeStruct}

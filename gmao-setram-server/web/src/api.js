@@ -63,6 +63,7 @@ const apiReel = {
     if (!r.ok) throw new Error('Modèle Excel illisible (erreur ' + r.status + ').');
     return r.arrayBuffer();
   },
+  annuaire: () => call('GET', '/annuaire'),
   changePassword: (current, next) => call('POST', '/auth/change-password', { current, next }),
 
   list: (collection, since, opts = {}) =>
