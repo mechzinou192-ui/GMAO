@@ -17,6 +17,7 @@ export const SEQUENCES = {
   planning:     { collection: 'planning',   prefix: 'PREV',    perUnit: true,  yearly: false, pad: 4 },
   dss:          { collection: 'dss',        prefix: 'DS',      perUnit: true,  yearly: true,  pad: 4 },
   rapports:     { collection: 'rapports',   prefix: 'RAP',     perUnit: true,  yearly: true,  pad: 3 },
+  contrats:     { collection: 'contrats', prefix: 'CTR',     perUnit: true,  yearly: true,  pad: 3 },
   sdf:          { collection: 'sdf',        prefix: 'SDF',     perUnit: true,  yearly: true,  pad: 3 },
   // demandes d'expertise (DEX-ALG-2026-001) et d'assistance (DAS-ALG-2026-001) adressées à l'expert DG
   'demandes:EXP': { collection: 'demandes', prefix: 'DEX',   perUnit: true,  yearly: true,  pad: 3 },
