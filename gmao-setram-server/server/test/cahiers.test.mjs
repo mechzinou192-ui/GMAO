@@ -14,8 +14,11 @@ test('cahier des charges : cycle réserves → clôture', () => {
   const traitee = { ...r1, dateFinTraitement: '2026-02-15' };
   assert.match(controleCahier(null, { ...base, reserves: [r1, { numero: 2, dateRemise: '2026-03-01' }] }), /avant d'ouvrir la suivante/);
   assert.equal(controleCahier(null, { ...base, reserves: [traitee, { numero: 2, dateRemise: '2026-03-01' }], fichiers: [{ id: 'f0', version: 0 }, { id: 'f1', version: 1 }] }), null);
-  assert.equal(controleCahier(null, { ...base, reserves: [traitee], etat: 'Clôturé', dateSortieFinale: '2026-03-01' }), null);
-  assert.match(controleCahier(null, { ...base, reserves: [traitee], etat: 'Clôturé', dateSortieFinale: '2026-02-01' }), /précéder/);
+  const clos = { ...base, reserves: [traitee], etat: 'Clôturé', dateSortieFinale: '2026-03-01' };
+  assert.match(controleCahier(null, clos), /pièces à joindre/);
+  const complet = [{ id: 'f0', version: 0 }, { id: 'f1', version: 1, nature: 'reserve' }, { id: 'f2', version: 1 }, { id: 'f3', version: 1, nature: 'final' }];
+  assert.equal(controleCahier(null, { ...clos, fichiers: complet }), null);
+  assert.match(controleCahier(null, { ...clos, fichiers: complet, dateSortieFinale: '2026-02-01' }), /précéder/);
   assert.match(controleCahier(null, { ...base, reserves: [{ ...r1, numero: 2 }] }), /dans l'ordre/);
   assert.match(controleCahier(null, { ...base, createurId: '' }), /créateur/);
   assert.match(controleCahier(null, { ...base, dateSortieFinale: '2026-03-01' }), /pas de date de sortie/);

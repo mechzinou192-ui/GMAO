@@ -1974,7 +1974,10 @@ test('cahiers des charges : volet 11 requis, clôture refusée avec une réserve
   assert.equal(cree.status, 200);
   const version = cree.body.version;
   assert.equal((await admin.call('PUT', '/data/cahiers/CDC-AL-1', { data: { ...c, etat: 'Clôturé', dateSortieFinale: '2026-03-01' }, unit: 'Alger', version })).status, 403);
-  assert.equal((await admin.call('PUT', '/data/cahiers/CDC-AL-1', { version, data: { ...c, reserves: [{ ...c.reserves[0], dateFinTraitement: '2026-02-10' }], etat: 'Clôturé', dateSortieFinale: '2026-03-01' }, unit: 'Alger' })).status, 200);
+  const fichiers = [{ id: 'f0', version: 0 }, { id: 'f1', version: 1, nature: 'reserve' }, { id: 'f2', version: 1 }, { id: 'f3', version: 1, nature: 'final' }];
+  const sansPieces = { ...c, reserves: [{ ...c.reserves[0], dateFinTraitement: '2026-02-10' }], etat: 'Clôturé', dateSortieFinale: '2026-03-01' };
+  assert.equal((await admin.call('PUT', '/data/cahiers/CDC-AL-1', { version, data: sansPieces, unit: 'Alger' })).status, 403);
+  assert.equal((await admin.call('PUT', '/data/cahiers/CDC-AL-1', { version, data: { ...c, fichiers, reserves: [{ ...c.reserves[0], dateFinTraitement: '2026-02-10' }], etat: 'Clôturé', dateSortieFinale: '2026-03-01' }, unit: 'Alger' })).status, 200);
   const simple = new Client();
   await simple.call('POST', '/auth/login', { id: 'p.police', password: 'Police2026motdepasse' });
   assert.equal((await simple.call('PUT', '/data/cahiers/CDC-AL-2', { data: { ...c, code: 'CDC-AL-2' }, unit: 'Alger' })).status, 403);   // volet 11 non accordé
