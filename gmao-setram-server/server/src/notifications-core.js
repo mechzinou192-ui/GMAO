@@ -57,7 +57,9 @@ export function evenements(collection, cur, next, auteur) {
 
 // Le compte `u` (forme base : role, actif, droits, super_admin) doit-il recevoir l'événement sur (unit, system) ?
 export function estDestinataire(u, evt, unit, system, auteurId) {
-  if (!u || !u.actif || u.id === auteurId || u.super_admin) return false;
+  if (!u || !u.actif || u.id === auteurId) return false;
+  if (u.super_admin) return !!evt.superAdmins;
+  if (evt.voletUnite !== undefined) return !!u.droits?.[unit]?.volets?.includes(evt.voletUnite);   // qui suit ce volet dans cette unité
   if (evt.ids) return evt.ids.includes(u.id);                        // destinataires désignés (experts attendus d'un rapport)
   const nom = nomProfil(u.role), p = catalogue()[nom];
   if (evt.volet !== undefined && !Object.values(u.droits || {}).some((g) => Array.isArray(g?.volets) && g.volets.includes(evt.volet))) return false;

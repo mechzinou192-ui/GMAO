@@ -5,7 +5,7 @@ import React,{useMemo,useState} from "react";
 import {api} from "../api.js";
 import {exporterXlsx} from "../excel.js";
 import {flushAll} from "../sync.js";
-import {TYPES_CONTRAT,TYPE_ROULANT,ETAT_INCOMPLET,ETAT_ACTIF,PREAVIS_MOIS,controleContrat,dateFinContrat,dateNotification,dateValide} from "../../../server/src/contrats-core.js";
+import {TYPES_CONTRAT,TYPE_ROULANT,ETAT_INCOMPLET,ETAT_ACTIF,PREAVIS_MOIS,controleContrat,dateFinContrat,dateNotification,dateValide,alerteContrat,texteAlerte} from "../../../server/src/contrats-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {CahiersSection} from "./Cahiers.jsx";
@@ -78,6 +78,7 @@ export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,
  const liste=contrats.filter(c=>(!fType||c.type===fType)&&(!fUnite||c.unit===fUnite));
  const courant=ouvert&&contrats.find(c=>c.code===ouvert);
  const peutEcrire=(unit)=>sa||unitesEcriture.includes(unit);
+ const aSuivre=contrats.map(c=>({c,a:alerteContrat(c)})).filter(x=>x.a).sort((x,y)=>x.a.jours-y.a.jours);
  const exporter=()=>exporterXlsx({fichier:"Contrats"+(fUnite?"_"+fUnite:""),feuilles:[{nom:"Contrats",titre:"Suivi des contrats"+(fUnite?" — "+fUnite:"")+(fType?" — "+fType:""),
   colonnes:[{h:"Code"},{h:"Unité"},{h:"Nom / référence",max:50},{h:"Type"},{h:"Début",t:"date"},{h:"Durée (mois)",t:"num"},{h:"Fin",t:"date"},{h:"Alerte le",t:"date"},{h:"Montant (DA)",t:"dec"},{h:"État"},{h:"Pièce jointe"}],
   lignes:liste.map(c=>[c.code,c.unit,c.nom,c.type,c.dateDebut,c.dureeMois,dateFinContrat(c)||"",dateNotification(c)||"",c.montant,c.etat,(c.fichiers||[]).map(x=>x.nom).join(" ; ")])}]});
@@ -94,6 +95,9 @@ export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,
      {unitesEcriture.length>0&&<Btn onClick={()=>setNouveau(true)}><span className="flex items-center gap-1">{I.plus} Nouveau contrat</span></Btn>}
     </div>
    </div>
+   {aSuivre.length>0&&<div className={"mb-3 rounded-lg border px-3 py-2 text-xs "+(aSuivre.some(x=>x.a.niveau==="expire")?"border-rose-700 bg-rose-900/30 text-rose-300":"border-amber-700 bg-amber-900/20 text-amber-300")} data-testid="alertes-contrats">
+    <div className="font-semibold mb-0.5">⚠ Contrats à suivre ({aSuivre.length})</div>
+    {aSuivre.map(({c,a})=><button type="button" key={c.code} className="block text-left hover:underline" onClick={()=>setOuvert(c.code)}>• {c.code} — {c.nom} : {texteAlerte(a)}</button>)}</div>}
    <div className="text-sm font-medium text-slate-200 mb-1">Contrats</div>
    {liste.length===0?<div className="text-xs text-slate-500">Aucun contrat.</div>:
    <div className="overflow-x-auto"><table className="w-full text-xs">

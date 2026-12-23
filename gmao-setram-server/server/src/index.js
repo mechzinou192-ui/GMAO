@@ -19,6 +19,7 @@ import { filesRouter, MAX_FILE_BYTES } from './files.js';
 import { personnalisationRouter } from './personnalisation.js';
 import { certificatsRouter } from './certificats.js';
 import { demarrerTacheControles } from './controles.js';
+import { demarrerTacheContrats } from './contrats-alertes.js';
 import { initDemo, comptesPublics } from './demo/seed.js';
 import { genererDemo } from './demo/donnees.js';
 import { requestId, journalAcces, formatErreurs, limiteurs } from './http.js';
@@ -130,6 +131,7 @@ export async function main() {
   // HOST : adresse d'écoute. Défaut : localhost en mode local, toutes les interfaces en mode serveur (nécessaire dans un conteneur).
   // Hors Docker, derrière un reverse proxy installé sur la même machine : HOST=127.0.0.1 (le port 3000 n'est alors pas joignable du réseau).
   const arreterTache = demarrerTacheControles();       // vérification quotidienne des dates de contrôle (minuit, heure de CONTROLES_FUSEAU)
+  const arreterContrats = demarrerTacheContrats();
   const host = config.host;
   const where = config.localMode ? `http://${host}:${config.port}` : `port ${config.port}`;
   const server = buildApp().listen(config.port, host, () => log.info('serveur démarré', { adresse: where, mode: config.localMode ? 'local' : 'serveur', demo: config.demo }));
@@ -140,7 +142,7 @@ export async function main() {
     log.info('arrêt demandé', { signal });
     const force = setTimeout(() => { log.warn('arrêt forcé : requêtes encore en cours'); process.exit(1); }, config.shutdownTimeoutSec * 1000);
     force.unref();
-    arreterTache();
+    arreterTache(); arreterContrats();
     server.close(async () => {
       try { await pool.end(); } catch (e) { log.error('fermeture de la base', { erreur: e.message }); }
       log.info('serveur arrêté'); process.exit(0);

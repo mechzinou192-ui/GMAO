@@ -1,11 +1,12 @@
 // Application connectée : données synchronisées, actions métier, mise en page (menu, en-tête, onglets).
+import {alerteContrat} from "../../server/src/contrats-core.js";
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
 import React,{useState,useEffect,useRef,useMemo} from "react";
 import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF,CONTRATS,VOLET_CONTRATS,VOLET_CAHIERS} from "./constantes.js";
 import {Logo} from "./ui/Logo.jsx";
 import {ajouterReleve,dernier,etatPlanCompteur,isCompteurPlan} from "./lib/compteurs.js";
 import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
-import {CDC_ETATS,CONTRAT_SEUIL_MOIS,HAB_SEUIL_MOIS,contratInfo,habListe} from "./lib/echeances.js";
+import {CDC_ETATS,HAB_SEUIL_MOIS,habListe} from "./lib/echeances.js";
 import {FERIES_DEFAUT,congeAt,libConge} from "./lib/jours.js";
 import {kpiEqInfo,kpiUnitOf} from "./lib/kpi.js";
 import {absorberALaCloture,planAbsorbant,buildBTPrev,datesPlanDansPlage,estOTPreventif,isPeriodePlan,occurrencesPlan,prochaineEcheance,tRes} from "./lib/preventif.js";
@@ -153,6 +154,7 @@ export function GmaoApp({session,onLogout}){
   else if(n.collection==="arborescence") setTab(0);
   else if(n.collection==="rapports"){ setTab(RAPPORTS); setRapportOuvert(n.recordId); }
   else if(n.collection==="demandes") setTab(VALIDATION);
+  else if(n.collection==="contrats") setTab(CONTRATS);
  };
  const toutLu=async()=>{ try{ await api.marquerLues({tout:true}); }catch{ /* sans gravité */ } setNotifs(s=>({items:s.items.map(x=>({...x,lu:true})),nonLues:0})); };
  const [sousEquipModal,setSousEquipModal]=useState(null);
@@ -720,7 +722,8 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  const rattacheUnite=(x)=>!x.unit||x.unit===unit;   // intervenants, appareils de mesure, contrôles : ceux de l'unité affichée (+ anciens sans unité)
  const visInter=inter.filter(p=>interOk(p)&&rattacheUnite(p)), visPresta=prestataires.filter(p=>interOk(p)&&rattacheUnite(p));
  const critStock = piecesU.filter(p=>p.stock<p.min);   // alerte : magasin de l'unité affichée
- const ctAl=visPresta.map(contratInfo).filter(c=>c.alerte); const ctRouge=ctAl.filter(c=>c.niveau==="rouge").length, ctOrange=ctAl.length-ctRouge;
+ // contrats à suivre (volet Contrats) : préavis atteint ou contrat expiré
+ const ctAl=aVolet(VOLET_CONTRATS)?contrats.map(c=>alerteContrat(c,todayStr())).filter(Boolean):[]; const ctRouge=ctAl.filter(a=>a.niveau==="expire").length, ctOrange=ctAl.length-ctRouge;
  const habAl=habListe(visInter); const habRouge=habAl.filter(x=>x.niveau==="rouge").length, habOrange=habAl.filter(x=>x.niveau==="orange").length;
  // Maintenance prédictive : équipements dont une panne est probable sous 30 jours (alerte de la cloche)
  const predRisque=useMemo(()=>{if(!tabOk(6)) return 0; try{return predireMaintenance({unit,dis:visDis,bts:visBts,planning:visPlanning,equipements:visEquip,pieces:piecesU}).synth.eleve;}catch{return 0;}},[unit,sa,grant,dis,bts,planning,equipements,pieces]);   // eslint-disable-line
@@ -730,11 +733,11 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  if(!syncStates.every(s=>s==="ready")) return <Splash msg="Chargement des données…"/>;
 
  const ordreMenu=[ACCUEIL,0,MATERIAUX,1,3,4,5,6,RAPPORTS,SDF,CONTRATS,VALIDATION,7];   // 2 (OT) n'est plus au menu : il est dans Préventif
- const nbAlertes=(tabOk(5)?ctAl.length+habRouge+habOrange:0)+(tabOk(4)&&critStock.length>0?1:0)+notifs.nonLues+(tabOk(6)&&alerteAnnuelle?1:0)+(tabOk(6)&&predRisque>0?1:0);
- const alerteRouge=(tabOk(5)&&(ctRouge+habRouge)>0)||(tabOk(4)&&critStock.length>0);
+ const nbAlertes=ctAl.length+(tabOk(5)?habRouge+habOrange:0)+(tabOk(4)&&critStock.length>0?1:0)+notifs.nonLues+(tabOk(6)&&alerteAnnuelle?1:0)+(tabOk(6)&&predRisque>0?1:0);
+ const alerteRouge=ctRouge>0||(tabOk(5)&&habRouge>0)||(tabOk(4)&&critStock.length>0);
  const initiales=(user||"?").replace(/^Démo — /,"").split(/[\s-]+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join("");
  const alertesItems=[
-  tabOk(5)&&ctAl.length>0&&{k:"ct",rouge:ctRouge>0,titre:"Contrats prestataires",txt:(ctRouge>0?ctRouge+" expiré(s)":"")+(ctRouge>0&&ctOrange>0?" · ":"")+(ctOrange>0?ctOrange+" à renouveler sous "+CONTRAT_SEUIL_MOIS+" mois — préparer le cahier des charges":""),go:5},
+  ctAl.length>0&&{k:"ct",rouge:ctRouge>0,titre:"Contrats à suivre",txt:(ctRouge>0?ctRouge+" expiré(s)":"")+(ctRouge>0&&ctOrange>0?" · ":"")+(ctOrange>0?ctOrange+" en préavis — préparer le cahier des charges":""),go:CONTRATS},
   tabOk(5)&&(habRouge+habOrange)>0&&{k:"hab",rouge:habRouge>0,titre:"Habilitations",txt:(habRouge>0?habRouge+" expirée(s)":"")+(habRouge>0&&habOrange>0?" · ":"")+(habOrange>0?habOrange+" à renouveler sous "+HAB_SEUIL_MOIS+" mois":""),go:5},
   tabOk(4)&&critStock.length>0&&{k:"stk",rouge:true,titre:"Stock critique",txt:critStock.length+" pièce(s) sous le seuil min",go:4},
   tabOk(6)&&predRisque>0&&{k:"pred",rouge:true,titre:"Maintenance prédictive",txt:predRisque+" équipement(s) à risque élevé de panne sous 30 jours — Indicateurs › Maintenance prédictive",go:6},
@@ -801,7 +804,8 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
     {ordreMenu.map(i=>!voir(i)?null:(
      <button key={i} onClick={()=>allerA(i)} title={tabs[i].n} className={"gm-rail-item"+(tab===i?" is-active":"")} aria-current={tab===i?"page":undefined}>
       <span className="gm-rail-ic">{tabs[i].ic}
-       {i===5&&(habRouge+habOrange+ctAl.length>0)&&<span className={"gm-count "+((habRouge+ctRouge)>0?"is-red":"is-amber")} title="Habilitations et contrats prestataires à traiter">{habRouge+habOrange+ctAl.length}</span>}
+       {i===5&&(habRouge+habOrange>0)&&<span className={"gm-count "+(habRouge>0?"is-red":"is-amber")} title="Habilitations à traiter">{habRouge+habOrange}</span>}
+       {i===CONTRATS&&ctAl.length>0&&<span className={"gm-count "+(ctRouge>0?"is-red":"is-amber")} title="Contrats à suivre">{ctAl.length}</span>}
        {i===4&&critStock.length>0&&<span className="gm-count is-red" title="Articles sous le seuil minimum">{critStock.length}</span>}
       </span>{tabs[i].c}
      </button>))}

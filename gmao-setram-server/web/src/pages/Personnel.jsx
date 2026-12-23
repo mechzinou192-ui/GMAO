@@ -4,7 +4,7 @@ import {ROLES,posteOptions} from "../constantes.js";
 import {exporterXlsx,xlToDate} from "../excel.js";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {frDate,todayStr} from "../lib/dates.js";
-import {CDC_ETATS,CONTRAT_SEUIL_MOIS,HAB_SEUIL_MOIS,contratInfo,habFin,habListe,habStatus} from "../lib/echeances.js";
+import {HAB_SEUIL_MOIS,habFin,habListe,habStatus} from "../lib/echeances.js";
 import {libConge} from "../lib/jours.js";
 import {Btn,Card,ExportBtn,Field,Inp} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
@@ -104,7 +104,7 @@ export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,
  const norm=(v)=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const trouve=(q,champs)=>!q.trim()||champs.some(v=>norm(v).includes(norm(q.trim())));
  const interVus=inter.filter(p=>trouve(qInter,[p.nom,p.mat,p.poste,p.role,...(p.habs||[]).map(h=>h.i)]));
- const prestaVus=(prestataires||[]).filter(x=>trouve(qPresta,[x.nom,x.mat,x.poste,x.contact,x.tel,x.email,x.contrat,...(x.systemes||[])]));
+ const prestaVus=(prestataires||[]).filter(x=>trouve(qPresta,[x.nom,x.mat,x.poste,x.contact,x.tel,x.email,...(x.systemes||[])]));
  const champ=(label,aide,val,set)=><input type="search" aria-label={label} placeholder={aide} value={val} onChange={e=>set(e.target.value)} className="w-full sm:w-96 mb-3 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100"/>;
  const exportEquipe=()=>{
   const finHab=(h)=>habFin(h.date,h.m);
@@ -118,8 +118,8 @@ export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,
     colonnes:[{h:"Intervenant"},{h:"Matricule"},{h:"Habilitation"},{h:"Dernière habilitation",t:"date"},{h:"Validité (mois)",t:"num"},{h:"Expiration",t:"date"},{h:"Statut"}],
     lignes:interVus.flatMap(p=>(p.habs||[]).map(h=>[p.nom,p.mat,h.i,h.date,h.m,finHab(h),habStatus(h.date,h.m).c]))},
    {nom:"Prestataires",titre:"Prestataires externes",
-    colonnes:[{h:"Prestataire"},{h:"Réf."},{h:"Domaine"},{h:"Contact"},{h:"Téléphone"},{h:"Email"},{h:"Taux horaire (DA/h)",t:"num"},{h:"Systèmes d'intervention"},{h:"N° contrat"},{h:"Début contrat",t:"date"},{h:"Fin contrat",t:"date"},{h:"État du contrat"},{h:"Cahier des charges"}],
-    lignes:prestaVus.map(x=>[x.nom,x.mat,x.poste,x.contact||"",x.tel||"",x.email||"",x.taux,(x.systemes||[]).join(", "),x.contrat||"",x.dateDebut||"",x.dateFin||"",contratInfo(x).c,x.cdc||""])},
+    colonnes:[{h:"Prestataire"},{h:"Réf."},{h:"Domaine"},{h:"Contact"},{h:"Téléphone"},{h:"Email"},{h:"Taux horaire (DA/h)",t:"num"},{h:"Systèmes d'intervention"}],
+    lignes:prestaVus.map(x=>[x.nom,x.mat,x.poste,x.contact||"",x.tel||"",x.email||"",x.taux,(x.systemes||[]).join(", ")])},
    {nom:"Congés",titre:"Périodes de congé des intervenants",
     colonnes:[{h:"Intervenant"},{h:"Matricule"},{h:"Du",t:"date"},{h:"Au",t:"date"},{h:"Nombre de jours",t:"num"}],
     lignes:interVus.flatMap(p=>(p.conges||[]).map(c=>[p.nom,p.mat,c.du,c.au,jours(c)]))},
@@ -140,15 +140,11 @@ export function Equipe({inter,prestataires,equipements,onAddPresta,onEditPresta,
     <div><h3 className="text-sm font-semibold text-slate-200">Prestataires externes</h3><div className="text-xs text-slate-500">Proposés comme intervenants à l'assignation des OT et plans uniquement pour les systèmes sur lesquels ils interviennent.</div></div>
     <Btn cls="bg-emerald-700 hover:bg-emerald-600" onClick={onAddPresta}><span className="flex items-center gap-1">{I.plus} Ajouter un prestataire</span></Btn>
    </div>
-   {(()=>{const al=(prestataires||[]).map(x=>({x,ci:contratInfo(x)})).filter(y=>y.ci.alerte); return al.length>0&&<div className={"mb-3 rounded-lg border px-3 py-2 text-xs "+(al.some(y=>y.ci.niveau==="rouge")?"border-rose-700 bg-rose-900/30 text-rose-300":"border-amber-700 bg-amber-900/20 text-amber-300")}>
-    <div className="font-semibold mb-0.5">⚠ Contrats à renouveler — préparer le nouveau cahier des charges ({al.length})</div>
-    {al.map(y=><div key={y.x.mat}>• {y.x.nom} — fin le {frDate(y.ci.fin)} : {y.ci.c}{y.x.cdc?" · cahier des charges : "+y.x.cdc:""}</div>)}</div>;})()}
    {champ("Rechercher un prestataire","Rechercher un prestataire : nom, domaine, contact, système…",qPresta,setQPresta)}
    {prestaVus.length===0?<div className="text-xs text-slate-500">{qPresta?"Aucun prestataire trouvé.":"Aucun prestataire externe."}</div>:
    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{prestaVus.map(x=>{return <div key={x.mat} onClick={()=>onEditPresta(x)} className="cursor-pointer rounded-lg border border-slate-700 hover:border-amber-500 p-3 transition">
     <div className="flex justify-between"><div><div className="font-semibold text-slate-100">{x.nom} <span className="ml-1 px-1.5 py-0.5 rounded text-xs bg-amber-600 text-amber-50">Externe</span></div><div className="text-xs text-slate-400">{x.poste} — Réf. {x.mat}</div><div className="text-xs text-slate-500">{[x.contact,x.tel,x.email].filter(Boolean).join(" — ")||"Contact non renseigné"}</div></div><div className="text-sm text-sky-400">{x.taux} DA/h</div></div>
     <div className="flex flex-wrap gap-1 mt-2">{(x.systemes||[]).length===0?<span className="text-xs text-slate-500">Aucun système rattaché.</span>:x.systemes.map(c=><span key={c} className="px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-200">{c}</span>)}</div>
-    {(()=>{const ci=contratInfo(x); return <div className="mt-2 flex flex-wrap items-center gap-1 text-xs"><span className="text-slate-400">Contrat{x.contrat?" "+x.contrat:""} : {x.dateDebut?frDate(x.dateDebut):"?"} → {x.dateFin?frDate(x.dateFin):"?"}</span><span className={"px-2 py-0.5 rounded-full "+ci.cl}>{ci.c}</span>{ci.alerte&&<span className="text-slate-400">· CDC : {x.cdc||"À préparer"}</span>}</div>;})()}
    </div>;})}</div>}
   </Card>
   <SuiviHabilitations inter={inter} onEdit={onEdit}/>
@@ -253,7 +249,7 @@ export function InterForm({mode,item,existing,systemsList,onSubmit}){
 export function PrestaForm({mode,item,existing,systemsList,onSubmit}){
  const isEdit=mode==="edit"; const it=isEdit?item:null;
  const mat=isEdit?it.mat:"EXT-"+String(existing.reduce((m,x)=>Math.max(m,parseInt(String(x.mat).slice(4),10)||0),0)+1).padStart(2,"0");
- const [f,setF]=useState({nom:it?it.nom:"",poste:it?it.poste:"",contrat:it?it.contrat||"":"",dateDebut:it?it.dateDebut||"":"",dateFin:it?it.dateFin||"":"",cdc:it?it.cdc||"À préparer":"À préparer",contact:it?it.contact||"":"",tel:it?it.tel||"":"",email:it?it.email||"":"",taux:it?it.taux:""});
+ const [f,setF]=useState({nom:it?it.nom:"",poste:it?it.poste:"",contact:it?it.contact||"":"",tel:it?it.tel||"":"",email:it?it.email||"":"",taux:it?it.taux:""});
  const [conges,setConges]=useState(it?(it.conges||[]).map(c=>({...c})):[]);
  const [err,setErr]=useState("");
  const [syst,setSyst]=useState(it?[...(it.systemes||[])]:[]);
@@ -263,20 +259,11 @@ export function PrestaForm({mode,item,existing,systemsList,onSubmit}){
    <Field label="Prestataire (société ou nom)"><Inp value={f.nom} onChange={e=>setF({...f,nom:e.target.value})} placeholder="ex: SOTEMA Services"/></Field>
    <Field label="Référence"><Inp value={mat} disabled className="opacity-60"/></Field>
    <Field label="Domaine / spécialité"><Inp value={f.poste} onChange={e=>setF({...f,poste:e.target.value})} placeholder="ex: Prestataire — Matériel roulant"/></Field>
-   <Field label="N° de contrat / marché"><Inp value={f.contrat} onChange={e=>setF({...f,contrat:e.target.value})}/></Field>
    <Field label="Contact"><Inp value={f.contact} onChange={e=>setF({...f,contact:e.target.value})}/></Field>
    <Field label="Téléphone"><Inp value={f.tel} onChange={e=>setF({...f,tel:e.target.value})}/></Field>
    <Field label="Email"><Inp value={f.email} onChange={e=>setF({...f,email:e.target.value})}/></Field>
    <Field label="Taux horaire (DA/h)"><Inp type="number" min="0" step="any" value={f.taux} onChange={e=>setF({...f,taux:e.target.value})} placeholder="ex: 2000"/></Field>
   </div>
-  <div className="text-xs text-slate-400 mt-3 font-medium">Contrat</div>
-  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-   <Field label="Début du contrat"><input type="date" value={f.dateDebut} onChange={e=>setF({...f,dateDebut:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1"/></Field>
-   <Field label="Fin du contrat"><input type="date" value={f.dateFin} min={f.dateDebut||undefined} onChange={e=>setF({...f,dateFin:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1"/></Field>
-   <Field label="Nouveau cahier des charges"><select value={f.cdc} onChange={e=>setF({...f,cdc:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1">{CDC_ETATS.map(x=><option key={x}>{x}</option>)}</select></Field>
-  </div>
-  {(()=>{const ci=contratInfo({dateFin:f.dateFin,cdc:f.cdc}); if(ci.niveau==="na") return <div className="text-xs text-slate-500 mt-1">Renseignez la date de fin : une alerte est déclenchée {CONTRAT_SEUIL_MOIS} mois avant pour préparer le nouveau cahier des charges.</div>;
-   return <div className={"mt-1 rounded-lg border px-2 py-1.5 text-xs "+(ci.niveau==="rouge"?"border-rose-700 bg-rose-900/30 text-rose-300":ci.alerte?"border-amber-700 bg-amber-900/20 text-amber-300":"border-emerald-700 bg-emerald-900/20 text-emerald-300")}>{ci.niveau==="rouge"?"⛔ ":ci.alerte?"⚠ ":"✓ "}{ci.c}{ci.alerte&&ci.niveau==="orange"?" — préparez le nouveau cahier des charges.":""}{ci.niveau==="vert"&&ci.days<=CONTRAT_SEUIL_MOIS*31&&(f.cdc==="Validé"||f.cdc==="Consultation lancée")?" — cahier des charges "+f.cdc.toLowerCase()+".":""}</div>;})()}
   <div className="text-xs text-slate-400 mt-3 font-medium">Systèmes sur lesquels il intervient</div>
   <div className="text-xs text-slate-500">Il sera proposé comme intervenant (badge « Externe ») pour les OT et plans de ces systèmes uniquement.</div>
   <div className="flex flex-wrap gap-1 mt-2">{sysOpts.map(([c,n])=>{const on=syst.includes(c);return <button type="button" key={c} onClick={()=>setSyst(l=>on?l.filter(x=>x!==c):[...l,c])} className={"px-2 py-1 rounded-lg text-xs border "+(on?"bg-amber-600 border-amber-500 text-white":"bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700")}>{on?"✓ ":"+ "}{c} — {n}</button>;})}</div>
@@ -294,10 +281,9 @@ export function PrestaForm({mode,item,existing,systemsList,onSubmit}){
   <div className="flex justify-end mt-3"><Btn onClick={()=>{
    if(!f.nom.trim()){setErr("Le nom du prestataire est obligatoire.");return;}
    if(syst.length===0){setErr("Choisissez au moins un système d'intervention.");return;}
-   if(f.dateDebut&&f.dateFin&&f.dateFin<f.dateDebut){setErr("La fin du contrat doit être postérieure à son début.");return;}
    if(!(Number(f.taux)>0)){setErr("Saisissez le taux horaire (DA/h).");return;}
    if(conges.some(c=>!c.du||!c.au||c.au<c.du)){setErr("Vérifiez les périodes d'indisponibilité (dates complètes, fin ≥ début).");return;}
-   onSubmit({mode,data:{...(it||{}),nom:f.nom.trim(),mat,poste:f.poste.trim()||"Prestataire externe",role:"Prestataire",externe:true,systemes:syst,taux:Number(f.taux),contrat:f.contrat,dateDebut:f.dateDebut,dateFin:f.dateFin,cdc:f.cdc,contact:f.contact,tel:f.tel,email:f.email,habs:(it&&it.habs)||[],conges}});
+   onSubmit({mode,data:{...(it||{}),nom:f.nom.trim(),mat,poste:f.poste.trim()||"Prestataire externe",role:"Prestataire",externe:true,systemes:syst,taux:Number(f.taux),contact:f.contact,tel:f.tel,email:f.email,habs:(it&&it.habs)||[],conges}});
   }}>{isEdit?"Enregistrer les modifications":"Ajouter le prestataire"}</Btn></div>
  </div>);
 }

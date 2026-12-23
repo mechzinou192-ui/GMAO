@@ -31,6 +31,17 @@ export const dateNotification = (c) => {
   const fin = dateFinContrat(c), m = PREAVIS_MOIS[c?.type];
   return fin && m ? ajouterMois(fin, -m) : null;
 };
+// Alerte à suivre : { niveau: 'expire' | 'preavis', fin, jours } ; null tant que la date de préavis n'est pas atteinte
+export function alerteContrat(c, jour = new Date().toISOString().slice(0, 10)) {
+  const fin = dateFinContrat(c), notif = dateNotification(c);
+  if (!fin || !notif || jour < notif) return null;
+  const jours = Math.round((Date.parse(fin) - Date.parse(jour)) / 86400000);
+  return { niveau: jours < 0 ? 'expire' : 'preavis', fin, jours };
+}
+export const texteAlerte = (a) => {
+  const le = a.fin.split('-').reverse().join('/');
+  return a.niveau === 'expire' ? `expiré depuis le ${le}` : `expire le ${le} (dans ${a.jours} j) : préparer le cahier des charges`;
+};
 const texte = (t, min, max) => typeof t === 'string' && t.trim().length >= min && t.length <= max;
 
 export function controleContrat(cur, next) {

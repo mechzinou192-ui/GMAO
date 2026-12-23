@@ -28,3 +28,18 @@ test('profils : les volets contrats (10) et cahiers (11) sont conservés sur un 
   assert.deepEqual(p.catalogue().Exploitation.volets, [1, 11]);
   p.definirProfilsPersonnalises([]);
 });
+
+test('alertes des contrats : préavis 12 mois (roulant) ou 6 mois, puis expiration ; destinataires du volet 10 de l\'unité', async () => {
+  const { alerteContrat } = await import('../src/contrats-core.js');
+  const { estDestinataire } = await import('../src/notifications-core.js');
+  const c = { type: 'Matériel roulant', dateDebut: '2025-06-01', dureeMois: 24 };   // fin 01/06/2027
+  assert.equal(alerteContrat(c, '2026-05-31'), null);
+  assert.equal(alerteContrat(c, '2026-06-01').niveau, 'preavis');
+  assert.equal(alerteContrat(c, '2027-06-02').niveau, 'expire');
+  assert.equal(alerteContrat({ ...c, type: 'Hors matériel roulant' }, '2026-06-01'), null);
+  const evt = { voletUnite: 10, superAdmins: true };
+  const u = (droits, plus) => ({ id: 'u', actif: true, droits, ...plus });
+  assert.ok(estDestinataire(u({ Alger: { volets: [10] } }), evt, 'Alger', null));
+  assert.ok(!estDestinataire(u({ Oran: { volets: [10] } }), evt, 'Alger', null));
+  assert.ok(estDestinataire(u({}, { super_admin: true }), evt, 'Alger', null));
+});
