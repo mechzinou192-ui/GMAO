@@ -1954,3 +1954,15 @@ test('personnalisation : modèle Excel importé, lu par un compte connecté, ref
   assert.equal((await admin.call('DELETE', '/personnalisation/modele')).status, 200);
   assert.equal((await anon.call('GET', '/personnalisation')).body.modele, null);
 });
+
+test('contrats : pièce jointe obligatoire pour un contrat actif, volet 10 requis, fichier Word / PDF seulement', async () => {
+  const c = { nom: 'Contrat rames', type: 'Matériel roulant', dateDebut: '2026-01-31', dureeMois: 36, montant: 1500000, code: 'CTR-AL-1', unit: 'Alger', fichiers: [] };
+  assert.equal((await admin.call('PUT', '/data/contrats/CTR-AL-1', { data: { ...c, etat: 'Actif' }, unit: 'Alger' })).status, 403);   // actif sans pièce
+  assert.equal((await admin.call('PUT', '/data/contrats/CTR-AL-1', { data: { ...c, etat: 'Incomplet' }, unit: 'Alger' })).status, 200);
+  const simple = new Client();   // compte créé par le test des polices (sans volet 10)
+  await simple.call('POST', '/auth/login', { id: 'p.police', password: 'Police2026motdepasse' });
+  assert.equal((await simple.call('PUT', '/data/contrats/CTR-AL-1', { data: { ...c, etat: 'Incomplet' }, unit: 'Alger' })).status, 403);  // volet 10 non accordé
+  const r = await fetch(base + '/files?collection=contrats&recordId=CTR-AL-1&name=c.pdf', { method: 'POST', body: Buffer.from('ceci n\'est pas un pdf'),
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'gmao', Cookie: admin.cookie } });
+  assert.equal(r.status, 415);
+});
