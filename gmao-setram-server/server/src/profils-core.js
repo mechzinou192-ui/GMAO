@@ -76,7 +76,7 @@ export function niveauDI(d) {
   return n === 2 ? 'systeme' : n === 3 ? 'sousSysteme' : 'equipement';
 }
 const normaliserNiveaux = (v) => (Array.isArray(v) ? CLES_NIVEAUX_DI.filter((k) => v.includes(k)) : undefined);
-const normaliserVolets = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 11))].sort((a, b) => a - b) : undefined);
+const normaliserVolets = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 12))].sort((a, b) => a - b) : undefined);
 // Niveaux autorisés pour l'utilisateur (super administrateur ou profil sans restriction : tous)
 export function niveauxDIAutorises(user) {
   const p = profilDe(user);
@@ -99,7 +99,7 @@ let SURCHARGES = {};
 /* ───── Actions permises par module (créer / modifier / supprimer), décidées par le super administrateur ───── */
 export const ACTIONS = [['creer', 'Créer'], ['modifier', 'Modifier'], ['supprimer', 'Supprimer']];
 export const CLES_ACTIONS = ACTIONS.map(([k]) => k);
-export const NOMS_VOLETS = ['Arborescence technique', 'Demandes d\'intervention', 'Ordres de travail', 'Planning préventif', 'Gestion de stock', 'Gestion du personnel', 'Indicateurs', 'Rapports d\'activité', 'Gestion et suivi des matériaux'];
+export const NOMS_VOLETS = ['Arborescence technique', 'Demandes d\'intervention', 'Ordres de travail', 'Planning préventif', 'Gestion de stock', 'Gestion du personnel', 'Indicateurs', 'Rapports d\'activité', 'Gestion et suivi des matériaux', 'Pénalités'];
 // Modules où le réglage a un sens (indicateurs : consultation seule ; rapports : circuit de validation à part)
 export const VOLETS_ACTIONS = [0, 1, 2, 3, 4, 5, 8];
 const LIBELLES_OP = { creer: 'création', modifier: 'modification', supprimer: 'suppression' };
@@ -117,11 +117,11 @@ export function normaliserActions(v) {
 // Opération demandée d'après les données avant / après (null = création / suppression)
 export const operation = (cur, next) => (!cur ? 'creer' : !next ? 'supprimer' : 'modifier');
 
-const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieSeule', 'valide', 'valideOT', 'demandes', 'lectureSeule', 'rapports', 'sdf', 'toutesUnites', 'tousSystemes', 'delegationComptes', 'delegable', 'libelle', 'niveauxDI', 'niveauxPlan', 'supprimerRapports'];
+const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieSeule', 'valide', 'valideOT', 'demandes', 'lectureSeule', 'rapports', 'sdf', 'toutesUnites', 'tousSystemes', 'delegationComptes', 'delegable', 'libelle', 'niveauxDI', 'niveauxPlan', 'supprimerRapports', 'penalites'];
 export function normaliserProfil(d) {
   const o = {};
   for (const k of CLES) if (d && d[k] !== undefined) o[k] = d[k];
-  o.volets = [...new Set((Array.isArray(o.volets) ? o.volets : []).map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v <= 11))].sort();
+  o.volets = [...new Set((Array.isArray(o.volets) ? o.volets : []).map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v <= 12))].sort();
   if (o.sdf !== 'ingenieur') delete o.sdf;
   if (!['uo', 'expert', 'responsable', 'lecture'].includes(o.rapports)) delete o.rapports;
   o.libelle = String(o.libelle || '').slice(0, 300);
@@ -132,6 +132,7 @@ export function normaliserProfil(d) {
   const act = normaliserActions(o.actions);
   if (act) o.actions = act; else delete o.actions;
   if (o.supprimerRapports === true) o.supprimerRapports = true; else delete o.supprimerRapports;
+  if (o.penalites !== true) delete o.penalites;
   return o;
 }
 export function definirProfilsPersonnalises(liste) {
@@ -146,6 +147,7 @@ export function definirProfilsPersonnalises(liste) {
     const act = normaliserActions(d.actions);
     if (act) reglage.actions = act;
     if (d.supprimerRapports === true) reglage.supprimerRapports = true;
+    if (d.penalites === true) reglage.penalites = true;
     const vol = normaliserVolets(d.volets);
     if (vol) {
       const tous = [...new Set([...PROFILS[d.nom].volets, ...vol])].sort();
@@ -200,6 +202,8 @@ function refusAction(user, collection, op) {
 // Suppression d'un rapport d'activité : le super administrateur seul, ou un profil auquel il en a donné la main
 // (Administration → Profils → « Peut supprimer les rapports d'activité »). Contrôlé par le serveur.
 export const peutSupprimerRapports = (user) => !!(user && (estSuper(user) || catalogue()[nomProfil(user.role)]?.supprimerRapports));
+// Saisie des pénalités : super administrateur, ou profil auquel il l'a attribuée
+export const peutSaisirPenalites = (user) => !!(user && (estSuper(user) || (profilDe(user)?.penalites && !profilDe(user)?.lectureSeule)));
 // Rôle dans la sûreté de fonctionnement : 'admin' (super administrateur), 'ingenieur' (écrit) ou null (consulte seulement)
 export const roleSdf = (user) => (estSuper(user) ? 'admin' : profilDe(user)?.sdf || null);
 export const roleRapports = (user) => (estSuper(user) ? 'admin' : profilDe(user)?.rapports || null);
@@ -232,6 +236,7 @@ export function controleProfil(user, collection, cur, next) {
   if (collection === 'systemes' || collection === 'profils') return 'Réservé au super administrateur (organigramme et systèmes).';
   if (collection === 'parametres_kpi') return 'Réservé au super administrateur (seuils des indicateurs et de l\'AMDEC).';
   if (collection === 'familles_causes') return 'Réservé au super administrateur (familles de causes).';
+  if (collection === 'penalites') return peutSaisirPenalites(user) ? null : 'Saisie des pénalités non autorisée pour votre profil (réglage du super administrateur).';
   if (collection === 'sdf') {
     if (roleSdf(user) !== 'ingenieur') return 'Seul l\'ingénieur SDF de l\'unité crée et modifie les actions de sûreté de fonctionnement (les autres profils consultent).';
     return controleSdf(user, cur, next);

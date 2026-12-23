@@ -32,6 +32,7 @@ const BASE = {
   pieces:       { id: byCode, meta: magasin },
   rapports:     { id: byCode, newestFirst: true, meta: (r) => ({ unit: r.unit, system: null }) },
   sdf:          { id: byCode, newestFirst: true, meta: (r) => ({ unit: r.unit, system: null }) },   // sûreté de fonctionnement : actions des rapports de l'ingénieur SDF
+  penalites:    { id: byCode, meta: (r) => ({ unit: r.unit, system: null }) },   // pénalités : une fiche par unité (volet 12)
   cahiers:      { id: byCode, newestFirst: true, meta: (r) => ({ unit: r.unit, system: null }) },   // cahiers des charges (volet 11)
   contrats:     { id: byCode, newestFirst: true, meta: (r) => ({ unit: r.unit, system: null }) },   // suivi des contrats (volet 10)
   demandes:     { id: byCode, newestFirst: true, meta: (d) => ({ unit: d.unit, system: d.system }) },

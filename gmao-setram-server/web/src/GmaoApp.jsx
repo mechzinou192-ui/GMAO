@@ -2,7 +2,8 @@
 import {alerteContrat} from "../../server/src/contrats-core.js";
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
 import React,{useState,useEffect,useRef,useMemo} from "react";
-import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF,CONTRATS,VOLET_CONTRATS,VOLET_CAHIERS} from "./constantes.js";
+import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF,CONTRATS,VOLET_CONTRATS,VOLET_CAHIERS,PENALITES,VOLET_PENALITES} from "./constantes.js";
+import Penalites from "./pages/Penalites.jsx";
 import {Logo} from "./ui/Logo.jsx";
 import {ajouterReleve,dernier,etatPlanCompteur,isCompteurPlan} from "./lib/compteurs.js";
 import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
@@ -19,7 +20,7 @@ import {AdminPage} from "./pages/Administration.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import {ValidationDG} from "./pages/ValidationDG.jsx";
 import {api} from "./api.js";
-import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
+import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,peutSaisirPenalites,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
 import {cheminDI,noeudsSelectionnables,champsNoeud,nomComposeNoeud} from "./lib/arbre.js";
 import {enfantsDe,trouverNoeud,appliquerSurEquipement,cleNiveauProfondeur,libelleProfondeur} from "../../server/src/arbre-core.js";
 import {RapportsPage} from "./pages/Rapports.jsx";
@@ -63,7 +64,7 @@ export function GmaoApp({session,onLogout}){
  const aVolet=(v)=>sa||Object.values(session.droits||{}).some(g=>(g.volets||[]).includes(v));
  const voletContrats=aVolet(VOLET_CONTRATS)||aVolet(VOLET_CAHIERS);   // onglet : volet 10 (contrats) ou 11 (cahiers des charges) sur au moins une unité
  const ecritureUnites=(v)=>sa?UNITS:unitsOk.filter(u=>(session.droits[u]?.volets||[]).includes(v)&&!catalogue()[nomProfil(session.role)]?.lectureSeule);
- const tabOk=(i)=>i===ACCUEIL?true:i===7?(sa||delegue):i===VALIDATION?(sa||accesValidation(session)):i===RAPPORTS?voletRapports:i===SDF?voletSdf:i===CONTRATS?voletContrats:i===MATERIAUX?(sa||grant.volets.includes(VOLET_MATERIAUX)):(sa||grant.volets.includes(i));   // l'accueil est toujours accessible (il ne montre que les volets autorisés)
+ const tabOk=(i)=>i===ACCUEIL?true:i===7?(sa||delegue):i===VALIDATION?(sa||accesValidation(session)):i===RAPPORTS?voletRapports:i===SDF?voletSdf:i===CONTRATS?voletContrats:i===PENALITES?(sa||grant.volets.includes(VOLET_PENALITES)):i===MATERIAUX?(sa||grant.volets.includes(VOLET_MATERIAUX)):(sa||grant.volets.includes(i));   // l'accueil est toujours accessible (il ne montre que les volets autorisés)
  // capacités du profil (le serveur les revérifie à chaque enregistrement)
  const profil=sa?"Super administrateur":nomProfil(session.role);
  // actions permises par module (créer / modifier / supprimer), réglées par le super administrateur sur le profil
@@ -116,6 +117,7 @@ export function GmaoApp({session,onLogout}){
  const [assistant,setAssistant]=useState(false);   // panneau « Assistant GMAO »
  const [rapports,setRapports]=useSynced("rapports");
  const [sdf,setSdf]=useSynced("sdf");
+ const [penalites,setPenalites]=useSynced("penalites");
  const [contrats,setContrats]=useSynced("contrats");
  const [cahiers,setCahiers]=useSynced("cahiers");
  const [chargesRAM,setChargesRAM]=useSynced("charge_ram");   // charge mensuelle du rapport d'activité (RAM), par unité et par mois
@@ -706,6 +708,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   {n:"Rapports d'activité maintenance",c:"Rapports d'activité",ic:I.file||I.chart},   // RAPPORTS = 11 : volet 7
   {n:"Sûreté de fonctionnement (SDF)",c:"Sûreté de fonctionnement",ic:I.gauge||I.check},   // SDF = 12 : volet 9, sous « Rapports d'activité »
   {n:"Suivi Contrats et Cahiers des Charges",c:"Contrats et cahiers des charges",ic:I.file||I.check},   // CONTRATS = 13 : volet 10, sous « Rapports d'activité »
+  {n:"Pénalités",c:"Pénalités",ic:I.flag},   // PENALITES = 14 : volet 12
  ];
 
  const inScope=(code)=>kpiUnitOf(code,equipements)===unit&&sysOk(kpiEqInfo(code,equipements).system);
@@ -732,7 +735,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  if(syncStates.includes("error")) return <Splash msg="Impossible de joindre le serveur GMAO." action={()=>window.location.reload()} actionLabel="Réessayer"/>;
  if(!syncStates.every(s=>s==="ready")) return <Splash msg="Chargement des données…"/>;
 
- const ordreMenu=[ACCUEIL,0,MATERIAUX,1,3,4,5,6,RAPPORTS,SDF,CONTRATS,VALIDATION,7];   // 2 (OT) n'est plus au menu : il est dans Préventif
+ const ordreMenu=[ACCUEIL,0,MATERIAUX,1,3,4,5,6,RAPPORTS,SDF,CONTRATS,PENALITES,VALIDATION,7];   // 2 (OT) n'est plus au menu : il est dans Préventif
  const nbAlertes=ctAl.length+(tabOk(5)?habRouge+habOrange:0)+(tabOk(4)&&critStock.length>0?1:0)+notifs.nonLues+(tabOk(6)&&alerteAnnuelle?1:0)+(tabOk(6)&&predRisque>0?1:0);
  const alerteRouge=ctRouge>0||(tabOk(5)&&habRouge>0)||(tabOk(4)&&critStock.length>0);
  const initiales=(user||"?").replace(/^Démo — /,"").split(/[\s-]+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join("");
@@ -866,6 +869,9 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
      ouvert={sdfOuvert} setOuvert={setSdfOuvert}
      onSave={(r)=>setSdf(l=>l.map(x=>x.code===r.code?r:x))} onSupprimer={(r)=>setSdf(l=>l.filter(x=>x.code!==r.code))}
      onCreer={async(f)=>{const nums=await numeros("sdf",{unit:f.unit}); if(!nums) return null; const rec={...f,code:nums[0]}; setSdf(l=>[rec,...l]); return rec;}}/>}
+   {tab===PENALITES && <Penalites docs={penalites} contrats={contrats} lecture={!peutSaisirPenalites(session)}
+     unites={sa?UNITS:unitsOk.filter(u=>(session.droits[u]?.volets||[]).includes(VOLET_PENALITES))}
+     onSave={(r)=>setPenalites(l=>l.some(x=>x.code===r.code)?l.map(x=>x.code===r.code?r:x):[...l,r])}/>}
    {tab===CONTRATS && <ContratsPage contrats={contrats} userId={session.id} userNom={user} sa={sa}
      voirContrats={aVolet(VOLET_CONTRATS)} voirCahiers={aVolet(VOLET_CAHIERS)} cahiers={cahiers}
      unitesEcriture={ecritureUnites(VOLET_CONTRATS)} unitesCahiers={ecritureUnites(VOLET_CAHIERS)}

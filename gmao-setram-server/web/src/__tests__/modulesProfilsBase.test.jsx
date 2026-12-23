@@ -29,7 +29,7 @@ describe('profil de base : ajouter des modules (ex. Exploitation + Arborescence)
   });
 
   it('les modules d\'origine ne peuvent pas être retirés ; valeurs invalides ignorées', () => {
-    definirProfilsPersonnalises([{ nom: 'Exploitation', surcharge: true, volets: [0, 12, -1, 'x'] }]);
+    definirProfilsPersonnalises([{ nom: 'Exploitation', surcharge: true, volets: [0, 13, -1, 'x'] }]);
     expect(catalogue().Exploitation.volets).toEqual([0, 1]);
     definirProfilsPersonnalises([{ nom: 'Exploitation', surcharge: true, volets: [] }]);
     expect(catalogue().Exploitation.volets).toEqual(PROFILS.Exploitation.volets);
