@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## Suivi Contrats et Cahiers des Charges — étape 1 : contrats
+- Nouvel onglet sous « Rapports d'activité » (volet 10) : nom / référence, type (matériel roulant ou hors matériel roulant), date de début, durée en mois, montant, contrat signé en Word ou PDF obligatoire. Nouveau profil « Suivi contrats ». Le super administrateur choisit qui voit et qui gère les contrats dans Administration › droits.
+
 ## Fichier modèle Excel
 - Administration › Personnalisation : import d'un modèle .xlsx pour les exports, modèle de départ téléchargeable. Migration 019.
 
