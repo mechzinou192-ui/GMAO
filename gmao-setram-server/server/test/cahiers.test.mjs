@@ -20,3 +20,11 @@ test('cahier des charges : cycle réserves → clôture', () => {
   assert.match(controleCahier(null, { ...base, createurId: '' }), /créateur/);
   assert.match(controleCahier(null, { ...base, dateSortieFinale: '2026-03-01' }), /pas de date de sortie/);
 });
+
+test('profils : les volets contrats (10) et cahiers (11) sont conservés sur un profil personnalisé ou de base', async () => {
+  const p = await import('../src/profils-core.js');
+  p.definirProfilsPersonnalises([{ nom: 'Agent CDC', volets: [1, 10, 11] }, { nom: 'Exploitation', volets: [11], surcharge: true }]);
+  assert.deepEqual(p.catalogue()['Agent CDC'].volets, [1, 10, 11]);
+  assert.deepEqual(p.catalogue().Exploitation.volets, [1, 11]);
+  p.definirProfilsPersonnalises([]);
+});

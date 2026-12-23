@@ -76,7 +76,7 @@ export function niveauDI(d) {
   return n === 2 ? 'systeme' : n === 3 ? 'sousSysteme' : 'equipement';
 }
 const normaliserNiveaux = (v) => (Array.isArray(v) ? CLES_NIVEAUX_DI.filter((k) => v.includes(k)) : undefined);
-const normaliserVolets = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 9))].sort() : undefined);
+const normaliserVolets = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 11))].sort((a, b) => a - b) : undefined);
 // Niveaux autorisés pour l'utilisateur (super administrateur ou profil sans restriction : tous)
 export function niveauxDIAutorises(user) {
   const p = profilDe(user);
