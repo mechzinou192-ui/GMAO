@@ -29,12 +29,12 @@ import { SEQUENCES, MAX_BATCH, sequenceKey, unitAbbr, currentYear, formatCode } 
 
 const UNITS = Object.keys(ABBR);
 const CLE = 'gmao-demo-statique-v3';
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'pieces', 'equipements']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'pieces', 'equipements']);
 // fiches techniques des pièces et des équipements : Word / Excel / PDF / image, classées par rubrique (mêmes règles que le serveur)
 const FICHES = new Set(['pieces', 'equipements']);
 const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
 const MAX_PAR_RUBRIQUE = 10;
-const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf']);
+const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats']);
 const MAX_FICHIERS = 12, MAX_OCTETS = 10 * 1024 * 1024, MAX_DOC = 25 * 1024 * 1024;
 const DEMO_BLOQUEE = 'Désactivé dans la version de démonstration.';
 
@@ -235,7 +235,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       Object.assign(cur, { deleted: true, version: cur.version + 1, updatedAt: tick() });
       if (collection === 'profils') { propagerProfil(id, avantSuppr, null); majProfils(); }
       journal(user, 'delete', { collection, recordId: id, unit: cur.unit });
-      if (FICHES.has(collection) || collection === 'sdf') for (const [fid, f] of Object.entries(etat.fichiers)) if (f.collection === collection && f.recordId === id) { delete etat.fichiers[fid]; blobs.delete(fid); }   // fiche supprimée : ses fichiers aussi
+      if (FICHES.has(collection) || collection === 'sdf' || collection === 'contrats') for (const [fid, f] of Object.entries(etat.fichiers)) if (f.collection === collection && f.recordId === id) { delete etat.fichiers[fid]; blobs.delete(fid); }   // fiche supprimée : ses fichiers aussi
       sauver();
       return { ok: true };
     },
@@ -595,6 +595,7 @@ async function octets(blob, n) {
 // mêmes règles que le serveur (files.js) pour les documents des rapports d'activité
 function depotRapportRefuse(user, rec, collection = 'rapports') {
   if (collection === 'demandes') return depotDemandeRefuse(user, rec);
+  if (collection === 'contrats') return null;
   if (collection === 'sdf') {
     if (roleSdf(user) !== 'ingenieur' && roleSdf(user) !== 'admin') return 'Seul l\'ingénieur SDF joint les rapports de ses actions.';
     if (rec.data?.etat === 'Clôturée') return 'Action clôturée : fichiers non modifiables (rouvrez l\'action pour les changer).';
