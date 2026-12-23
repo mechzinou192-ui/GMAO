@@ -1966,3 +1966,20 @@ test('contrats : pièce jointe obligatoire pour un contrat actif, volet 10 requi
     headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'gmao', Cookie: admin.cookie } });
   assert.equal(r.status, 415);
 });
+
+test('cahiers des charges : volet 11 requis, clôture refusée avec une réserve ouverte, liste des utilisateurs réservée', async () => {
+  const c = { nom: 'Rames', type: 'Matériel roulant', createurId: 'u1', createur: 'A. B.', dateRedaction: '2026-01-10', dateTransmissionAchats: '2026-01-20',
+    destinataires: [{ nom: 'Externe X' }], fichiers: [], reserves: [{ numero: 1, dateRemise: '2026-02-01' }], etat: 'En cours', code: 'CDC-AL-1', unit: 'Alger' };
+  const cree = await admin.call('PUT', '/data/cahiers/CDC-AL-1', { data: c, unit: 'Alger' });
+  assert.equal(cree.status, 200);
+  const version = cree.body.version;
+  assert.equal((await admin.call('PUT', '/data/cahiers/CDC-AL-1', { data: { ...c, etat: 'Clôturé', dateSortieFinale: '2026-03-01' }, unit: 'Alger', version })).status, 403);
+  assert.equal((await admin.call('PUT', '/data/cahiers/CDC-AL-1', { version, data: { ...c, reserves: [{ ...c.reserves[0], dateFinTraitement: '2026-02-10' }], etat: 'Clôturé', dateSortieFinale: '2026-03-01' }, unit: 'Alger' })).status, 200);
+  const simple = new Client();
+  await simple.call('POST', '/auth/login', { id: 'p.police', password: 'Police2026motdepasse' });
+  assert.equal((await simple.call('PUT', '/data/cahiers/CDC-AL-2', { data: { ...c, code: 'CDC-AL-2' }, unit: 'Alger' })).status, 403);   // volet 11 non accordé
+  assert.equal((await simple.call('GET', '/annuaire')).status, 403);
+  const l = await admin.call('GET', '/annuaire');
+  assert.equal(l.status, 200);
+  assert.ok(l.body.users.length > 0 && Object.keys(l.body.users[0]).sort().join() === 'id,nom,role');
+});

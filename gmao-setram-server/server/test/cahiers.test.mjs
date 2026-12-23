@@ -1,0 +1,22 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { controleCahier, peutCloturer } from '../src/cahiers-core.js';
+
+const base = { code: 'CDC-ALG-2026-001', unit: 'ALG', nom: 'Rames', type: 'Matériel roulant', createurId: 'u1', createur: 'A. B.', dateRedaction: '2026-01-10',
+  dateTransmissionAchats: '2026-01-20', destinataires: [{ id: 'u2', nom: 'C. D.' }, { nom: 'Externe X' }], fichiers: [{ id: 'f0', version: 0 }], reserves: [], etat: 'En cours' };
+test('cahier des charges : cycle réserves → clôture', () => {
+  assert.equal(controleCahier(null, base), null);
+  assert.match(controleCahier(null, { ...base, dateTransmissionAchats: '2026-01-05' }), /précéder/);
+  const r1 = { numero: 1, dateRemise: '2026-02-01' };
+  assert.equal(controleCahier(null, { ...base, reserves: [r1] }), null);
+  assert.equal(peutCloturer({ ...base, reserves: [r1] }), false);
+  assert.match(controleCahier(null, { ...base, reserves: [r1], etat: 'Clôturé', dateSortieFinale: '2026-03-01' }), /réserve est encore en cours/);
+  const traitee = { ...r1, dateFinTraitement: '2026-02-15' };
+  assert.match(controleCahier(null, { ...base, reserves: [r1, { numero: 2, dateRemise: '2026-03-01' }] }), /avant d'ouvrir la suivante/);
+  assert.equal(controleCahier(null, { ...base, reserves: [traitee, { numero: 2, dateRemise: '2026-03-01' }], fichiers: [{ id: 'f0', version: 0 }, { id: 'f1', version: 1 }] }), null);
+  assert.equal(controleCahier(null, { ...base, reserves: [traitee], etat: 'Clôturé', dateSortieFinale: '2026-03-01' }), null);
+  assert.match(controleCahier(null, { ...base, reserves: [traitee], etat: 'Clôturé', dateSortieFinale: '2026-02-01' }), /précéder/);
+  assert.match(controleCahier(null, { ...base, reserves: [{ ...r1, numero: 2 }] }), /dans l'ordre/);
+  assert.match(controleCahier(null, { ...base, createurId: '' }), /créateur/);
+  assert.match(controleCahier(null, { ...base, dateSortieFinale: '2026-03-01' }), /pas de date de sortie/);
+});
