@@ -18,5 +18,7 @@ describe('volet Pénalités', () => {
   it('s’affiche', () => {
     render(<Penalites unites={['Alger']} docs={[]} onSave={() => {}} />);
     expect(screen.getByText('Total pénalités')).toBeTruthy();
+    expect(screen.getByLabelText('Filtrer Mois')).toBeTruthy();
+    expect(screen.getByLabelText('Filtrer Année')).toBeTruthy();
   });
 });

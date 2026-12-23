@@ -1,6 +1,7 @@
 import React,{useState} from "react";
 import {Btn,Card,KPI} from "../ui/base.jsx";
 import {TYPE_ROULANT} from "../../../server/src/contrats-core.js";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {synthese,dureeSuivi,penTMP,ligneIndispo} from "../lib/penalites.js";
 
 const da=(v)=>Math.round(v).toLocaleString("fr-FR")+" DA";
@@ -8,6 +9,8 @@ const inp="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-sm text-s
 const champ=(o,k,set,type="number",off)=><input className={inp} type={type} aria-label={k} disabled={off} value={o?.[k]??""} onChange={e=>set(k,e.target.value)}/>;
 const choix=(v,opts,set,off)=><select className={inp} disabled={off} value={v} onChange={e=>set(e.target.value)}>{opts.map(o=><option key={o}>{o}</option>)}</select>;
 const Tableau=({tete,children})=><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{tete.map(t=><th key={t} className="text-left p-1 text-slate-400 font-medium">{t}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+const nomMois=(m)=>new Date(m+"-15T00:00:00Z").toLocaleDateString("fr-FR",{month:"long",year:"numeric",timeZone:"UTC"});
+const COLONNES=[{h:"Mois",v:l=>nomMois(l.m)},{h:"Année",v:l=>l.m.slice(0,4)},...[["TMP MIED","tmp"],["Pas maintenance","pas"],["Indisponibilité","indispo"],["Total du mois","total"],["Cumul","cumul"]].map(([h,k])=>({h,k,v:l=>da(l[k])}))];
 const PARAMS=[["annee","Année de départ du suivi"],["duree","Durée du suivi (années, 1 à 30)"],["arrete","Date d’arrêté (vide = aujourd’hui)","date"],["ht","Montant HT du marché (DA)"],["plaf","Plafond (0.07 = 7 %)"],
  ["lim1","Retard : limite tranche 1 (min)"],["lim2","Retard : limite tranche 2 (min)"],["penA","Tranche 1 (DA/min/rame)"],["penB","Tranche 2 (DA/min/rame)"],["penC","Tranche 3 (DA/min/rame)"],
  ["tmp0","TMP : seuil sans pénalité"],["tmp1","TMP : seuil 2"],["tmp2","TMP : seuil 3"],["tmpP1","TMP : pénalité ≥ seuil 2"],["tmpP2","TMP : pénalité ≥ seuil 3"],["tmpP3","TMP : pénalité < seuil 3"],
@@ -29,6 +32,7 @@ export default function Penalites({unites,docs,onSave,lecture,contrats=[]}){
  const retirer=(liste,i)=>!off&&<button type="button" className="text-rose-400" aria-label="Supprimer la ligne" onClick={()=>window.confirm("Supprimer cette ligne ?")&&maj({[liste]:doc[liste].filter((_,j)=>j!==i)})}>✕</button>;
  const annees=Array.from({length:dureeSuivi(P.duree)},(_,i)=>String(+P.annee+i)),an=annees.includes(annee)?annee:annees.find(a=>a===P.arrete.slice(0,4))||annees[0];
  const somme=(k)=>S.lignes.reduce((s,l)=>s+l[k],0);
+ const fs=useFiltres(S.lignes,COLONNES,unite);
  if(!unite) return <Card>Aucune unité accessible.</Card>;
  return <div className="space-y-3">
   <div className="flex flex-wrap gap-2 items-center"><h2 className="text-lg font-semibold mr-auto">Pénalités — matériel roulant</h2><div>{choix(unite,unites,setUnite)}</div></div>
@@ -36,8 +40,10 @@ export default function Penalites({unites,docs,onSave,lecture,contrats=[]}){
   {S.consomme>1&&<div className="text-rose-400 text-sm">Le cumul dépasse le plafond contractuel ({da(S.plafond)}).</div>}
   <div className="flex flex-wrap gap-1">{VUES.map(v=><Btn key={v} onClick={()=>setVue(v)}>{v===vue?"● "+v:v}</Btn>)}</div>
   <Card>
-  {vue==="Synthèse"&&<Tableau tete={["Mois","TMP MIED","Pas maintenance","Indisponibilité","Total du mois","Cumul"]}>
-   {S.lignes.map(l=><tr key={l.m} className="border-t border-slate-800"><td className="p-1">{l.m}</td>{["tmp","pas","indispo","total","cumul"].map(k=><td key={k} className="p-1">{da(l[k])}</td>)}</tr>)}</Tableau>}
+  {vue==="Synthèse"&&<><EffacerFiltres f={fs}/><div className="overflow-x-auto"><table className="w-full text-sm"><thead><Entetes f={fs}/></thead><tbody>
+   {fs.lignes.map(l=><tr key={l.m} className="border-t border-slate-800">{COLONNES.map(c=><td key={c.h} className="p-1 whitespace-nowrap">{c.v(l)}</td>)}</tr>)}
+   <tr className="border-t border-slate-600 font-semibold"><td className="p-1" colSpan={2}>Total affiché</td>{COLONNES.slice(2).map(c=><td key={c.h} className="p-1 whitespace-nowrap">{c.k==="cumul"?"":da(fs.lignes.reduce((t,l)=>t+l[c.k],0))}</td>)}</tr>
+  </tbody></table></div></>}
   {vue==="TMP MIED"&&<><div className="w-32 mb-2">{choix(an,annees,setAnnee)}</div><Tableau tete={["Mois","Tâches planifiées","Tâches réalisées","Taux","Pénalité"]}>
    {S.mois.filter(m=>m.startsWith(an)).map(m=>{const r=penTMP(doc.tmp?.[m],P),set=(k,v)=>maj({tmp:{...doc.tmp,[m]:{...doc.tmp?.[m],[k]:v}}});
     return <tr key={m}><td className="p-1">{m}</td><td className="p-1">{champ(doc.tmp?.[m],"p",set,"number",off)}</td><td className="p-1">{champ(doc.tmp?.[m],"r",set,"number",off)}</td><td className="p-1">{r?(r.taux*100).toFixed(1)+" %":"—"}</td><td className="p-1">{r?da(r.pen):"—"}</td></tr>;})}</Tableau></>}
