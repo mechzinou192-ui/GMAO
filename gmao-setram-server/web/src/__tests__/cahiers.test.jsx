@@ -16,6 +16,7 @@ describe("cahiers des charges",()=>{
   fireEvent.change(screen.getByLabelText("Type du cahier"),{target:{value:"Matériel roulant"}});
   fireEvent.change(screen.getByLabelText("Créateur du cahier des charges"),{target:{value:"u1"}});
   fireEvent.change(screen.getByLabelText("Date de rédaction"),{target:{value:"2026-01-10"}});
+  fireEvent.change(screen.getByLabelText("Procédure"),{target:{value:"Consultation"}});
   fireEvent.change(screen.getByLabelText("Date de transmission aux achats"),{target:{value:"2026-01-20"}});
   fireEvent.click(screen.getByText("Créer le cahier des charges"));
   await waitFor(()=>expect(onCreer).toHaveBeenCalled());
@@ -37,5 +38,16 @@ describe("cahiers des charges",()=>{
   c={...cahier,reserves:[{numero:1,dateRemise:"2026-02-01"}]}; rerender(<CahiersSection cahiers={[c]} unitesEcriture={["ALG"]} sa={false} onCreer={()=>{}} onSave={onSave} onSupprimer={()=>{}}/>);
   expect(screen.getByText("Clôturer le cahier des charges").disabled).toBe(true);
   expect(screen.getByText(/\+ Réserve n°2/).disabled).toBe(true);
+ });
+});
+
+describe("clôture d'un cahier",()=>{
+ it("exige toutes les versions",async()=>{
+  const {versionsManquantes,controleCahier}=await import("../../../server/src/cahiers-core.js");
+  const c={...cahier,etat:"Clôturé",dateSortieFinale:"2026-03-01",fichiers:[{id:"a",version:0}],reserves:[{numero:1,dateRemise:"2026-02-01",dateFinTraitement:"2026-02-10"}]};
+  expect(versionsManquantes(c).length).toBe(3);
+  expect(controleCahier({...c,etat:"En cours"},c)).toMatch(/Clôture impossible/);
+  const complet={...c,fichiers:[...c.fichiers,{id:"b",version:1,nature:"reserve"},{id:"c",version:1},{id:"d",version:1,nature:"final"}]};
+  expect(controleCahier({...c,etat:"En cours"},complet)).toBeNull();
  });
 });

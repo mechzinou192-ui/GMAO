@@ -10,11 +10,27 @@
 import { TYPES_CONTRAT, dateValide } from './contrats-core.js';
 export const ETAT_EN_COURS = 'En cours';
 export const ETAT_CLOTURE = 'Clôturé';
+export const ETAT_ENVOYE = 'Envoyé au service concerné';
+export const ETAT_RETOUR = 'Retour du service concerné';
+export const ETATS_CAHIER = [ETAT_EN_COURS, ETAT_ENVOYE, ETAT_RETOUR, ETAT_CLOTURE];
+export const PROCEDURES = ['Consultation', 'Appel d\'offres'];
+export const destinataireTransmission = (p) => (p === PROCEDURES[1] ? 'à la cellule des marchés' : 'aux achats');
+// versions à joindre avant la clôture : première, puis pour chaque réserve son document et la version corrigée, et la finale
+export const versionsRequises = (c) => [
+  { version: 0, lib: 'Cahier initial (première version)' },
+  ...(c?.reserves || []).flatMap((r) => [
+    { version: r.numero, nature: 'reserve', lib: `Document de la réserve n°${r.numero}` },
+    { version: r.numero, lib: `Nouveau cahier après la réserve n°${r.numero} (version corrigée)` },
+  ]),
+  { version: (c?.reserves || []).length, nature: 'final', lib: 'Version finale' },
+];
+export const estDeVersion = (x, s) => (x.nature || '') === (s.nature || '') && (s.nature === 'final' || x.version === s.version);
+export const versionsManquantes = (c) => versionsRequises(c).filter((s) => !(c?.fichiers || []).some((x) => estDeVersion(x, s)));
 const texte = (t, min, max) => typeof t === 'string' && t.trim().length >= min && t.length <= max;
 
 // la réserve en cours de traitement (dernière, sans date de fin de traitement), sinon null
 export const reserveOuverte = (c) => (c?.reserves || []).find((r) => !r.dateFinTraitement) || null;
-export const peutCloturer = (c) => c?.etat === ETAT_EN_COURS && !reserveOuverte(c);
+export const peutCloturer = (c) => !!c && c.etat !== ETAT_CLOTURE && !reserveOuverte(c) && !versionsManquantes(c).length;
 
 export function controleCahier(cur, next) {
   if (!next) return null;                                                          // suppression
@@ -22,8 +38,9 @@ export function controleCahier(cur, next) {
   if (!TYPES_CONTRAT.includes(next.type)) return 'Choisissez le type (matériel roulant ou hors matériel roulant).';
   if (!texte(next.createurId, 1, 60) || !texte(next.createur, 1, 120)) return 'Choisissez le créateur du cahier des charges.';
   if (!dateValide(next.dateRedaction)) return 'Choisissez la date de rédaction.';
-  if (!dateValide(next.dateTransmissionAchats)) return 'Choisissez la date de transmission aux achats.';
-  if (next.dateTransmissionAchats < next.dateRedaction) return 'La transmission aux achats ne peut pas précéder la rédaction.';
+  if (next.procedure && !PROCEDURES.includes(next.procedure)) return 'Choisissez Consultation ou Appel d\'offres.';
+  if (!dateValide(next.dateTransmissionAchats)) return `Choisissez la date de transmission ${destinataireTransmission(next.procedure)}.`;
+  if (next.dateTransmissionAchats < next.dateRedaction) return `La transmission ${destinataireTransmission(next.procedure)} ne peut pas précéder la rédaction.`;
   const dest = Array.isArray(next.destinataires) ? next.destinataires : null;
   if (!dest || dest.length > 30 || dest.some((d) => !d || !texte(d.nom, 2, 120) || (d.id !== undefined && !texte(d.id, 1, 60)))) return 'Destinataires invalides (30 au plus, nom de 2 caractères au moins).';
   const f = Array.isArray(next.fichiers) ? next.fichiers : null;
@@ -42,10 +59,13 @@ export function controleCahier(cur, next) {
     } else if (i < res.length - 1) return `Réserve n°${r.numero} : indiquez sa date de fin de traitement avant d'ouvrir la suivante.`;
     if (f.some((x) => x.version > res.length)) return 'Une pièce jointe se rapporte à une réserve inexistante.';
   }
-  if (next.etat !== ETAT_EN_COURS && next.etat !== ETAT_CLOTURE) return 'État invalide (En cours ou Clôturé).';
+  if (!ETATS_CAHIER.includes(next.etat)) return 'État invalide.';
+  if ((next.etat === ETAT_ENVOYE || next.etat === ETAT_RETOUR) && next.etat !== cur?.etat && !dateValide(next.suivi?.at(-1)?.date)) return 'Choisissez la date de ce changement d\'état.';
   if (next.etat === ETAT_CLOTURE) {
     if (reserveOuverte(next)) return 'Une réserve est encore en cours de traitement : impossible de clôturer.';
     if (!dateValide(next.dateSortieFinale)) return 'Choisissez la date de sortie finale du cahier des charges.';
+    const manque = cur?.etat === ETAT_CLOTURE ? [] : versionsManquantes(next);
+    if (manque.length) return `Clôture impossible, pièces à joindre : ${manque.map((s) => s.lib).join(' ; ')}.`;
     const dernier = res.length ? res[res.length - 1].dateFinTraitement : next.dateTransmissionAchats;
     if (next.dateSortieFinale < dernier) return 'La sortie finale ne peut pas précéder la dernière étape du cahier.';
   } else if (next.dateSortieFinale) return 'Un cahier en cours n\'a pas de date de sortie finale.';
