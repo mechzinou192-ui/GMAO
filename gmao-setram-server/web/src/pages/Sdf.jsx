@@ -9,6 +9,7 @@ import {flushAll} from "../sync.js";
 import {ETAT_EN_COURS,ETAT_CLOTUREE,ETATS_SDF,controleSdf,dureeTraitement,dureeEcheance,enRetard,indicateursSdf,pourcent,dateValide} from "../../../server/src/sdf-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,KPI,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 
 const ACCEPT=".xlsx,.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const ico=(mime)=>/sheet/.test(mime)?"📊":/word/.test(mime)?"📝":"📄";
@@ -92,6 +93,8 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
  const ind=useMemo(()=>indicateursSdf(base,aujourdhui),[base,aujourdhui]);
  const liste=base.filter(a=>!fEtat||a.etat===fEtat).sort((a,b)=>String(b.dateRapport).localeCompare(String(a.dateRapport))||String(b.code).localeCompare(String(a.code)));
  const courant=ouvert&&actions.find(a=>a.code===ouvert);
+ const de=(a)=>ind.parAction[a.code]||{};
+ const fc=useFiltres(liste,[{h:"Code",v:a=>a.code},{h:"Unité",v:a=>a.unit},{h:"Date rapport",v:a=>jj(a.dateRapport)},{h:"Problème détecté",v:a=>a.probleme},{h:"Action proposée",v:a=>a.actionProposee},{h:"Responsable",v:a=>a.responsable},{h:"Échéance",v:a=>jj(a.echeance)},{h:"Date action",v:a=>jj(a.dateAction)},{h:"Clôture",v:a=>jj(a.dateCloture)},{h:"Traitement",v:a=>nbj(de(a).traitement)},{h:"Part durée totale",v:a=>pourcent(de(a).part,1)},{h:"Réactivité",v:a=>pourcent(de(a).reactivite)},{h:"État",v:a=>a.etat},{h:"Fichiers",v:a=>(a.fichiers||[]).length}]);
  const vide=()=>({unit:unitesSdf[0]||"",dateRapport:aujourdhui,probleme:"",actionProposee:"",responsable:"",dateAction:aujourdhui,echeance:""});
  const descrit=!!nouveau&&nouveau.probleme.trim().length>=3&&nouveau.actionProposee.trim().length>=3;
  const sel=(e)=>setNouveau(n=>({...n,[e.target.name]:e.target.value}));
@@ -119,7 +122,7 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
   return exporterXlsx({fichier:"Surete_de_fonctionnement"+(fUnite?"_"+fUnite:""),feuilles:[
    {nom:"Actions SDF",titre:titre+(fEtat?" — "+fEtat:""),
     colonnes:[{h:"Code"},{h:"Unité"},{h:"Date rapport",t:"date"},{h:"Ingénieur SDF"},{h:"Problème détecté",max:60},{h:"Action proposée",max:60},{h:"Responsable"},{h:"Échéance",t:"date"},{h:"Date action",t:"date"},{h:"Clôture",t:"date"},{h:"Durée d'échéance (j)",t:"num"},{h:"Durée de traitement (j)",t:"num"},{h:"Part durée totale (%)",t:"dec"},{h:"Réactivité",t:"pct"},{h:"État"},{h:"Échéance dépassée"},{h:"Fichiers joints",max:60}],
-    lignes:liste.map(a=>{const x=ind.parAction[a.code]||{};
+    lignes:fc.lignes.map(a=>{const x=ind.parAction[a.code]||{};
      return [a.code,a.unit,a.dateRapport,a.ingenieur,a.probleme,a.actionProposee,a.responsable,a.echeance,a.dateAction,a.dateCloture,x.echeance,x.traitement,pct(x.part),pct(x.reactivite),a.etat,enRetard(a,aujourdhui)?"Oui":"Non",(a.fichiers||[]).map(y=>y.nom).join("\n")];})},
    {nom:"Indicateurs",titre:"Indicateurs"+(fUnite?" — "+fUnite:"")+periode,
     colonnes:[{h:"Indicateur",max:60},{h:"Valeur"}],
@@ -145,9 +148,9 @@ export function SdfPage({actions,role,userId,userNom,sa,unitesSdf,aujourdhui,ouv
     </div>
    </div>
    {liste.length===0?<div className="text-xs text-slate-500">Aucune action{(fDu||fAu)?" sur cette période":""}.</div>:
-   <div className="overflow-x-auto"><table className="w-full text-xs">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Unité</th><th>Date rapport</th><th>Problème détecté</th><th>Action proposée</th><th>Responsable</th><th>Échéance</th><th>Date action</th><th>Clôture</th><th>Traitement</th><th>Part durée totale</th><th>Réactivité</th><th>État</th><th>Fichiers</th></tr></thead>
-    <tbody>{liste.map(a=>{const x=ind.parAction[a.code]||{};
+   <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-xs">
+    <thead><Entetes f={fc}/></thead>
+    <tbody>{fc.lignes.map(a=>{const x=ind.parAction[a.code]||{};
      return <tr key={a.code} onClick={()=>setOuvert(a.code)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30" data-testid={"sdf-"+a.code}>
       <td className="py-1.5 text-sky-400 whitespace-nowrap">{a.code}</td><td>{a.unit}</td><td className="whitespace-nowrap">{jj(a.dateRapport)}</td>
       <td className="max-w-[11rem] truncate" title={a.probleme}>{a.probleme}</td><td className="max-w-[11rem] truncate" title={a.actionProposee}>{a.actionProposee}</td><td>{a.responsable}</td>

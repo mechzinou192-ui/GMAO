@@ -9,6 +9,7 @@ import {ETAT_EN_COURS,ETAT_CLOTURE,controleCahier,reserveOuverte,peutCloturer} f
 import {dateValide} from "../../../server/src/contrats-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 
 const ACCEPT=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const jj=(d)=>dateValide(d)?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"—";
@@ -103,9 +104,10 @@ export function CahiersSection({cahiers,unitesEcriture,sa,onCreer,onSave,onSuppr
  const [ouvert,setOuvert]=useState(null); const [nouveau,setNouveau]=useState(false); const [fEtat,setFEtat]=useState("");
  const liste=cahiers.filter(c=>!fEtat||c.etat===fEtat); const courant=ouvert&&cahiers.find(c=>c.code===ouvert);
  const peutEcrire=(u)=>sa||unitesEcriture.includes(u);
+ const fc=useFiltres(liste,[{h:"Code",v:c=>c.code},{h:"Unité",v:c=>c.unit},{h:"Nom / référence",v:c=>c.nom},{h:"Type",v:c=>c.type===TYPES_CONTRAT[0]?"Matériel roulant":"Hors mat. roulant"},{h:"Créateur",v:c=>c.createur},{h:"Rédaction",v:c=>jj(c.dateRedaction)},{h:"Transmission achats",v:c=>jj(c.dateTransmissionAchats)},{h:"Réserves",v:c=>(c.reserves||[]).length},{h:"Sortie finale",v:c=>jj(c.dateSortieFinale)},{h:"État",v:c=>c.etat}]);
  const exporter=()=>exporterXlsx({fichier:"Cahiers_des_charges",feuilles:[{nom:"Cahiers des charges",titre:"Suivi des cahiers des charges"+(fEtat?" — "+fEtat:""),
   colonnes:[{h:"Code"},{h:"Unité"},{h:"Nom / référence",max:50},{h:"Type"},{h:"Créateur"},{h:"Rédaction",t:"date"},{h:"Transmission achats",t:"date"},{h:"Réserves",t:"num"},{h:"Sortie finale",t:"date"},{h:"État"},{h:"Destinataires",max:60}],
-  lignes:liste.map(c=>[c.code,c.unit,c.nom,c.type,c.createur,c.dateRedaction,c.dateTransmissionAchats,(c.reserves||[]).length,c.dateSortieFinale||"",c.etat,(c.destinataires||[]).map(d=>d.nom).join(" ; ")])}]});
+  lignes:fc.lignes.map(c=>[c.code,c.unit,c.nom,c.type,c.createur,c.dateRedaction,c.dateTransmissionAchats,(c.reserves||[]).length,c.dateSortieFinale||"",c.etat,(c.destinataires||[]).map(d=>d.nom).join(" ; ")])}]});
  return (<Card>
   <div className="flex justify-between items-center flex-wrap gap-2 mb-2" data-testid="cahiers-section">
    <div className="text-sm font-medium text-slate-200">Cahiers des charges</div>
@@ -114,8 +116,8 @@ export function CahiersSection({cahiers,unitesEcriture,sa,onCreer,onSave,onSuppr
     <ExportBtn onClick={exporter}/>
     {unitesEcriture.length>0&&<Btn onClick={()=>setNouveau(true)}><span className="flex items-center gap-1">{I.plus} Nouveau cahier des charges</span></Btn>}</div></div>
   {liste.length===0?<div className="text-xs text-slate-500">Aucun cahier des charges.</div>:
-   <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Unité</th><th>Nom / référence</th><th>Type</th><th>Créateur</th><th>Rédaction</th><th>Transmission achats</th><th>Réserves</th><th>Sortie finale</th><th>État</th></tr></thead>
-   <tbody>{liste.map(c=><tr key={c.code} onClick={()=>setOuvert(c.code)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30" data-testid={"cahier-"+c.code}>
+   <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-xs"><thead><Entetes f={fc}/></thead>
+   <tbody>{fc.lignes.map(c=><tr key={c.code} onClick={()=>setOuvert(c.code)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30" data-testid={"cahier-"+c.code}>
     <td className="py-1.5 text-sky-400 whitespace-nowrap">{c.code}</td><td>{c.unit}</td><td className="max-w-[14rem] truncate" title={c.nom}>{c.nom}</td><td>{c.type===TYPES_CONTRAT[0]?"Matériel roulant":"Hors mat. roulant"}</td><td>{c.createur}</td>
     <td className="whitespace-nowrap">{jj(c.dateRedaction)}</td><td className="whitespace-nowrap">{jj(c.dateTransmissionAchats)}</td><td>{(c.reserves||[]).length}</td><td className="whitespace-nowrap">{jj(c.dateSortieFinale)}</td><td><Badge t={c.etat}/></td></tr>)}</tbody></table></div>}
   {nouveau&&<FicheCahier nouveau unites={unitesEcriture} peutEcrire onCreer={onCreer} onSave={onSave} onSupprimer={onSupprimer} onFermer={(code)=>{ setNouveau(false); if(code) setOuvert(code); }}/>}

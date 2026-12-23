@@ -8,6 +8,7 @@ import {flushAll} from "../sync.js";
 import {TYPES_CONTRAT,TYPE_ROULANT,ETAT_INCOMPLET,ETAT_ACTIF,PREAVIS_MOIS,controleContrat,dateFinContrat,dateNotification,dateValide,alerteContrat,texteAlerte} from "../../../server/src/contrats-core.js";
 import {Badge,Btn,Card,ExportBtn,Field,Inp,Modal} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
+import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {CahiersSection} from "./Cahiers.jsx";
 
 const ACCEPT=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -77,11 +78,12 @@ export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,
  const unites=useMemo(()=>[...new Set(contrats.map(c=>c.unit))].sort(),[contrats]);
  const liste=contrats.filter(c=>(!fType||c.type===fType)&&(!fUnite||c.unit===fUnite));
  const courant=ouvert&&contrats.find(c=>c.code===ouvert);
+ const fc=useFiltres(liste,[{h:"Code",v:c=>c.code},{h:"Unité",v:c=>c.unit},{h:"Nom / référence",v:c=>c.nom},{h:"Type",v:c=>c.type===TYPE_ROULANT?"Matériel roulant":"Hors mat. roulant"},{h:"Début",v:c=>jj(c.dateDebut)},{h:"Durée",v:c=>c.dureeMois+" mois"},{h:"Fin",v:c=>jj(dateFinContrat(c))},{h:"Alerte le",v:c=>jj(dateNotification(c))},{h:"Montant",v:c=>montant(c.montant)},{h:"État",v:c=>c.etat}]);
  const peutEcrire=(unit)=>sa||unitesEcriture.includes(unit);
  const aSuivre=contrats.map(c=>({c,a:alerteContrat(c)})).filter(x=>x.a).sort((x,y)=>x.a.jours-y.a.jours);
  const exporter=()=>exporterXlsx({fichier:"Contrats"+(fUnite?"_"+fUnite:""),feuilles:[{nom:"Contrats",titre:"Suivi des contrats"+(fUnite?" — "+fUnite:"")+(fType?" — "+fType:""),
   colonnes:[{h:"Code"},{h:"Unité"},{h:"Nom / référence",max:50},{h:"Type"},{h:"Début",t:"date"},{h:"Durée (mois)",t:"num"},{h:"Fin",t:"date"},{h:"Alerte le",t:"date"},{h:"Montant (DA)",t:"dec"},{h:"État"},{h:"Pièce jointe"}],
-  lignes:liste.map(c=>[c.code,c.unit,c.nom,c.type,c.dateDebut,c.dureeMois,dateFinContrat(c)||"",dateNotification(c)||"",c.montant,c.etat,(c.fichiers||[]).map(x=>x.nom).join(" ; ")])}]});
+  lignes:fc.lignes.map(c=>[c.code,c.unit,c.nom,c.type,c.dateDebut,c.dureeMois,dateFinContrat(c)||"",dateNotification(c)||"",c.montant,c.etat,(c.fichiers||[]).map(x=>x.nom).join(" ; ")])}]});
  const sel="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm";
  return (<div className="space-y-5" data-testid="contrats-page">
   {voirContrats&&<Card>
@@ -100,9 +102,9 @@ export function ContratsPage({contrats,unitesEcriture,userId,userNom,sa,onCreer,
     {aSuivre.map(({c,a})=><button type="button" key={c.code} className="block text-left hover:underline" onClick={()=>setOuvert(c.code)}>• {c.code} — {c.nom} : {texteAlerte(a)}</button>)}</div>}
    <div className="text-sm font-medium text-slate-200 mb-1">Contrats</div>
    {liste.length===0?<div className="text-xs text-slate-500">Aucun contrat.</div>:
-   <div className="overflow-x-auto"><table className="w-full text-xs">
-    <thead><tr className="text-slate-400 text-left"><th className="py-1">Code</th><th>Unité</th><th>Nom / référence</th><th>Type</th><th>Début</th><th>Durée</th><th>Fin</th><th>Alerte le</th><th>Montant</th><th>État</th></tr></thead>
-    <tbody>{liste.map(c=><tr key={c.code} onClick={()=>setOuvert(c.code)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30" data-testid={"contrat-"+c.code}>
+   <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-xs">
+    <thead><Entetes f={fc}/></thead>
+    <tbody>{fc.lignes.map(c=><tr key={c.code} onClick={()=>setOuvert(c.code)} className="border-t border-slate-700 cursor-pointer hover:bg-slate-700/30" data-testid={"contrat-"+c.code}>
      <td className="py-1.5 text-sky-400 whitespace-nowrap">{c.code}</td><td>{c.unit}</td><td className="max-w-[14rem] truncate" title={c.nom}>{c.nom}</td>
      <td>{c.type===TYPE_ROULANT?"Matériel roulant":"Hors mat. roulant"}</td><td className="whitespace-nowrap">{jj(c.dateDebut)}</td><td>{c.dureeMois} mois</td>
      <td className="whitespace-nowrap">{jj(dateFinContrat(c))}</td><td className="whitespace-nowrap">{jj(dateNotification(c))}</td><td className="whitespace-nowrap">{montant(c.montant)}</td>
