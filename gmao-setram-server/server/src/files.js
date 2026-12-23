@@ -18,12 +18,12 @@ export const MAX_DOC_BYTES = 25 * 1024 * 1024;                  // rapports d'ac
 export const MAX_FILE_BYTES = MAX_DOC_BYTES;                     // limite de lecture du corps (la limite par type est vérifiée ensuite)
 export const MAX_FILES_PER_RECORD = 12;
 const MAX_DOCS_PAR_RAPPORT = 30;
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'certificats', 'pieces', 'equipements']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'certificats', 'pieces', 'equipements']);
 // Fiches techniques des pièces et des équipements : Word, Excel, PDF ou image, classés par rubrique
 export const FICHES = new Set(['pieces', 'equipements']);
 export const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
 const MAX_PAR_RUBRIQUE = 10;
-const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats']);     // Excel / Word / PDF (pas de photos)
+const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats', 'cahiers']);     // Excel / Word / PDF (pas de photos)
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Le type du fichier est déterminé par son CONTENU (signature), jamais par ce qu'annonce le navigateur.
@@ -56,7 +56,7 @@ const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'ap
 // et seulement tant que le rapport est en brouillon ou à corriger.
 function depotRapportRefuse(user, rec, collection = 'rapports') {
   if (collection === 'demandes') return depotDemandeRefuse(user, rec);
-  if (collection === 'contrats') return null;        // droit d'écriture du volet 10 déjà vérifié ; le contrat reste modifiable
+  if (collection === 'contrats' || collection === 'cahiers') return null;        // droit d'écriture du volet 10 déjà vérifié ; le contrat reste modifiable
   if (collection === 'sdf') {
     if (roleSdf(user) !== 'ingenieur' && roleSdf(user) !== 'admin') return 'Seul l\'ingénieur SDF joint les rapports de ses actions.';
     if (rec.data?.etat === 'Clôturée') return 'Action clôturée : fichiers non modifiables (rouvrez l\'action pour les changer).';
@@ -148,7 +148,7 @@ filesRouter.post('/', async (req, res) => {
   if (fiche && body.length > MAX_DOC_BYTES) return res.status(413).json({ error: 'Fichier trop volumineux (maximum 25 Mo).' });
   if (!doc && !fiche && body.length > maxOctets) return res.status(413).json({ error: certif ? `Fichier trop volumineux (maximum ${config.controles.certificatMaxMo} Mo).` : 'Fichier ou envoi trop volumineux.' });
   const kind = certif ? detectCertificat(body) : fiche ? detectFiche(body) : doc ? detectDocument(body) : detectImage(body);
-  if (collection === 'contrats' && kind && !/pdf|wordprocessingml/.test(kind.mime)) return res.status(415).json({ error: 'Format non accepté : le contrat se joint en Word (.docx) ou PDF.' });
+  if ((collection === 'contrats' || collection === 'cahiers') && kind && !/pdf|wordprocessingml/.test(kind.mime)) return res.status(415).json({ error: 'Format non accepté : le document se joint en Word (.docx) ou PDF.' });
   if (kind?.refus) return res.status(415).json({ error: kind.refus });
   if (!kind) return res.status(415).json({ error: certif ? 'Format non accepté : PDF, JPG ou PNG uniquement.' : fiche ? 'Format non accepté : Word (.docx), Excel (.xlsx), PDF ou image (JPEG, PNG, WebP).' : doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
   const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : fiche ? MAX_PAR_RUBRIQUE : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;

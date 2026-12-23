@@ -1,6 +1,7 @@
 import { controleRapport } from './rapports-core.js';
 import { controleSdf } from './sdf-core.js';
 import { controleContrat } from './contrats-core.js';
+import { controleCahier } from './cahiers-core.js';
 import { COLLECTIONS } from './rights-core.js';
 import { NIVEAU_PROFOND, cleNiveauProfondeur, profondeur } from './arbre-core.js';
 // Profils utilisateurs : logique PURE (sans base de données), partagée avec la démonstration en navigateur.
@@ -39,13 +40,15 @@ export const PROFILS = {
   'Technicien':            { volets: [2], saisieSeule: true, creerOT: false, delegable: true, libelle: 'Remplit les OT qui lui sont confiés ; ne crée pas et ne clôture pas d\'OT' },
   'Chargé système':        { volets: [0, 1, 2, 3, 5, 6, 8], cloture: true, demandes: true, delegable: true, libelle: 'Son (ses) système(s) et leurs intervenants ; génère, contrôle et clôture les OT ; demandes d\'expertise / d\'assistance' },
   'Responsable système':   { volets: [0, 1, 2, 3, 5, 6, 8], cloture: true, valideOT: true, demandes: true, delegable: true, libelle: 'Comme le chargé système ; valide les OT clôturés de son (ses) système(s) ; demandes d\'expertise / d\'assistance' },
-  'Administrateur UO':     { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], cloture: true, valideOT: true, demandes: true, tousSystemes: true, rapports: 'uo', delegationComptes: true, libelle: 'Tous les droits métier de son unité (tous systèmes) ; valide les OT clôturés ; envoie le rapport d\'activité à la DG ; pas d\'import ; comptes seulement si le super admin lui en donne la main' },
-  'Directeur UO':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], lectureSeule: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de son unité (aucune modification)' },
+  'Administrateur UO':     { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], cloture: true, valideOT: true, demandes: true, tousSystemes: true, rapports: 'uo', delegationComptes: true, libelle: 'Tous les droits métier de son unité (tous systèmes) ; valide les OT clôturés ; envoie le rapport d\'activité à la DG ; pas d\'import ; comptes seulement si le super admin lui en donne la main' },
+  'Directeur UO':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], lectureSeule: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de son unité (aucune modification)' },
   'Expert DG':             { volets: [0, 1, 2, 3, 6, 7, 8], valide: true, creerOT: false, toutesUnites: true, rapports: 'expert', libelle: 'Son (ses) système(s) sur toutes les unités ; valide les référentiels ; répond aux demandes d\'expertise / d\'assistance ; revoit les rapports d\'activité (erreurs, commentaire)' },
-  'Responsable DG':        { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'responsable', libelle: 'Valide et clôture les rapports d\'activité des UO (ou les renvoie pour correction) ; consulte toutes les données' },
-  'Directeur DG':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de toutes les unités (aucune modification)' },
+  'Responsable DG':        { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'responsable', libelle: 'Valide et clôture les rapports d\'activité des UO (ou les renvoie pour correction) ; consulte toutes les données' },
+  'Directeur DG':          { volets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], lectureSeule: true, toutesUnites: true, tousSystemes: true, rapports: 'lecture', libelle: 'Consulte toutes les données de toutes les unités (aucune modification)' },
   'Directeur':             { volets: [6], delegable: true, libelle: 'Consulte les indicateurs' },
-  'Suivi contrats':        { volets: [10], libelle: 'Suivi des contrats et des cahiers des charges de son unité (le super administrateur choisit qui suit les contrats et qui en est prévenu)' },
+  'Suivi contrats':        { volets: [10], libelle: 'Suit les contrats de son unité (le super administrateur choisit qui suit les contrats et qui en est prévenu)' },
+  'Suivi cahiers des charges': { volets: [11], libelle: 'Suit les cahiers des charges de son unité : destinataires, réserves, versions, sortie finale' },
+  'Suivi contrats et cahiers des charges': { volets: [10, 11], libelle: 'Suit les contrats et les cahiers des charges de son unité' },
   'Ingénieur SDF':         { volets: [9], sdf: 'ingenieur', libelle: 'Sûreté de fonctionnement : joint ses rapports d\'actions de maintenance, suit et clôture les actions de son unité (un ingénieur SDF par unité)' },
 };
 export const NOMS_PROFILS = Object.keys(PROFILS);
@@ -118,7 +121,7 @@ const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieS
 export function normaliserProfil(d) {
   const o = {};
   for (const k of CLES) if (d && d[k] !== undefined) o[k] = d[k];
-  o.volets = [...new Set((Array.isArray(o.volets) ? o.volets : []).map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v <= 10))].sort();
+  o.volets = [...new Set((Array.isArray(o.volets) ? o.volets : []).map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v <= 11))].sort();
   if (o.sdf !== 'ingenieur') delete o.sdf;
   if (!['uo', 'expert', 'responsable', 'lecture'].includes(o.rapports)) delete o.rapports;
   o.libelle = String(o.libelle || '').slice(0, 300);
@@ -223,6 +226,7 @@ const memes = (a, b) => egal(trie(a), trie(b));
 export function controleProfil(user, collection, cur, next) {
   // contrats : champs et pièce jointe contrôlés pour tous, super administrateur compris
   if (collection === 'contrats') { const m = controleContrat(cur, next); if (m) return m; }
+  if (collection === 'cahiers') { const m = controleCahier(cur, next); if (m) return m; }
   if (!user || estSuper(user)) return null;
   // organigramme : systèmes et profils réservés au super administrateur de la DG
   if (collection === 'systemes' || collection === 'profils') return 'Réservé au super administrateur (organigramme et systèmes).';

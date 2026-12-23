@@ -4,7 +4,7 @@
  * 0 Arborescence · 1 DI · 2 OT · 3 Planning préventif · 4 Gestion de stock
  * 5 Gestion du personnel · 6 Indicateurs de performance · 7 Rapports d'activité
  * 8 Gestion et suivi des matériaux (séparé de l'arborescence depuis la v1.20)
- * 9 Sûreté de fonctionnement · 10 Suivi des contrats et cahiers des charges
+ * 9 Sûreté de fonctionnement · 10 Suivi des contrats · 11 Suivi des cahiers des charges
  */
 export const VOLET_INDICATEURS = 6;
 
@@ -39,6 +39,8 @@ export const COLLECTIONS = {
   rapports:     { volet: 7, readVolets: [7], writeVolets: [7] },
   // suivi des contrats et cahiers des charges (volet 10) : contrats par unité, pièce jointe Word / PDF obligatoire
   contrats:     { volet: 10, readVolets: [10], writeVolets: [10] },
+  // cahiers des charges (volet 11) : suivi des réserves, versions du cahier, destinataires
+  cahiers:      { volet: 11, readVolets: [11], writeVolets: [11] },
   // sûreté de fonctionnement (volet 9) : actions de maintenance issues des rapports de l'ingénieur SDF de l'unité
   sdf:          { volet: 9, readVolets: [9], writeVolets: [9] },
   // charge mensuelle du rapport d'activité (RAM) saisie par unité et par mois : sert au taux d'efficience (Indicateurs → Ressources humaines)

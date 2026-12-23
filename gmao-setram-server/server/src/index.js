@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { migrate, pool, q } from './db.js';
 import { authRouter, authRequired, superAdminRequired, mustNotChangePw, csrfGuard, hashPassword } from './auth.js';
 import { usersRouter } from './users.js';
+import { annuaireRouter } from './annuaire.js';
 import { notificationsRouter } from './notifications.js';
 import { profilsCharges } from './profils.js';
 import { dataRouter } from './records.js';
@@ -79,6 +80,7 @@ export function buildApp(opts = {}) {
   app.use('/api/auth', authRouter);
   app.use('/api/personnalisation', personnalisationRouter);
   app.use('/api/users', authRequired, mustNotChangePw, usersRouter);          // super admin, ou admin UO qui en a la main (voir users.js)
+  app.use('/api/annuaire', authRequired, mustNotChangePw, annuaireRouter);
   app.use('/api/notifications', authRequired, mustNotChangePw, notificationsRouter);
   app.use('/api/data', authRequired, mustNotChangePw, dataRouter);
   app.use('/api/certificats', authRequired, mustNotChangePw, certificatsRouter);
