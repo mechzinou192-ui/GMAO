@@ -62,8 +62,9 @@ services:
     depends_on:
       - app
     ports:
-      - "443:443"
-      - "80:80"
+      # BIND_ADDR : laisser vide sur le serveur (toutes les adresses) ; l'intégration continue met 127.0.0.1
+      - "${BIND_ADDR:-0.0.0.0}:443:443"
+      - "${BIND_ADDR:-0.0.0.0}:80:80"
     environment:
       GMAO_HOST: ${GMAO_HOST:-gmao.setram.local}
     volumes:
