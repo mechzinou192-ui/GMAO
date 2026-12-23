@@ -706,9 +706,9 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   {n:"Gestion et suivi des matériaux",c:"Matériaux",ic:I.gauge},   // MATERIAUX = 9 : volet 8 (séparé de l'arborescence)
   {n:"Validation et demandes d'expertise",c:"Validation",ic:I.check||I.flag},   // VALIDATION = 10 : OT (responsable maintenance), référentiels (expert DG), demandes d'expertise / d'assistance
   {n:"Rapports d'activité maintenance",c:"Rapports d'activité",ic:I.file||I.chart},   // RAPPORTS = 11 : volet 7
-  {n:"Sûreté de fonctionnement (SDF)",c:"Sûreté de fonctionnement",ic:I.gauge||I.check},   // SDF = 12 : volet 9, sous « Rapports d'activité »
-  {n:"Suivi Contrats et Cahiers des Charges",c:"Contrats et cahiers des charges",ic:I.file||I.check},   // CONTRATS = 13 : volet 10, sous « Rapports d'activité »
-  {n:"Pénalités",c:"Pénalités",ic:I.flag},   // PENALITES = 14 : volet 12
+  {n:"Sûreté de fonctionnement (SDF)",c:"Sûreté de fonctionnement",ic:I.shield},   // SDF = 12 : volet 9, sous « Rapports d'activité »
+  {n:"Suivi Contrats et Cahiers des Charges",c:"Contrats et cahiers des charges",ic:I.contrat},   // CONTRATS = 13 : volet 10, sous « Rapports d'activité »
+  {n:"Pénalités",c:"Pénalités",ic:I.amende},   // PENALITES = 14 : volet 12
  ];
 
  const inScope=(code)=>kpiUnitOf(code,equipements)===unit&&sysOk(kpiEqInfo(code,equipements).system);
