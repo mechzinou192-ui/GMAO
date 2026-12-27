@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## Suivi des OT préventifs et correctifs
+- Préventif et Maintenance corrective › « Suivi » : OT réalisés à la date, récupérés (en vert), non réalisés (attente pièce / autres causes), tâches non réalisées, top causes, taux d'indisponibilité des pièces ; filtres mois / dates / système / sous-système ; export Excel.
+- Justification obligatoirement motivée, contrôlée par le serveur : attente pièce = administrateur UO ; autres causes = chargé ou responsable système.
+- Prévision mensuelle des pièces du préventif (consommation réelle, à défaut quantités du plan) et écarts avec les plans.
+- Plan préventif : choix des « Pièces à prévoir » dans le formulaire.
+- Tableaux de suivi : filtre et tri sur chaque en-tête ; type d’article (pièce de rechange, consommable, outillage) dans la prévision.
+- Date prévue saisie à la création manuelle d'un OT. Visites sautées conservées sur le plan.
+
 ## Cahiers des charges : état automatique
 - L'état n'est plus choisi à la main : Envoyé (transmission ou fin de traitement d'une réserve) ou Retour (réserve ouverte), aux achats pour une consultation, à la cellule des marchés pour un appel d'offres ; « Clôturé » à la clôture. L'historique daté est construit à partir des mêmes dates.
 

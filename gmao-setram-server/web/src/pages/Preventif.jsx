@@ -353,6 +353,7 @@ export function PlanForm({mode,item,compteurs=[],systemsList,equipements,inter,p
  const [f,setF]=useState(isEdit?{code:item.code,sys:item.sys,eq:item.eq,se:item.se||"",ss:item.ss||"",noeud:item.noeud||"",nom:item.nom,periode:item.periode,date:item.date,assignes:item.assignes||(item.assigne?[item.assigne]:[]),exc:!!item.exc,motifExc:item.motifExc||"",horaire:item.horaire||"Jour",consignation:item.consignation||"Non"}
   :{code:null,sys:"",eq:"",se:"",ss:"",noeud:"",nom:"",periode:"Mensuel",date:todayStr(),assignes:[],exc:false,motifExc:"",horaire:"Jour",consignation:"Non"});
  const [taches,setTaches]=useState(isEdit?[...item.taches]:[]);
+ const [prevues,setPrevues]=useState(isEdit?[...(item.piecesPrevues||[])]:[]);
  const [outil,setOutil]=useState(isEdit?[...(item.outillage||[])]:[]);
  const [conso,setConso]=useState(isEdit?[...(item.consommables||[])]:[]);
  const [nt,setNt]=useState("");
@@ -381,14 +382,14 @@ export function PlanForm({mode,item,compteurs=[],systemsList,equipements,inter,p
    if(!(seuil>=50&&seuil<=100)){setErr("Le seuil d'alerte doit être compris entre 50 et 100 %.");return;}
    const d=dernier(c); const vd=String(cf.valeurDernier).trim()===""?(d?d.cumul:0):Number(String(cf.valeurDernier).replace(/\s/g,"").replace(",","."));
    if(!Number.isFinite(vd)||vd<0){setErr("Valeur au dernier passage invalide.");return;}
-   onSubmit({mode,data:{...f,periode:"Compteur",date:"",exc:false,motifExc:"",declenchement:"Compteur",compteur:c.code,pas,seuil,valeurDernier:vd,debut:undefined,fin:undefined,intervalle:undefined,auto:undefined,avance:undefined,termine:false,taches,outillage:outil,consommables:conso}});
+   onSubmit({mode,data:{...f,periode:"Compteur",date:"",exc:false,motifExc:"",declenchement:"Compteur",compteur:c.code,pas,seuil,valeurDernier:vd,debut:undefined,fin:undefined,intervalle:undefined,auto:undefined,avance:undefined,termine:false,taches,piecesPrevues:prevues,outillage:outil,consommables:conso}});
    return;
   }
   if(nonOuvre(f.date)&&!f.exc){setErr("La date tombe un jour non ouvré ("+nonOuvre(f.date).nom+") : changez la date ou cochez « Travail exceptionnel confirmé ».");return;}
   if(nonOuvre(f.date)&&!f.motifExc.trim()){setErr("Indiquez le motif du travail exceptionnel.");return;}
   const enConge=f.assignes.map(n=>({n,c:congeAt(inter.find(x=>x.nom===n),f.date)})).filter(x=>x.c);
   if(enConge.length){setErr("Changez l'intervenant : "+enConge.map(x=>x.n+" est en congé "+libConge(x.c)).join(" ; ")+".");return;}
-  onSubmit({mode,data:{...f,exc:!!nonOuvre(f.date)&&f.exc,motifExc:nonOuvre(f.date)&&f.exc?f.motifExc.trim():"",debut:undefined,fin:undefined,intervalle:undefined,auto:undefined,avance:undefined,termine:false,declenchement:undefined,compteur:undefined,pas:undefined,seuil:undefined,valeurDernier:undefined,taches,outillage:outil,consommables:conso}});
+  onSubmit({mode,data:{...f,exc:!!nonOuvre(f.date)&&f.exc,motifExc:nonOuvre(f.date)&&f.exc?f.motifExc.trim():"",debut:undefined,fin:undefined,intervalle:undefined,auto:undefined,avance:undefined,termine:false,declenchement:undefined,compteur:undefined,pas:undefined,seuil:undefined,valeurDernier:undefined,taches,piecesPrevues:prevues,outillage:outil,consommables:conso}});
  }
  const cptsDispo=noeudCourant&&noeudCourant.niveau==="equipement"?compteurs.filter(c=>c.eq===f.eq):[];
  const cptSel=compteurs.find(c=>c.code===cf.compteur);
@@ -431,6 +432,7 @@ export function PlanForm({mode,item,compteurs=[],systemsList,equipements,inter,p
    <input value={nt} onChange={e=>setNt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addT();}}} placeholder="ex: Contrôler le serrage des fixations" className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm"/>
    <Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={addT}>+ Ajouter</Btn>
   </div>
+  <MateriauxSection label="Pièces à prévoir" categorie="Pièce" pieces={pieces} list={prevues} setList={setPrevues}/>
   <MateriauxSection label="Outillage à utiliser" categorie="Outillage" pieces={pieces} list={outil} setList={setOutil}/>
   <MateriauxSection label="Consommables à utiliser" categorie="Consommable" pieces={pieces} list={conso} setList={setConso}/>
   {err && <div className="text-xs text-rose-400 text-right mt-2">{err}</div>}

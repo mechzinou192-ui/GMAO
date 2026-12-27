@@ -37,6 +37,9 @@ import {IndicateursPage} from "./pages/Indicateurs.jsx";
 import {optiAlerteAnnuelle} from "./lib/optimisation.js";
 import {predireMaintenance} from "./lib/predictif.js";
 import {kpiParamsSet} from "./lib/kpi.js";
+import {SuiviOT} from "./pages/SuiviOT.jsx";
+import {droitJustifier} from "../../server/src/justif-core.js";
+import {noterSautees} from "./lib/suiviPreventif.js";
 import {BTCreateForm,BTDetail,BTPage,BandeauValidation} from "./pages/OrdresTravail.jsx";
 import {Equipe,InterForm,PrestaForm} from "./pages/Personnel.jsx";
 import {PlanForm,Planning} from "./pages/Preventif.jsx";
@@ -89,7 +92,7 @@ export function GmaoApp({session,onLogout}){
    if(i===3){ if(voir(3)){setPrevSub(sub||(tabOk(3)?"plan":"ot"));setTabRaw(3);} return; }
    if(voir(i))setTabRaw(i);
   };
-  const sousOnglet=tabOk(2)&&tabOk(3)?prevSub:(tabOk(3)?"plan":"ot");
+  const sousOnglet=prevSub==="suivi"?"suivi":tabOk(2)&&tabOk(3)?prevSub:(tabOk(3)?"plan":"ot");
  // ouvre un OT dans le module qui le contient (OT préventifs : Gestion des OT ; correctifs : maintenance corrective)
  const ouvrirOT=(code)=>{const b=bts.find(x=>x.code===code); setTab(b&&estOTPreventif(b)?2:1); setBtDetail(code);};
  const mobile=()=>typeof window!=="undefined"&&window.innerWidth<768;
@@ -541,6 +544,13 @@ const [notice,setNotice]=useState(null);
   setBts(bs=>bs.map(b=>b.code===code?{...b,...data}:b));
   setBtDetail(null);
  }
+ // Justification d'un OT non réalisé (sur l'OT, ou sur le plan quand la visite n'a pas d'OT) ; l'historique est conservé
+ const peutJustif=(categorie)=>droitJustifier(catalogue()[nomProfil(session.role)],!!sa,categorie);
+ function justifier(ligne,j){
+  const neuve=(avant)=>{const e={...j,par:user,le:new Date().toISOString()}; return {...e,historique:[...((avant&&avant.historique)||[]),...(avant?[{cause:avant.cause,com:avant.com,par:avant.par,le:avant.le}]:[])]};};
+  if(ligne.ot) setBts(bs=>bs.map(b=>b.code===ligne.ot?{...b,justif:neuve(b.justif)}:b));
+  else setPlanning(l=>l.map(p=>p.code===ligne.plan?{...p,justifs:{...(p.justifs||{}),[ligne.echeance]:neuve((p.justifs||{})[ligne.echeance])}}:p));
+ }
  // Une tâche « Non OK » dont le problème est réglé repasse « OK » avec une 2e justification (OT en cours ou clôturé ; le serveur contrôle le profil)
  function regulariserTache(code,i,com){
   const regul={com,par:user,le:new Date().toISOString().slice(0,16).replace("T"," ")};
@@ -573,9 +583,9 @@ const [notice,setNotice]=useState(null);
    if(isCompteurPlan(x)) return {...x,valeurDernier:cumulCpt??x.valeurDernier,dernier:todayStr()};
    if(isPeriodePlan(x)){
     const nxt=occurrencesPlan(x).find(d=>d>x.date&&d>=todayStr());
-    return nxt?{...x,date:nxt,dernier:todayStr()}:{...x,dernier:todayStr(),termine:true};
+    return noterSautees(x,nxt?{...x,date:nxt,dernier:todayStr()}:{...x,dernier:todayStr(),termine:true},l,code);
    }
-   return {...x,date:prochaineEcheance(x.date,x.periode),dernier:todayStr()};
+   return noterSautees(x,{...x,date:prochaineEcheance(x.date,x.periode),dernier:todayStr()},l,code);
   }),bt.plan,plx&&plx.date,todayStr(),bts.filter(b=>b.plan&&b.etat!=="Clôturé"&&b.code!==code).map(b=>b.plan)));   // les visites plus courtes englobées passent à leur échéance suivante
   setBtDetail(null);
  }
@@ -643,7 +653,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   const code=nums[0];
   const dateGeneration=new Date().toISOString().slice(0,16).replace("T"," ");
   const intervenants=(f.assignes||[]).map(nom=>{const t=interAll.find(i=>i.nom===nom);return {nom,fonction:t?t.poste:"",taux:t?t.taux:0,temps:0};});
-  setBts(bs=>[{code,di:f.di||null,eq:f.eq,nom:f.nom,type:f.type||(f.di?"Corrective — Curative":"Préventive"),consigne:f.consigne||"-",horaire:f.horaire||"Jour",consignation:f.consignation||"Non",exc:!!f.exc,motifExc:f.exc?(f.motifExc||""):"",assigne:(f.assignes||[]).join(", "),assignes:f.assignes||[],dateGeneration,
+  setBts(bs=>[{code,di:f.di||null,eq:f.eq,nom:f.nom,type:f.type||(f.di?"Corrective — Curative":"Préventive"),consigne:f.consigne||"-",horaire:f.horaire||"Jour",consignation:f.consignation||"Non",exc:!!f.exc,motifExc:f.exc?(f.motifExc||""):"",assigne:(f.assignes||[]).join(", "),assignes:f.assignes||[],dateGeneration,echeance:f.echeance||todayStr(),
    detection:0,gravite:0,dureeIntervention:0,tempsLogistique:0,panne:"-",cause:"-",effet:"-",intervenants,pieces:f.pieces||[],outillage:f.outillage||[],consommables:f.consommables||[],etat:"En cours"},...bs]);
   if(f.di) setDis(ds=>ds.map(d=>d.code===f.di?{...d,etat:"Transmis"}:d));
   setBtModal(null);
@@ -720,6 +730,8 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  const visCompteurs=sa?compteursEq:compteursEq.filter(c=>c.unit===unit&&sysOk(c.sys));
  const visDis=sa?dis:dis.filter(d=>inScope(d.eq));
  const visBts=sa?bts:bts.filter(b=>inScope(b.eq));
+ const voitSuivi=sa||!catalogue()[nomProfil(session.role)]?.saisieSeule;   // le technicien remplit ses OT, il ne les suit pas
+ const btsUnite=visBts.filter(b=>{const e=equipements.find(x=>x.code===b.eq); return !e||e.unit===unit;});
  const sysAll=sa||grant.systems.includes("*")||systemsList.every(([c])=>grant.systems.includes(c));
  const interOk=(p)=>sysAll||(p.externe?(p.systemes||[]).some(sysOk):grant.systems.some(c=>posteCouvre(p.poste,c)));
  const rattacheUnite=(x)=>!x.unit||x.unit===unit;   // intervenants, appareils de mesure, contrôles : ceux de l'unité affichée (+ anciens sans unité)
@@ -819,7 +831,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   <div className="flex-1 min-w-0 flex flex-col">
   <div className="gm-strip">
    {tab!==ACCUEIL&&<button className="gm-strip-tab" onClick={()=>allerA(ACCUEIL)}>{I.home}<span className="hidden sm:inline">Accueil</span></button>}
-   <div className="gm-strip-tab is-active">{tabs[tab].ic}<h1 className="gm-title truncate">{tab===3?(sousOnglet==="ot"?"OT préventifs":"Planning Préventif"):tabs[tab].n}</h1></div>
+   <div className="gm-strip-tab is-active">{tabs[tab].ic}<h1 className="gm-title truncate">{tab===3?(sousOnglet==="suivi"?"Suivi des OT préventifs":sousOnglet==="ot"?"OT préventifs":"Planning Préventif"):tabs[tab].n}</h1></div>
    <div className="gm-strip-unit">Unité <b>{unit}</b></div>
   </div>
   <main className="gm-main flex-1 min-w-0 p-3 md:p-5">
@@ -837,7 +849,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
 
    {tab===ACCUEIL && <Accueil tabOk={tabOk} unit={unit} dis={visDis} bts={visBts} planning={visPlanning} compteurs={visCompteurs} pieces={piecesU} alertes={alertesItems} sa={sa}
      onGo={allerA} onNewDI={!creerDI?undefined:()=>setDiModal({})} onNewOT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenDI={(c)=>setDiDetail(c)} onOpenOT={ouvrirOT}/>}
-   {tab===1 && <MaintenanceCorrective chemin={(d)=>cheminDI(d,{equipements,systemsList,treeStruct})} voirDI={tabOk(1)} voirOT={tabOk(2)} dis={visDis} bts={visBts.filter(b=>!estOTPreventif(b))} pieces={piecesU} onNewDI={!creerDI?undefined:()=>setDiModal({})} onOpenDI={(d)=>setDiDetail(d.code)} onGenererBT={capCreerOT?(di)=>setBtModal({di}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
+   {tab===1 && <MaintenanceCorrective suivi={voitSuivi&&<SuiviOT nature="correctif" unit={unit} bts={btsUnite} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} peutJustifier={peutJustif}/>} chemin={(d)=>cheminDI(d,{equipements,systemsList,treeStruct})} voirDI={tabOk(1)} voirOT={tabOk(2)} dis={visDis} bts={visBts.filter(b=>!estOTPreventif(b))} pieces={piecesU} onNewDI={!creerDI?undefined:()=>setDiModal({})} onOpenDI={(d)=>setDiDetail(d.code)} onGenererBT={capCreerOT?(di)=>setBtModal({di}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
    {(tab===0||tab===MATERIAUX) && <Arbo key={tab} mode={tab===0?"arbo":"materiaux"} unit={unit} equipements={equipements} systemsList={visSystems} treeStruct={treeStruct}
      onAddEquip={!arboCreer?undefined:(system,subCode,subNom)=>setEquipModal({mode:"add",system,subCode,subNom,unit})}
      onOpenEquip={setEquipDetail}
@@ -898,7 +910,9 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
    {tab===3 && <div className="flex gap-2 mb-3" role="tablist" aria-label="Préventif" data-testid="prev-soustabs">
     {tabOk(3) && <button role="tab" aria-selected={sousOnglet==="plan"} onClick={()=>setPrevSub("plan")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="plan"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Planning Préventif</button>}
     {tabOk(2) && <button role="tab" aria-selected={sousOnglet==="ot"} onClick={()=>setPrevSub("ot")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="ot"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>OT préventifs</button>}
+    {voitSuivi && <button role="tab" aria-selected={sousOnglet==="suivi"} onClick={()=>setPrevSub("suivi")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="suivi"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Suivi des OT</button>}
    </div>}
+   {tab===3 && sousOnglet==="suivi" && <SuiviOT nature="preventif" unit={unit} planning={visPlanning.filter(p=>p.unit===unit)} bts={btsUnite} pieces={piecesU} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} peutJustifier={peutJustif}/>}
    {tab===3 && sousOnglet==="ot" && <BTPage bts={visBts.filter(estOTPreventif)} pieces={piecesU} titre="Ordres de travail préventifs" sousTitre="Générés depuis les plans préventifs ou créés par la Maintenance — cliquez sur une ligne pour saisir le compte-rendu puis clôturer" onNouveauBT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
    {tab===3 && sousOnglet==="plan" && <Planning planning={visPlanning} compteurs={visCompteurs} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} user={user} onSaveCompteur={saveCompteur} blocageCompteur={blocage.compteur} onSupprimerCompteur={supprimer.compteur} bts={visBts} systemsList={visSystems} unit={unit} onAdd={()=>setPlanModal({mode:"add"})} onEdit={(pl)=>setPlanModal({mode:"edit",item:pl})} onDeclencher={unSeul(declencherPlan)} onDeclencherLot={unSeul(declencherLot)} onOpenBT={(c)=>setBtDetail(c)}/>}
    {tab===4 && <Magasin unit={unit} pieces={piecesU} decharges={dechargesU} onNewAchat={(code)=>setAchatModal({prefill:code})} onNewDecharge={(code)=>setDechargeModal({prefill:code})} dss={dssU} bsList={bsU} brs={brsU} onNewDS={()=>setDsModal({})} onNewBR={()=>setBrModal(true)} onTraiterBS={traiterBS} onRetirerLigneDS={retirerLigneDS} onStatutDS={sa?(c,e,m)=>setDss(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onStatutBS={sa?(c,e,m)=>setBsList(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onGenererBS={unSeul(genererBS)} onAnnulerDS={(code)=>setMotifModal({ds:code})} onOpenPiece={setPieceModal} onAddPiece={(categorie)=>setPieceForm({mode:"add",categorie})} onEditPiece={(piece)=>setPieceForm({mode:"edit",piece})}/>}

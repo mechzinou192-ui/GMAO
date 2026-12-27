@@ -198,7 +198,7 @@ export function BTDetail({appareils,familles,onFamilles,bt,dsOuvertes=[],dsDeLOT
 
 /* Étape 1 — Génération de l'OT par la Maintenance (aucun compte-rendu : il sera saisi par un autre intervenant) */
 export function BTCreateForm({di,inter,equipements,pieces,onSubmit}){
- const [f,setF]=useState({di:di?di.code:null,eq:di?di.eq:"",nom:di?di.nom:"",type:di?typeLabel(di):"Préventive",consigne:di?di.designation:"",assignes:[],pieces:[],outillage:[],consommables:[],exc:false,motifExc:"",horaire:"Jour",consignation:"Non"});
+ const [f,setF]=useState({di:di?di.code:null,eq:di?di.eq:"",nom:di?di.nom:"",type:di?typeLabel(di):"Préventive",consigne:di?di.designation:"",assignes:[],pieces:[],outillage:[],consommables:[],exc:false,motifExc:"",horaire:"Jour",consignation:"Non",echeance:todayStr()});
  const [errExc,setErrExc]=useState("");
  const sys=systemeDe(f.eq,f.nom,equipements);
  return (<div>
@@ -208,6 +208,7 @@ export function BTCreateForm({di,inter,equipements,pieces,onSubmit}){
    <Field label="Type de maintenance"><Inp value={f.type} disabled className="opacity-60"/></Field></>
   : <Field label="Équipement"><EquipSelect equipements={equipements} value={f.eq} onPick={eq=>setF({...f,eq:eq?eq.code:"",nom:eq?eq.nom:""})}/></Field>}
   <Field label="Consigne / travaux à réaliser"><Inp value={f.consigne} onChange={e=>setF({...f,consigne:e.target.value})} placeholder="ex: Contrôler le palier moteur"/></Field>
+  <Field label="Date prévue de réalisation"><Inp type="date" value={f.echeance} onChange={e=>setF({...f,echeance:e.target.value})} data-testid="ot-date-prevue"/></Field>
   <HoraireConsignation v={f} onChange={o=>setF({...f,...o})}/>
   {f.consignation==="Oui" && <Field label="N° attestation de consignation (obligatoire avant de terminer l'OT)"><Inp value={f.numAttestation||""} onChange={e=>setF({...f,numAttestation:e.target.value})} data-testid="ot-num-attestation"/></Field>}
   <div className="text-xs text-slate-400 mb-1 mt-2">Intervenants assignés (plusieurs possibles) — {f.assignes.length} sélectionné(s)</div>

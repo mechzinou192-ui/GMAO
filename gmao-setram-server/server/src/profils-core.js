@@ -2,6 +2,7 @@ import { controleRapport } from './rapports-core.js';
 import { controleSdf } from './sdf-core.js';
 import { controleContrat } from './contrats-core.js';
 import { controleCahier } from './cahiers-core.js';
+import { controleJustif } from './justif-core.js';
 import { COLLECTIONS } from './rights-core.js';
 import { NIVEAU_PROFOND, cleNiveauProfondeur, profondeur } from './arbre-core.js';
 // Profils utilisateurs : logique PURE (sans base de données), partagée avec la démonstration en navigateur.
@@ -213,7 +214,7 @@ export const roleRapports = (user) => (estSuper(user) ? 'admin' : profilDe(user)
 export const VALIDABLES = {
   bts: [],
   equipements: [],
-  planning: ['dernier', 'date', 'valeurDernier', 'termine'],
+  planning: ['dernier', 'date', 'valeurDernier', 'termine', 'manquees', 'justifs'],
   arborescence: [],
 };
 const sans = (o, cles) => { const c = { ...(o || {}) }; for (const k of cles) delete c[k]; return c; };
@@ -232,6 +233,8 @@ export function controleProfil(user, collection, cur, next) {
   if (collection === 'contrats') { const m = controleContrat(cur, next); if (m) return m; }
   if (collection === 'cahiers') { const m = controleCahier(cur, next); if (m) return m; }
   if (!user || estSuper(user)) return null;
+  // justification des OT non réalisés : attente pièce = administrateur UO ; autres causes = chargé / responsable
+  { const m = controleJustif(profilDe(user), collection, cur, next); if (m) return m; }
   // organigramme : systèmes et profils réservés au super administrateur de la DG
   if (collection === 'systemes' || collection === 'profils') return 'Réservé au super administrateur (organigramme et systèmes).';
   if (collection === 'parametres_kpi') return 'Réservé au super administrateur (seuils des indicateurs et de l\'AMDEC).';

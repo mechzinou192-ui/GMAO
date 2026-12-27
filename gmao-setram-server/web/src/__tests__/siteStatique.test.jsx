@@ -1053,7 +1053,7 @@ describe('application complète en mode site statique', () => {
     expect(menu.some((t) => /Ordres de travail/.test(t))).toBe(false);
     onglet(/Préventif/);
     const onglets = [...(await screen.findByTestId('prev-soustabs')).querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(onglets).toEqual(['Planning Préventif', 'OT préventifs']);
+    expect(onglets).toEqual(['Planning Préventif', 'OT préventifs', 'Suivi des OT']);
     expect(screen.getByRole('tab', { name: 'Planning Préventif' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(screen.getByRole('tab', { name: 'OT préventifs' }));
     expect(screen.getByRole('tab', { name: 'OT préventifs' }).getAttribute('aria-selected')).toBe('true');
