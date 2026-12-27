@@ -136,6 +136,13 @@ export function normaliserProfil(d) {
   if (o.penalites !== true) delete o.penalites;
   return o;
 }
+// Profils de base à qui la validation des OT clôturés (et des justifications) ne peut pas être donnée : le serveur
+// leur refuse déjà ces écritures. Renvoie la raison, ou '' si la case est réglable.
+export const motifSansValidation = (p) => (p?.lectureSeule ? 'consultation seulement'
+  : p?.diSeulement ? 'DI seulement'
+    : p?.saisieSeule ? 'remplit les OT sans les clôturer'
+      : p?.valide ? 'validation DG des référentiels seulement' : '');
+
 export function definirProfilsPersonnalises(liste) {
   const l = (liste || []).filter((d) => d && d.nom);
   PERSONNALISES = Object.fromEntries(l.filter((d) => !PROFILS[d.nom]).map((d) => [String(d.nom).trim(), { ...normaliserProfil(d), personnalise: true }]));
@@ -149,6 +156,8 @@ export function definirProfilsPersonnalises(liste) {
     if (act) reglage.actions = act;
     if (d.supprimerRapports === true) reglage.supprimerRapports = true;
     if (d.penalites === true) reglage.penalites = true;
+    // validation des OT et des justifications : donnée ou retirée (false) à un profil de base
+    if (typeof d.valideOT === 'boolean' && d.valideOT !== !!PROFILS[d.nom].valideOT && !motifSansValidation(PROFILS[d.nom])) reglage.valideOT = d.valideOT;
     const vol = normaliserVolets(d.volets);
     if (vol) {
       const tous = [...new Set([...PROFILS[d.nom].volets, ...vol])].sort();
