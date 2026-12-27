@@ -7,7 +7,7 @@ import {frDate,todayStr} from "../lib/dates.js";
 import {aJustifierOT,datePrevue,dureeTxt,estNonRealise,lignesOT,moisBornes,tachesNonRealisees,topCauses,vuePeriode} from "../lib/suiviOT.js";
 import {estOTPreventif} from "../lib/preventif.js";
 import {previsionPieces} from "../lib/previsionPieces.js";
-import {BLOCAGES_PIECE,CAUSES,DELAI_JUSTIF_JOURS,libelleBlocage,libelleCause} from "../../../server/src/justif-core.js";
+import {BLOCAGES_PIECE,CAUSES,libelleBlocage,libelleCause} from "../../../server/src/justif-core.js";
 
 const champ="block mt-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100";
 const MOIS=["Janv","Févr","Mars","Avr","Mai","Juin","Juil","Août","Sept","Oct","Nov","Déc"];
@@ -85,7 +85,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const choisirMois=(m)=>{setMois(m); if(m){const [a,z]=moisBornes(m); setDu(a); setAu(z);}};
 
  const btnOT=(c)=>c?<Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={()=>onOpenBT(c)}>{c}</Btn>:"Sans OT";
- const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}</div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de moins de {DELAI_JUSTIF_JOURS} j)</div>:null}
+ const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}</div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de moins de {l.seuilJustif} j)</div>:null}
   {(aJustifierOT(l)||l.justif)&&<button type="button" className="text-sky-400 underline" onClick={()=>setAJustifier(l)}>{l.justif?"Modifier":"Justifier"}</button>}</div>;
  const COLS=[{h:"N° OT",v:l=>l.ot||"Sans OT",r:l=>btnOT(l.ot)},{h:dateRef,v:l=>d(l.echeance)},{h:dateFait,v:l=>d(l.faitLe)},{h:"Retard",v:l=>dureeTxt(l.retard)},
   {h:"Statut",v:l=>statutTxt(l.statut),r:l=><span className={"font-semibold "+couleur(l.statut)}>{statutTxt(l.statut)}</span>},{h:"Système",v:l=>sysDe(l.eq)},{h:"Équipement",v:l=>l.eq,r:l=><div>{l.eq}<div className="text-slate-400">{l.nom}</div></div>},

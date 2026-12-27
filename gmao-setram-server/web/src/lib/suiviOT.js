@@ -3,7 +3,7 @@ import {fmtD,parseD,todayStr} from "./dates.js";
 import {estOTPreventif,planAbsorbant,tRegul,tRes} from "./preventif.js";
 import {isCompteurPlan} from "./compteurs.js";
 import {visitesSautees} from "./suiviPreventif.js";
-import {DELAI_JUSTIF_JOURS,libelleBlocage,libelleCause} from "../../../server/src/justif-core.js";
+import {DELAI_AFFICHAGE_CORRECTIF_JOURS,DELAI_JUSTIF_CORRECTIF_JOURS,DELAI_JUSTIF_JOURS,libelleBlocage,libelleCause} from "../../../server/src/justif-core.js";
 
 const jours=(a,b)=>Math.round((parseD(b)-parseD(a))/86400000);
 export const datePrevue=(b)=>String(b.echeance||b.dateGeneration||"").slice(0,10);
@@ -18,6 +18,8 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
   if(prev?ech>=aujourdhui:ech>aujourdhui) return {retard:0,statut:"À venir"};
   return {retard,statut:retard>tolerance?(attente?"Non réalisé — attente pièce":"Non réalisé — autre cause"):"En cours (dans la tolérance)"};
  };
+ // seuils (en jours) : affichage des rattrapés, affichage des retards encore ouverts, justification
+ const seuils={seuilRattrape:prev?DELAI_JUSTIF_JOURS:DELAI_AFFICHAGE_CORRECTIF_JOURS,seuilRetard:prev?0:DELAI_AFFICHAGE_CORRECTIF_JOURS,seuilJustif:prev?DELAI_JUSTIF_JOURS:DELAI_JUSTIF_CORRECTIF_JOURS};
  for(const b of bts){
   if(estOTPreventif(b)!==prev||b.etat==="Annulé") continue;
   const p=plans.get(b.plan);
@@ -27,10 +29,10 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
   const fait=prev?cloture:b.etat==="En attente pièce"?"":String(b.dateIntervention||"").slice(0,10)||cloture;
   const s=statutDe(ech,fait,b.etat==="En attente pièce"||b.justif?.categorie==="piece");
   out.push({cle:"OT|"+b.code,ot:b.code,plan:b.plan||"",eq:b.eq,nom:b.nom,assigne:b.assigne||"",echeance:ech,faitLe:fait,etatOT:b.etat,justif:b.justif||null,
-   attentePiece:b.etat==="En attente pièce",taches:b.taches||[],periode:p?p.periode:"",...s});
+   attentePiece:b.etat==="En attente pièce",taches:b.taches||[],periode:p?p.periode:"",...seuils,...s});
  }
  if(prev) for(const p of planning){
-  const visite=(d,cle)=>{const j=(p.justifs||{})[d]||null; out.push({cle,ot:"",plan:p.code,eq:p.eq,nom:p.nom,assigne:(p.assignes||[]).join(", "),echeance:d,faitLe:"",etatOT:"Sans OT",justif:j,attentePiece:false,taches:[],periode:isCompteurPlan(p)?"Compteur":p.periode,...statutDe(d,"",j?.categorie==="piece")});};
+  const visite=(d,cle)=>{const j=(p.justifs||{})[d]||null; out.push({cle,ot:"",plan:p.code,eq:p.eq,nom:p.nom,assigne:(p.assignes||[]).join(", "),echeance:d,faitLe:"",etatOT:"Sans OT",justif:j,attentePiece:false,taches:[],periode:isCompteurPlan(p)?"Compteur":p.periode,...seuils,...statutDe(d,"",j?.categorie==="piece")});};
   for(const m of p.manquees||[]) visite(m.date,"M|"+p.code+"|"+m.date);
   if(p.termine||!p.date) continue;
   if(!bts.some(b=>b.plan===p.code&&b.etat!=="Clôturé"&&b.etat!=="Annulé")&&!planAbsorbant(p,planning)) visite(p.date,"P|"+p.code+"|"+p.date);
@@ -41,19 +43,21 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
 
 export const estNonRealise=(l)=>l.statut.startsWith("Non réalisé");
 // justification demandée seulement à partir de ce délai de retard (OT rattrapé ou encore ouvert)
-export const aJustifierOT=(l)=>l.retard>=DELAI_JUSTIF_JOURS;
+export const aJustifierOT=(l)=>l.retard>=l.seuilJustif;
 const dans=(d,du,au)=>!!d&&(!du||d>=du)&&(!au||d<=au);
 
 // Vue d'une période : les visites prévues, les récupérations faites dans la période, et le bilan.
 export function vuePeriode(lignes,{du="",au="",aujourdhui=todayStr()}={}){
  const prevues=lignes.filter(l=>dans(l.echeance,du,au)&&l.statut!=="À venir");
  // récupérés : clôturés pendant la période, même si leur date prévue est antérieure
- const recuperes=lignes.filter(l=>l.statut==="Rattrapé"&&dans(l.faitLe,du,au));
+ const rattrape=(l)=>l.statut==="Rattrapé"&&l.retard>=l.seuilRattrape;
+ const recuperes=lignes.filter(l=>rattrape(l)&&dans(l.faitLe,du,au));
  // prévus (ou créés) dans la période mais rattrapés en dehors
- const rattrapesHors=prevues.filter(l=>l.statut==="Rattrapé"&&!dans(l.faitLe,du,au));
- const piece=prevues.filter(l=>l.statut==="Non réalisé — attente pièce"), autre=prevues.filter(l=>l.statut==="Non réalisé — autre cause");
+ const rattrapesHors=prevues.filter(l=>rattrape(l)&&!dans(l.faitLe,du,au));
+ const ouverts=(st)=>prevues.filter(l=>l.statut===st&&l.retard>=l.seuilRetard);
+ const piece=ouverts("Non réalisé — attente pièce"), autre=ouverts("Non réalisé — autre cause");
  const aTemps=prevues.filter(l=>l.statut==="Réalisé à la date").length;
- return {prevues,recuperes,rattrapesHors,piece,autre,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(l=>l.statut==="Rattrapé").length,
+ return {prevues,recuperes,rattrapesHors,piece,autre,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(rattrape).length,
   nonRealises:piece.length+autre.length,piece:piece.length,autre:autre.length,
   tauxPiece:prevues.length?Math.round(piece.length/prevues.length*1000)/10:null,
   tauxRealisation:prevues.length?Math.round(prevues.filter(l=>l.faitLe).length/prevues.length*100):null,

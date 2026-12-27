@@ -5,7 +5,9 @@ export const CAUSES = {
   autre: ['Manque d\'effectif', 'Absence ou congé', 'Équipement non disponible (exploitation)', 'Consignation non accordée', 'Priorité à une intervention corrective', 'Outillage non disponible', 'Sous-traitant', 'Conditions météo', 'Oubli de planification', 'Autre'],
 };
 // La personne qui justifie a ce nombre de jours « dans sa main » : la justification est demandée à partir de ce retard.
-export const DELAI_JUSTIF_JOURS = 7;
+export const DELAI_JUSTIF_JOURS = 7;           // préventif : affiché en rattrapé et justifié à partir de 7 jours
+export const DELAI_AFFICHAGE_CORRECTIF_JOURS = 2; // correctif : affiché à partir de 48 h
+export const DELAI_JUSTIF_CORRECTIF_JOURS = 3;    // correctif : justifié à partir de 72 h
 // « Autre » doit toujours être précisé (cause, ou lieu du blocage).
 const avecPrecision = (v, p) => (v === 'Autre' && String(p || '').trim() ? 'Autre : ' + String(p).trim() : v || '');
 export const libelleCause = (j) => avecPrecision(j?.cause, j?.causeAutre);

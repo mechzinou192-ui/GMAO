@@ -57,10 +57,10 @@ describe("droits de justification (serveur)",()=>{
 
 describe("délai de 7 jours et « Autre »",()=>{
  const rendre=(echeance,cloture)=>render(<SuiviOT nature="correctif" unit="Alger" bts={[ot("K","Clôturé",echeance,{type:"Corrective",plan:"",dateCloture:cloture,dateGeneration:echeance})]} dis={[{code:"DI-1",eq:plan.eq,typeMaintenance:"Corrective",dateCreation:echeance+" 08:00",etat:"Traité"}]} onOpenBT={()=>{}} onJustifier={()=>{}} peutJustifier={()=>true}/>);
- it("ne demande rien à 6 jours, demande à 7 jours",()=>{
-  const a=rendre("2020-01-01","2020-01-07"); fireEvent.click(screen.getByText("Tout"));
+ it("correctif : ne demande rien à 2 jours, demande à 3 jours",()=>{
+  const a=rendre("2020-01-01","2020-01-03"); fireEvent.click(screen.getByText("Tout"));
   expect(screen.queryByText("Justifier")).toBeNull(); a.unmount();
-  rendre("2020-01-01","2020-01-08"); fireEvent.click(screen.getByText("Tout"));
+  rendre("2020-01-01","2020-01-04"); fireEvent.click(screen.getByText("Tout"));
   expect(screen.getByText("Justifier")).toBeTruthy();
   expect(screen.getByText("OT générés")).toBeTruthy(); expect(screen.getByText("DI créées")).toBeTruthy();
   expect(screen.queryByRole("tab",{name:"Tâches non réalisées"})).toBeNull();
@@ -91,6 +91,18 @@ describe("rattrapés hors période",()=>{
   const v=vuePeriode(l,{du:"2026-03-01",au:"2026-03-31",aujourdhui:"2026-05-01"});
   expect(v.rattrapesHors.map(x=>x.ot)).toEqual(["H"]);
   expect(v.recuperes.map(x=>x.ot)).toEqual(["I"]);
+ });
+});
+
+describe("seuils d'affichage des rattrapés",()=>{
+ const rattrapes=(nature,jours)=>{
+  const fin="2026-03-"+String(1+jours).padStart(2,"0");
+  const plus=nature==="correctif"?{type:"Corrective",plan:"",dateGeneration:"2026-03-01"}:{};
+  return vuePeriode(lignesOT({nature,aujourdhui:"2026-04-01",bts:[ot("R","Clôturé","2026-03-01",{dateCloture:fin,...plus})]}),{du:"2026-03-01",au:"2026-03-31",aujourdhui:"2026-04-01"}).recuperes.length;
+ };
+ it("préventif à partir de 7 jours, correctif à partir de 2 jours",()=>{
+  expect([rattrapes("preventif",6),rattrapes("preventif",7)]).toEqual([0,1]);
+  expect([rattrapes("correctif",1),rattrapes("correctif",2)]).toEqual([0,1]);
  });
 });
 
