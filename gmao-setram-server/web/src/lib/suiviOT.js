@@ -49,9 +49,11 @@ export function vuePeriode(lignes,{du="",au="",aujourdhui=todayStr()}={}){
  const prevues=lignes.filter(l=>dans(l.echeance,du,au)&&l.statut!=="À venir");
  // récupérés : clôturés pendant la période, même si leur date prévue est antérieure
  const recuperes=lignes.filter(l=>l.statut==="Rattrapé"&&dans(l.faitLe,du,au));
+ // prévus (ou créés) dans la période mais rattrapés en dehors
+ const rattrapesHors=prevues.filter(l=>l.statut==="Rattrapé"&&!dans(l.faitLe,du,au));
  const piece=prevues.filter(l=>l.statut==="Non réalisé — attente pièce"), autre=prevues.filter(l=>l.statut==="Non réalisé — autre cause");
  const aTemps=prevues.filter(l=>l.statut==="Réalisé à la date").length;
- return {prevues,recuperes,piece,autre,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(l=>l.statut==="Rattrapé").length,
+ return {prevues,recuperes,rattrapesHors,piece,autre,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(l=>l.statut==="Rattrapé").length,
   nonRealises:piece.length+autre.length,piece:piece.length,autre:autre.length,
   tauxPiece:prevues.length?Math.round(piece.length/prevues.length*1000)/10:null,
   tauxRealisation:prevues.length?Math.round(prevues.filter(l=>l.faitLe).length/prevues.length*100):null,

@@ -85,6 +85,15 @@ describe("retard correctif",()=>{
  });
 });
 
+describe("rattrapés hors période",()=>{
+ it("liste les OT de la période rattrapés après sa fin",()=>{
+  const l=lignesOT({aujourdhui:"2026-05-01",bts:[ot("H","Clôturé","2026-03-10",{dateCloture:"2026-04-05 10:00"}),ot("I","Clôturé","2026-03-10",{dateCloture:"2026-03-20 10:00"})]});
+  const v=vuePeriode(l,{du:"2026-03-01",au:"2026-03-31",aujourdhui:"2026-05-01"});
+  expect(v.rattrapesHors.map(x=>x.ot)).toEqual(["H"]);
+  expect(v.recuperes.map(x=>x.ot)).toEqual(["I"]);
+ });
+});
+
 describe("prévision des pièces",()=>{
  it("utilise la consommation réelle et signale les écarts",()=>{
   const p={...plan,date:"2027-01-15",piecesPrevues:[{code:"F",qte:1}]};

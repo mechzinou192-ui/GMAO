@@ -102,7 +102,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
   const f=(nom,id,liste)=>({nom,titre:nom+" — "+unit+" — "+periode,colonnes:cols,lignes:(affichees.current[id]||liste).map(l=>[l.ot,l.plan,l.echeance,l.faitLe,l.retard,statutTxt(l.statut),l.eq,l.nom,l.assigne,libelleCause(l.justif),libelleBlocage(l.justif),l.justif?.com||"",l.justif?.par||""])});
   return exporterXlsx({fichier:"Suivi_OT_"+(prev?"preventifs":"correctifs"),feuilles:[
    {nom:"Bilan",titre:"Bilan — "+unit+" — "+periode,colonnes:[{h:"Indicateur",max:50},{h:"Valeur",t:"num"}],lignes:[...(prev?[["OT planifiés",b.planifies]]:[["OT générés",otGeneres],["DI créées",diCreees]]),[prev?"Réalisés à la date":"Réalisés sans retard",b.aTemps],[prev?"Rattrapés (parmi les planifiés)":"Rattrapés (parmi les prévus)",b.recuperesPrevus],[statutTxt("Non réalisé")+" — attente pièce",b.piece],[statutTxt("Non réalisé")+" — autre cause",b.autre],["Taux d'indisponibilité des pièces (%)",b.tauxPiece??""],["Non justifiés",b.sansJustif]]},
-   f("Tous les OT","visites",v.prevues),f("Attente pièce","piece",v.piece),f("Autres causes","autre",v.autre),f("Rattrapés","recuperes",v.recuperes),
+   f("Tous les OT","visites",v.prevues),f("Attente pièce","piece",v.piece),f("Autres causes","autre",v.autre),f("Rattrapés","recuperes",v.recuperes),f("Rattrapés hors période","hors",v.rattrapesHors),
    ...(prev?[{nom:"Tâches non réalisées",titre:"Tâches non réalisées — "+periode,colonnes:[{h:"N° OT"},{h:"Prévu le",t:"date"},{h:"Équipement"},{h:"Tâche",max:50},{h:"Justification",max:60},{h:"Rattrapage",max:50}],lignes:(affichees.current.taches||taches).map(t=>[t.ot,t.echeance,t.eq,t.tache,t.justif,t.regul])}]:[]),
    {nom:"Top causes",titre:"Top causes — "+periode,colonnes:[{h:"Cause",max:60},{h:"Nombre",t:"num"},{h:"Part (%)",t:"num"}],lignes:(affichees.current.causes||causes).map(c=>[c.cause,c.n,c.part])}]});
  };
@@ -130,7 +130,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
   <SubTabs value={vue} onChange={setVue} items={onglets}/>
   {vue==="visites"&&table("visites",prev?"OT prévus dans la période":"OT créés dans la période",v.prevues)}
   {vue==="nonfaits"&&<>{table("piece","En attente de pièce — justifiés par l'administrateur UO",v.piece)}{table("autre","Autres causes — justifiés par le chargé",v.autre)}</>}
-  {vue==="recuperes"&&table("recuperes","Réalisés en retard, rattrapés dans la période",v.recuperes)}
+  {vue==="recuperes"&&<>{table("recuperes","Réalisés en retard, rattrapés dans la période",v.recuperes)}{table("hors","Réalisés en retard, rattrapés hors période",v.rattrapesHors)}</>}
   {vue==="taches"&&<Table key="taches" id="taches" titre="Tâches non réalisées" colonnes={COLS_TACHES} lignes={taches} cle={t=>t.cle} verte={t=>t.recupere} garder={affichees}/>}
   {vue==="causes"&&<Table key="causes" id="causes" titre={prev?"Top causes de non-réalisation":"Top causes de retard"} colonnes={COLS_CAUSES} lignes={causes} cle={c=>c.cause} garder={affichees}/>}
   {prevision&&<>
