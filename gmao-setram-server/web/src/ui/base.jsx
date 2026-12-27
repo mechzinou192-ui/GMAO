@@ -60,8 +60,7 @@ export function MultiInter({inter,value,onChange,sys,date,extraDates}){
 }
 export const ProgressBar=({pct})=>(<div className="flex items-center gap-2 min-w-[110px]"><div className="flex-1 bg-slate-700 rounded-full h-2 overflow-hidden"><div className={"h-2 rounded-full "+(pct>=100?"bg-emerald-500":"bg-amber-500")} style={{width:pct+"%"}}></div></div><span className="text-xs text-slate-300 w-9 text-right">{pct}%</span></div>);
 export const KPI=({items})=>(<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
- {items.map(([l,v,c,clic])=>{const carte=<Card key={l} cls={"kpi-tile "+c}><div className="kpi-label text-xs text-slate-400">{l}</div><div className={"kpi-value text-2xl font-bold "+c}>{v}</div></Card>;
-  return clic?<button type="button" key={l} onClick={clic} title="Voir les OT" className="text-left grid cursor-pointer">{carte}</button>:carte;})}
+ {items.map(([l,v,c])=><Card key={l} cls={"kpi-tile "+c}><div className="kpi-label text-xs text-slate-400">{l}</div><div className={"kpi-value text-2xl font-bold "+c}>{v}</div></Card>)}
 </div>);
 export const Segment=({value,options,onChange})=><div className="flex gap-1 mt-1">{options.map(o=><button type="button" key={o} onClick={()=>onChange(o)} className={"px-3 py-1.5 rounded-lg text-sm border "+(value===o?"bg-sky-600 border-sky-500 text-white":"bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700")}>{o==="Jour"?"☀️ Jour":o==="Nuit"?"🌙 Nuit":o}</button>)}</div>;
 export const HoraireConsignation=({v,onChange})=><div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
