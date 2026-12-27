@@ -106,6 +106,15 @@ describe("seuils d'affichage des rattrapés",()=>{
  });
 });
 
+describe("décompte sans OT oublié",()=>{
+ it("échéance + en cours + rattrapés + retard = total",()=>{
+  const c=(code,etat,cree,fin)=>ot(code,etat,cree,{type:"Corrective",plan:"",dateGeneration:cree,...(fin?{dateCloture:fin}:{})});
+  const l=lignesOT({nature:"correctif",aujourdhui:"2026-03-20",bts:[c("A","Clôturé","2026-03-01","2026-03-02"),c("B","En cours","2026-03-19"),c("C","Clôturé","2026-03-01","2026-03-05"),c("D","En cours","2026-03-01")]});
+  const v=vuePeriode(l,{du:"2026-03-01",au:"2026-03-31",aujourdhui:"2026-03-20"});
+  expect([v.bilan.aTemps,v.bilan.enCours,v.recuperes.length,v.bilan.nonRealises]).toEqual([1,1,1,1]);
+ });
+});
+
 describe("prévision des pièces",()=>{
  it("utilise la consommation réelle et signale les écarts",()=>{
   const p={...plan,date:"2027-01-15",piecesPrevues:[{code:"F",qte:1}]};

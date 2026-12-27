@@ -12,7 +12,7 @@ import {BLOCAGES_PIECE,CAUSES,libelleBlocage,libelleCause} from "../../../server
 const champ="block mt-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100";
 const MOIS=["Janv","Févr","Mars","Avr","Mai","Juin","Juil","Août","Sept","Oct","Nov","Déc"];
 const d=(x)=>x?frDate(x):"";
-const couleur=(s)=>s==="Rattrapé"?"text-emerald-400":s==="Réalisé à la date"?"text-sky-400":s.startsWith("Non")?"text-rose-400":"text-amber-400";
+const couleur=(s)=>s==="Rattrapé"?"text-emerald-400":s==="Réalisé dans l'échéance"?"text-sky-400":s.startsWith("Non")?"text-rose-400":"text-amber-400";
 const justifTxt=(j)=>j?libelleCause(j)+(j.blocage?" — blocage : "+libelleBlocage(j):"")+" — "+j.com+" ("+j.par+", "+d(j.le.slice(0,10))+")":"";
 
 // Tableau avec filtre et tri sur chaque en-tête, comme ailleurs dans l'application. `colonnes` : {h, v: valeur filtrée, r: affichage}.
@@ -76,7 +76,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const dansPeriode=(x)=>{const j=String(x||"").slice(0,10); return !!j&&(!du||j>=du)&&(!au||j<=au);};
  const otGeneres=bts.filter(x=>!estOTPreventif(x)&&x.etat!=="Annulé"&&dansPeriode(x.dateGeneration||datePrevue(x))&&passe({...x,ot:x.code})).length;
  const diCreees=dis.filter(x=>x.typeMaintenance!=="Préventive"&&!String(x.etat||"").startsWith("Annul")&&dansPeriode(x.dateCreation)&&passe({eq:x.eq,nom:x.nom,assigne:x.demandeur,ot:x.code})).length;
- const statutTxt=(s)=>prev?s:s.replace("Non réalisé","En retard").replace("Réalisé à la date","Réalisé sans retard");
+ const statutTxt=(s)=>prev?s:s.replace("Non réalisé","En retard");
  const dateRef=prev?"Prévu le":"Créé le", dateFait=prev?"Réalisé le":"Intervention le";
  const taches=tachesNonRealisees(v.prevues);
  const causes=topCauses(v.prevues.filter(l=>l.justif||aJustifierOT(l)));
@@ -101,7 +101,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
   const cols=[{h:"N° OT"},{h:"Plan"},{h:dateRef,t:"date"},{h:dateFait,t:"date"},{h:"Jours de retard",t:"num"},{h:"Statut"},{h:"Code équipement"},{h:"Équipement"},{h:"Assigné"},{h:"Cause"},{h:"Lieu du blocage"},{h:"Justification",max:60},{h:"Justifié par"}];
   const f=(nom,id,liste)=>({nom,titre:nom+" — "+unit+" — "+periode,colonnes:cols,lignes:(affichees.current[id]||liste).map(l=>[l.ot,l.plan,l.echeance,l.faitLe,l.retard,statutTxt(l.statut),l.eq,l.nom,l.assigne,libelleCause(l.justif),libelleBlocage(l.justif),l.justif?.com||"",l.justif?.par||""])});
   return exporterXlsx({fichier:"Suivi_OT_"+(prev?"preventifs":"correctifs"),feuilles:[
-   {nom:"Bilan",titre:"Bilan — "+unit+" — "+periode,colonnes:[{h:"Indicateur",max:50},{h:"Valeur",t:"num"}],lignes:[...(prev?[["OT planifiés",b.planifies]]:[["OT générés",otGeneres],["DI créées",diCreees]]),[prev?"Réalisés à la date":"Réalisés sans retard",b.aTemps],[prev?"Rattrapés (parmi les planifiés)":"Rattrapés (parmi les prévus)",b.recuperesPrevus],[statutTxt("Non réalisé")+" — attente pièce",b.piece],[statutTxt("Non réalisé")+" — autre cause",b.autre],["Taux d'indisponibilité des pièces (%)",b.tauxPiece??""],["Non justifiés",b.sansJustif]]},
+   {nom:"Bilan",titre:"Bilan — "+unit+" — "+periode,colonnes:[{h:"Indicateur",max:50},{h:"Valeur",t:"num"}],lignes:[...(prev?[["OT planifiés",b.planifies]]:[["OT générés",otGeneres],["DI créées",diCreees]]),["Réalisés dans l'échéance",b.aTemps],["En cours",b.enCours],[prev?"Rattrapés (parmi les planifiés)":"Rattrapés (parmi les prévus)",b.recuperesPrevus],[statutTxt("Non réalisé")+" — attente pièce",b.piece],[statutTxt("Non réalisé")+" — autre cause",b.autre],["Taux d'indisponibilité des pièces (%)",b.tauxPiece??""],["Non justifiés",b.sansJustif]]},
    f("Tous les OT","visites",v.prevues),f("Attente pièce","piece",v.piece),f("Autres causes","autre",v.autre),f("Rattrapés","recuperes",v.recuperes),f("Rattrapés hors période","hors",v.rattrapesHors),
    ...(prev?[{nom:"Tâches non réalisées",titre:"Tâches non réalisées — "+periode,colonnes:[{h:"N° OT"},{h:"Prévu le",t:"date"},{h:"Équipement"},{h:"Tâche",max:50},{h:"Justification",max:60},{h:"Rattrapage",max:50}],lignes:(affichees.current.taches||taches).map(t=>[t.ot,t.echeance,t.eq,t.tache,t.justif,t.regul])}]:[]),
    {nom:"Top causes",titre:"Top causes — "+periode,colonnes:[{h:"Cause",max:60},{h:"Nombre",t:"num"},{h:"Part (%)",t:"num"}],lignes:(affichees.current.causes||causes).map(c=>[c.cause,c.n,c.part])}]});
@@ -124,7 +124,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
    <label className="text-xs text-slate-400">Tolérance<select value={tolerance} onChange={e=>setTolerance(Number(e.target.value))} className={champ}>{[0,1,3,7,15].map(n=><option key={n} value={n}>{n} j</option>)}</select></label>
    <ExportBtn onClick={exporter}/>
   </div></Card>
-  <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),[prev?"Réalisés à la date":"Réalisés sans retard",b.aTemps,"text-sky-400"],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400"],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400"],
+  <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),["Réalisés dans l'échéance",b.aTemps,"text-sky-400"],["En cours",b.enCours,"text-slate-300"],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400"],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400"],
    ["Dont attente pièce",b.piece,"text-amber-400"],["Indisponibilité pièces",b.tauxPiece===null?"—":b.tauxPiece+" %","text-amber-400"],["Non justifiés",b.sansJustif,"text-rose-400"]]}/>
   {anciens>0&&<div className="text-sm text-amber-400">⚠ {anciens} OT {prev?"non réalisé(s)":"en retard"} avant le {d(du)} : cliquez sur « Tout » pour les voir.</div>}
   <SubTabs value={vue} onChange={setVue} items={onglets}/>

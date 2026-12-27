@@ -14,9 +14,9 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
  const prev=nature==="preventif", plans=new Map(planning.map(p=>[p.code,p])), out=[];
  const statutDe=(ech,fait,attente)=>{
   const retard=ech?Math.max(0,jours(ech,fait||aujourdhui)):0;
-  if(fait) return {retard,statut:retard>tolerance?"Rattrapé":"Réalisé à la date"};
+  if(fait) return {retard,statut:retard>Math.max(tolerance,seuils.seuilRattrape-1)?"Rattrapé":"Réalisé dans l'échéance"};
   if(prev?ech>=aujourdhui:ech>aujourdhui) return {retard:0,statut:"À venir"};
-  return {retard,statut:retard>tolerance?(attente?"Non réalisé — attente pièce":"Non réalisé — autre cause"):"En cours (dans la tolérance)"};
+  return {retard,statut:retard>Math.max(tolerance,seuils.seuilRetard-1)?(attente?"Non réalisé — attente pièce":"Non réalisé — autre cause"):"En cours (dans la tolérance)"};
  };
  // seuils (en jours) : affichage des rattrapés, affichage des retards encore ouverts, justification
  const seuils={seuilRattrape:prev?DELAI_JUSTIF_JOURS:DELAI_AFFICHAGE_CORRECTIF_JOURS,seuilRetard:prev?0:DELAI_AFFICHAGE_CORRECTIF_JOURS,seuilJustif:prev?DELAI_JUSTIF_JOURS:DELAI_JUSTIF_CORRECTIF_JOURS};
@@ -56,8 +56,8 @@ export function vuePeriode(lignes,{du="",au="",aujourdhui=todayStr()}={}){
  const rattrapesHors=prevues.filter(l=>rattrape(l)&&!dans(l.faitLe,du,au));
  const ouverts=(st)=>prevues.filter(l=>l.statut===st&&l.retard>=l.seuilRetard);
  const piece=ouverts("Non réalisé — attente pièce"), autre=ouverts("Non réalisé — autre cause");
- const aTemps=prevues.filter(l=>l.statut==="Réalisé à la date").length;
- return {prevues,recuperes,rattrapesHors,piece,autre,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(rattrape).length,
+ const aTemps=prevues.filter(l=>l.statut==="Réalisé dans l'échéance").length;
+ return {prevues,recuperes,rattrapesHors,piece,autre,bilan:{planifies:prevues.length,aTemps,enCours:prevues.filter(l=>l.statut==="En cours (dans la tolérance)").length,recuperesPrevus:prevues.filter(rattrape).length,
   nonRealises:piece.length+autre.length,piece:piece.length,autre:autre.length,
   tauxPiece:prevues.length?Math.round(piece.length/prevues.length*1000)/10:null,
   tauxRealisation:prevues.length?Math.round(prevues.filter(l=>l.faitLe).length/prevues.length*100):null,
