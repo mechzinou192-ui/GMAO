@@ -15,12 +15,16 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
  const statutDe=(ech,fait,attente)=>{
   const retard=ech?Math.max(0,jours(ech,fait||aujourdhui)):0;
   if(fait) return {retard,statut:retard>tolerance?"Rattrapé":"Réalisé à la date"};
-  if(ech>=aujourdhui) return {retard:0,statut:"À venir"};
+  if(prev?ech>=aujourdhui:ech>aujourdhui) return {retard:0,statut:"À venir"};
   return {retard,statut:retard>tolerance?(attente?"Non réalisé — attente pièce":"Non réalisé — autre cause"):"En cours (dans la tolérance)"};
  };
  for(const b of bts){
   if(estOTPreventif(b)!==prev||b.etat==="Annulé") continue;
-  const p=plans.get(b.plan), ech=datePrevue(b), fait=b.etat==="Clôturé"?String(b.dateCloture||"").slice(0,10):"";
+  const p=plans.get(b.plan);
+  // correctif (rien n'est planifié) : retard entre la création du BT et la date d'intervention ; en attente pièce, il court toujours
+  const ech=prev?datePrevue(b):String(b.dateGeneration||b.echeance||"").slice(0,10);
+  const cloture=b.etat==="Clôturé"?String(b.dateCloture||"").slice(0,10):"";
+  const fait=prev?cloture:b.etat==="En attente pièce"?"":String(b.dateIntervention||"").slice(0,10)||cloture;
   const s=statutDe(ech,fait,b.etat==="En attente pièce"||b.justif?.categorie==="piece");
   out.push({cle:"OT|"+b.code,ot:b.code,plan:b.plan||"",eq:b.eq,nom:b.nom,assigne:b.assigne||"",echeance:ech,faitLe:fait,etatOT:b.etat,justif:b.justif||null,
    attentePiece:b.etat==="En attente pièce",taches:b.taches||[],periode:p?p.periode:"",...s});
@@ -36,8 +40,8 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
 }
 
 export const estNonRealise=(l)=>l.statut.startsWith("Non réalisé");
-// justification demandée seulement quand le retard dépasse le délai (OT rattrapé ou encore ouvert)
-export const aJustifierOT=(l)=>l.retard>DELAI_JUSTIF_JOURS;
+// justification demandée seulement à partir de ce délai de retard (OT rattrapé ou encore ouvert)
+export const aJustifierOT=(l)=>l.retard>=DELAI_JUSTIF_JOURS;
 const dans=(d,du,au)=>!!d&&(!du||d>=du)&&(!au||d<=au);
 
 // Vue d'une période : les visites prévues, les récupérations faites dans la période, et le bilan.

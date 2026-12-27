@@ -4,7 +4,7 @@ export const CAUSES = {
   piece: ['Demande non encore transmise', 'Consultation / commande en cours', 'Livraison en attente', 'Pièce introuvable ou obsolète', 'Budget ou validation en attente', 'Autre'],
   autre: ['Manque d\'effectif', 'Absence ou congé', 'Équipement non disponible (exploitation)', 'Consignation non accordée', 'Priorité à une intervention corrective', 'Outillage non disponible', 'Sous-traitant', 'Conditions météo', 'Oubli de planification', 'Autre'],
 };
-// La personne qui justifie a ce nombre de jours « dans sa main » : la justification n'est demandée qu'au-delà.
+// La personne qui justifie a ce nombre de jours « dans sa main » : la justification est demandée à partir de ce retard.
 export const DELAI_JUSTIF_JOURS = 7;
 // « Autre » doit toujours être précisé (cause, ou lieu du blocage).
 const avecPrecision = (v, p) => (v === 'Autre' && String(p || '').trim() ? 'Autre : ' + String(p).trim() : v || '');

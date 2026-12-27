@@ -28,14 +28,14 @@ function Table({id,titre,colonnes,lignes,cle,verte,garder}){
   </table></div></Card>);
 }
 
-function Justifier({ligne,onFermer,onEnregistrer,peut}){
+function Justifier({ligne,onFermer,onEnregistrer,peut,libDate="prévu le"}){
  const categorie=ligne.attentePiece||ligne.justif?.categorie==="piece"?"piece":"autre";
  const j=ligne.justif||{};
  const [f,setF]=useState({cause:j.cause||"",causeAutre:j.causeAutre||"",blocage:j.blocage||"",blocageAutre:j.blocageAutre||"",com:j.com||""});
  const complet=f.cause&&f.com.trim()&&(f.cause!=="Autre"||f.causeAutre.trim())&&(categorie!=="piece"||(f.blocage&&(f.blocage!=="Autre"||f.blocageAutre.trim())));
  const precision=(cle,label)=><Field label={label}><input aria-label={label} value={f[cle]} onChange={e=>setF({...f,[cle]:e.target.value})} className={champ+" w-full"}/></Field>;
  return (<Modal title={"Justification — "+(ligne.ot||ligne.plan+" du "+d(ligne.echeance))} onClose={onFermer}>
-  <div className="text-xs text-slate-400 mb-2">{ligne.eq} — {ligne.nom} · prévu le {d(ligne.echeance)}</div>
+  <div className="text-xs text-slate-400 mb-2">{ligne.eq} — {ligne.nom} · {libDate} {d(ligne.echeance)}</div>
   {!peut(categorie)?<div className="text-sm text-amber-400">{categorie==="piece"?"Attente de pièce : cette justification est réservée à l'administrateur UO.":"Cette justification est réservée au chargé ou au responsable du système."}</div>:<>
    {categorie==="piece"&&<Field label="Où est le blocage ?"><select aria-label="Lieu du blocage" value={f.blocage} onChange={e=>setF({...f,blocage:e.target.value})} className={champ+" w-full"}><option value="">— Choisir —</option>{BLOCAGES_PIECE.map(x=><option key={x}>{x}</option>)}</select></Field>}
    {categorie==="piece"&&f.blocage==="Autre"&&precision("blocageAutre","Précisez le lieu du blocage (obligatoire)")}
@@ -76,7 +76,8 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const dansPeriode=(x)=>{const j=String(x||"").slice(0,10); return !!j&&(!du||j>=du)&&(!au||j<=au);};
  const otGeneres=bts.filter(x=>!estOTPreventif(x)&&x.etat!=="Annulé"&&dansPeriode(x.dateGeneration||datePrevue(x))&&passe({...x,ot:x.code})).length;
  const diCreees=dis.filter(x=>x.typeMaintenance!=="Préventive"&&!String(x.etat||"").startsWith("Annul")&&dansPeriode(x.dateCreation)&&passe({eq:x.eq,nom:x.nom,assigne:x.demandeur,ot:x.code})).length;
- const statutTxt=(s)=>prev?s:s.replace("Non réalisé","En retard");
+ const statutTxt=(s)=>prev?s:s.replace("Non réalisé","En retard").replace("Réalisé à la date","Réalisé sans retard");
+ const dateRef=prev?"Prévu le":"Créé le", dateFait=prev?"Réalisé le":"Intervention le";
  const taches=tachesNonRealisees(v.prevues);
  const causes=topCauses(v.prevues.filter(l=>l.justif||aJustifierOT(l)));
  const prevision=prev&&vue==="pieces"?previsionPieces({planning:planning.filter(passe),bts,pieces,annee}):null;
@@ -84,9 +85,9 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const choisirMois=(m)=>{setMois(m); if(m){const [a,z]=moisBornes(m); setDu(a); setAu(z);}};
 
  const btnOT=(c)=>c?<Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={()=>onOpenBT(c)}>{c}</Btn>:"Sans OT";
- const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}</div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de {DELAI_JUSTIF_JOURS} j ou moins)</div>:null}
+ const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}</div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de moins de {DELAI_JUSTIF_JOURS} j)</div>:null}
   {(aJustifierOT(l)||l.justif)&&<button type="button" className="text-sky-400 underline" onClick={()=>setAJustifier(l)}>{l.justif?"Modifier":"Justifier"}</button>}</div>;
- const COLS=[{h:"N° OT",v:l=>l.ot||"Sans OT",r:l=>btnOT(l.ot)},{h:"Prévu le",v:l=>d(l.echeance)},{h:"Réalisé le",v:l=>d(l.faitLe)},{h:"Retard",v:l=>dureeTxt(l.retard)},
+ const COLS=[{h:"N° OT",v:l=>l.ot||"Sans OT",r:l=>btnOT(l.ot)},{h:dateRef,v:l=>d(l.echeance)},{h:dateFait,v:l=>d(l.faitLe)},{h:"Retard",v:l=>dureeTxt(l.retard)},
   {h:"Statut",v:l=>statutTxt(l.statut),r:l=><span className={"font-semibold "+couleur(l.statut)}>{statutTxt(l.statut)}</span>},{h:"Système",v:l=>sysDe(l.eq)},{h:"Équipement",v:l=>l.eq,r:l=><div>{l.eq}<div className="text-slate-400">{l.nom}</div></div>},
   prev?{h:"Plan",v:l=>l.plan,r:l=>l.plan+(l.periode?" · "+l.periode:"")}:{h:"Assigné",v:l=>l.assigne},
   {h:"Justification",v:l=>l.justif?libelleCause(l.justif):aJustifierOT(l)?"Non justifié":"",r:cellJustif}];
@@ -97,10 +98,10 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const COLS_BESOIN=[{h:"Article",v:l=>l.code+" "+l.article},TYPE,...MOIS.map((m,i)=>({h:m,v:l=>l.mois[i]||""})),{h:"Total",v:l=>l.total},{h:"Stock",v:l=>l.stock},{h:"À approvisionner",v:l=>l.manque,r:l=><b>{l.manque}</b>}];
  const COLS_ECARTS=[{h:"Plan",v:e=>e.plan},{h:"Équipement",v:e=>e.eq},{h:"Article",v:e=>e.code+" "+e.article},TYPE,{h:"Prévu / visite",v:e=>e.prevu},{h:"Réel / visite",v:e=>e.reel},{h:"Écart",v:e=>e.ecart}];
  const exporter=()=>{
-  const cols=[{h:"N° OT"},{h:"Plan"},{h:"Prévu le",t:"date"},{h:"Réalisé le",t:"date"},{h:"Jours de retard",t:"num"},{h:"Statut"},{h:"Code équipement"},{h:"Équipement"},{h:"Assigné"},{h:"Cause"},{h:"Lieu du blocage"},{h:"Justification",max:60},{h:"Justifié par"}];
+  const cols=[{h:"N° OT"},{h:"Plan"},{h:dateRef,t:"date"},{h:dateFait,t:"date"},{h:"Jours de retard",t:"num"},{h:"Statut"},{h:"Code équipement"},{h:"Équipement"},{h:"Assigné"},{h:"Cause"},{h:"Lieu du blocage"},{h:"Justification",max:60},{h:"Justifié par"}];
   const f=(nom,id,liste)=>({nom,titre:nom+" — "+unit+" — "+periode,colonnes:cols,lignes:(affichees.current[id]||liste).map(l=>[l.ot,l.plan,l.echeance,l.faitLe,l.retard,statutTxt(l.statut),l.eq,l.nom,l.assigne,libelleCause(l.justif),libelleBlocage(l.justif),l.justif?.com||"",l.justif?.par||""])});
   return exporterXlsx({fichier:"Suivi_OT_"+(prev?"preventifs":"correctifs"),feuilles:[
-   {nom:"Bilan",titre:"Bilan — "+unit+" — "+periode,colonnes:[{h:"Indicateur",max:50},{h:"Valeur",t:"num"}],lignes:[...(prev?[["OT planifiés",b.planifies]]:[["OT générés",otGeneres],["DI créées",diCreees]]),["Réalisés à la date",b.aTemps],[prev?"Rattrapés (parmi les planifiés)":"Rattrapés (parmi les prévus)",b.recuperesPrevus],[statutTxt("Non réalisé")+" — attente pièce",b.piece],[statutTxt("Non réalisé")+" — autre cause",b.autre],["Taux d'indisponibilité des pièces (%)",b.tauxPiece??""],["Non justifiés",b.sansJustif]]},
+   {nom:"Bilan",titre:"Bilan — "+unit+" — "+periode,colonnes:[{h:"Indicateur",max:50},{h:"Valeur",t:"num"}],lignes:[...(prev?[["OT planifiés",b.planifies]]:[["OT générés",otGeneres],["DI créées",diCreees]]),[prev?"Réalisés à la date":"Réalisés sans retard",b.aTemps],[prev?"Rattrapés (parmi les planifiés)":"Rattrapés (parmi les prévus)",b.recuperesPrevus],[statutTxt("Non réalisé")+" — attente pièce",b.piece],[statutTxt("Non réalisé")+" — autre cause",b.autre],["Taux d'indisponibilité des pièces (%)",b.tauxPiece??""],["Non justifiés",b.sansJustif]]},
    f("Tous les OT","visites",v.prevues),f("Attente pièce","piece",v.piece),f("Autres causes","autre",v.autre),f("Rattrapés","recuperes",v.recuperes),
    ...(prev?[{nom:"Tâches non réalisées",titre:"Tâches non réalisées — "+periode,colonnes:[{h:"N° OT"},{h:"Prévu le",t:"date"},{h:"Équipement"},{h:"Tâche",max:50},{h:"Justification",max:60},{h:"Rattrapage",max:50}],lignes:(affichees.current.taches||taches).map(t=>[t.ot,t.echeance,t.eq,t.tache,t.justif,t.regul])}]:[]),
    {nom:"Top causes",titre:"Top causes — "+periode,colonnes:[{h:"Cause",max:60},{h:"Nombre",t:"num"},{h:"Part (%)",t:"num"}],lignes:(affichees.current.causes||causes).map(c=>[c.cause,c.n,c.part])}]});
@@ -123,11 +124,11 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
    <label className="text-xs text-slate-400">Tolérance<select value={tolerance} onChange={e=>setTolerance(Number(e.target.value))} className={champ}>{[0,1,3,7,15].map(n=><option key={n} value={n}>{n} j</option>)}</select></label>
    <ExportBtn onClick={exporter}/>
   </div></Card>
-  <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),["Réalisés à la date",b.aTemps,"text-sky-400"],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400"],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400"],
+  <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),[prev?"Réalisés à la date":"Réalisés sans retard",b.aTemps,"text-sky-400"],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400"],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400"],
    ["Dont attente pièce",b.piece,"text-amber-400"],["Indisponibilité pièces",b.tauxPiece===null?"—":b.tauxPiece+" %","text-amber-400"],["Réalisation",b.tauxRealisation===null?"—":b.tauxRealisation+" %","text-sky-400"],["Non justifiés",b.sansJustif,"text-rose-400"]]}/>
   {anciens>0&&<div className="text-sm text-amber-400">⚠ {anciens} OT {prev?"non réalisé(s)":"en retard"} avant le {d(du)} : cliquez sur « Tout » pour les voir.</div>}
   <SubTabs value={vue} onChange={setVue} items={onglets}/>
-  {vue==="visites"&&table("visites","OT prévus dans la période",v.prevues)}
+  {vue==="visites"&&table("visites",prev?"OT prévus dans la période":"OT créés dans la période",v.prevues)}
   {vue==="nonfaits"&&<>{table("piece","En attente de pièce — justifiés par l'administrateur UO",v.piece)}{table("autre","Autres causes — justifiés par le chargé",v.autre)}</>}
   {vue==="recuperes"&&table("recuperes","Réalisés en retard, rattrapés dans la période",v.recuperes)}
   {vue==="taches"&&<Table key="taches" id="taches" titre="Tâches non réalisées" colonnes={COLS_TACHES} lignes={taches} cle={t=>t.cle} verte={t=>t.recupere} garder={affichees}/>}
@@ -141,6 +142,6 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
    <Table key="besoin" id="besoin" titre={"Besoin mensuel en pièces, consommables et outillage — "+annee} colonnes={COLS_BESOIN} lignes={prevision.lignes} cle={l=>l.code} garder={affichees}/>
    <Table key="ecarts" id="ecarts" titre="Écarts entre les plans et la consommation réelle" colonnes={COLS_ECARTS} lignes={prevision.ecarts} cle={e=>e.plan+"|"+e.code} garder={affichees}/>
   </>}
-  {aJustifier&&<Justifier ligne={aJustifier} peut={peutJustifier} onFermer={()=>setAJustifier(null)} onEnregistrer={(l,j)=>{onJustifier(l,j);setAJustifier(null);}}/>}
+  {aJustifier&&<Justifier libDate={prev?"prévu le":"créé le"} ligne={aJustifier} peut={peutJustifier} onFermer={()=>setAJustifier(null)} onEnregistrer={(l,j)=>{onJustifier(l,j);setAJustifier(null);}}/>}
  </div>);
 }

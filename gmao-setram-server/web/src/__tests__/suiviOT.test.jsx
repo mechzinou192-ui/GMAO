@@ -57,10 +57,10 @@ describe("droits de justification (serveur)",()=>{
 
 describe("délai de 7 jours et « Autre »",()=>{
  const rendre=(echeance,cloture)=>render(<SuiviOT nature="correctif" unit="Alger" bts={[ot("K","Clôturé",echeance,{type:"Corrective",plan:"",dateCloture:cloture,dateGeneration:echeance})]} dis={[{code:"DI-1",eq:plan.eq,typeMaintenance:"Corrective",dateCreation:echeance+" 08:00",etat:"Traité"}]} onOpenBT={()=>{}} onJustifier={()=>{}} peutJustifier={()=>true}/>);
- it("ne demande rien à 7 jours, demande à 8 jours",()=>{
-  const a=rendre("2020-01-01","2020-01-08"); fireEvent.click(screen.getByText("Tout"));
+ it("ne demande rien à 6 jours, demande à 7 jours",()=>{
+  const a=rendre("2020-01-01","2020-01-07"); fireEvent.click(screen.getByText("Tout"));
   expect(screen.queryByText("Justifier")).toBeNull(); a.unmount();
-  rendre("2020-01-01","2020-01-09"); fireEvent.click(screen.getByText("Tout"));
+  rendre("2020-01-01","2020-01-08"); fireEvent.click(screen.getByText("Tout"));
   expect(screen.getByText("Justifier")).toBeTruthy();
   expect(screen.getByText("OT générés")).toBeTruthy(); expect(screen.getByText("DI créées")).toBeTruthy();
   expect(screen.queryByRole("tab",{name:"Tâches non réalisées"})).toBeNull();
@@ -72,6 +72,16 @@ describe("délai de 7 jours et « Autre »",()=>{
   expect(screen.getByText("Enregistrer").closest("button").disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Précisez la cause (obligatoire)"),{target:{value:"grève"}});
   expect(screen.getByText("Enregistrer").closest("button").disabled).toBe(false);
+ });
+});
+
+describe("retard correctif",()=>{
+ const c=(plus)=>lignesOT({nature:"correctif",aujourdhui:"2026-03-20",bts:[ot("K","En cours","2026-04-30",{type:"Corrective",plan:"",dateGeneration:"2026-03-01 08:00",...plus})]})[0];
+ it("va de la création du BT à l'intervention, sans date planifiée",()=>{
+  expect(c({dateIntervention:"2026-03-08"})).toMatchObject({echeance:"2026-03-01",faitLe:"2026-03-08",retard:7});
+  expect(c({})).toMatchObject({retard:19,statut:"Non réalisé — autre cause"});
+  expect(c({etat:"En attente pièce",dateIntervention:"2026-03-02"})).toMatchObject({faitLe:"",retard:19});
+  expect(c({dateGeneration:"2026-03-20 08:00"}).statut).toBe("En cours (dans la tolérance)");
  });
 });
 
