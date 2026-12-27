@@ -125,7 +125,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
    <ExportBtn onClick={exporter}/>
   </div></Card>
   <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),[prev?"Réalisés à la date":"Réalisés sans retard",b.aTemps,"text-sky-400"],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400"],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400"],
-   ["Dont attente pièce",b.piece,"text-amber-400"],["Indisponibilité pièces",b.tauxPiece===null?"—":b.tauxPiece+" %","text-amber-400"],["Réalisation",b.tauxRealisation===null?"—":b.tauxRealisation+" %","text-sky-400"],["Non justifiés",b.sansJustif,"text-rose-400"]]}/>
+   ["Dont attente pièce",b.piece,"text-amber-400"],["Indisponibilité pièces",b.tauxPiece===null?"—":b.tauxPiece+" %","text-amber-400"],["Non justifiés",b.sansJustif,"text-rose-400"]]}/>
   {anciens>0&&<div className="text-sm text-amber-400">⚠ {anciens} OT {prev?"non réalisé(s)":"en retard"} avant le {d(du)} : cliquez sur « Tout » pour les voir.</div>}
   <SubTabs value={vue} onChange={setVue} items={onglets}/>
   {vue==="visites"&&table("visites",prev?"OT prévus dans la période":"OT créés dans la période",v.prevues)}
