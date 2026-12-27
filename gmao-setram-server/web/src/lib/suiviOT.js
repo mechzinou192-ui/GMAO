@@ -1,8 +1,9 @@
-// Suivi des OT (préventifs et correctifs) : réalisés, récupérés, non réalisés, justifications. Logique pure et testée.
+// Suivi des OT (préventifs et correctifs) : réalisés, rattrapés, non réalisés, justifications. Logique pure et testée.
 import {fmtD,parseD,todayStr} from "./dates.js";
 import {estOTPreventif,planAbsorbant,tRegul,tRes} from "./preventif.js";
 import {isCompteurPlan} from "./compteurs.js";
 import {visitesSautees} from "./suiviPreventif.js";
+import {DELAI_JUSTIF_JOURS,libelleBlocage,libelleCause} from "../../../server/src/justif-core.js";
 
 const jours=(a,b)=>Math.round((parseD(b)-parseD(a))/86400000);
 export const datePrevue=(b)=>String(b.echeance||b.dateGeneration||"").slice(0,10);
@@ -13,7 +14,7 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
  const prev=nature==="preventif", plans=new Map(planning.map(p=>[p.code,p])), out=[];
  const statutDe=(ech,fait,attente)=>{
   const retard=ech?Math.max(0,jours(ech,fait||aujourdhui)):0;
-  if(fait) return {retard,statut:retard>tolerance?"Récupéré":"Réalisé à la date"};
+  if(fait) return {retard,statut:retard>tolerance?"Rattrapé":"Réalisé à la date"};
   if(ech>=aujourdhui) return {retard:0,statut:"À venir"};
   return {retard,statut:retard>tolerance?(attente?"Non réalisé — attente pièce":"Non réalisé — autre cause"):"En cours (dans la tolérance)"};
  };
@@ -35,23 +36,22 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
 }
 
 export const estNonRealise=(l)=>l.statut.startsWith("Non réalisé");
+// justification demandée seulement quand le retard dépasse le délai (OT rattrapé ou encore ouvert)
+export const aJustifierOT=(l)=>l.retard>DELAI_JUSTIF_JOURS;
 const dans=(d,du,au)=>!!d&&(!du||d>=du)&&(!au||d<=au);
 
 // Vue d'une période : les visites prévues, les récupérations faites dans la période, et le bilan.
 export function vuePeriode(lignes,{du="",au="",aujourdhui=todayStr()}={}){
  const prevues=lignes.filter(l=>dans(l.echeance,du,au)&&l.statut!=="À venir");
  // récupérés : clôturés pendant la période, même si leur date prévue est antérieure
- const recuperes=lignes.filter(l=>l.statut==="Récupéré"&&dans(l.faitLe,du,au));
+ const recuperes=lignes.filter(l=>l.statut==="Rattrapé"&&dans(l.faitLe,du,au));
  const piece=prevues.filter(l=>l.statut==="Non réalisé — attente pièce"), autre=prevues.filter(l=>l.statut==="Non réalisé — autre cause");
- // non faits à la fin de la période (y compris ceux récupérés ensuite)
- const fin=au&&au<aujourdhui?au:aujourdhui;
- const nonFaitsFin=prevues.filter(l=>l.statut!=="En cours (dans la tolérance)"&&l.echeance<fin&&(!l.faitLe||l.faitLe>fin));
  const aTemps=prevues.filter(l=>l.statut==="Réalisé à la date").length;
- return {prevues,recuperes,piece,autre,nonFaitsFin,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(l=>l.statut==="Récupéré").length,
+ return {prevues,recuperes,piece,autre,bilan:{planifies:prevues.length,aTemps,recuperesPrevus:prevues.filter(l=>l.statut==="Rattrapé").length,
   nonRealises:piece.length+autre.length,piece:piece.length,autre:autre.length,
   tauxPiece:prevues.length?Math.round(piece.length/prevues.length*1000)/10:null,
   tauxRealisation:prevues.length?Math.round(prevues.filter(l=>l.faitLe).length/prevues.length*100):null,
-  sansJustif:[...piece,...autre].filter(l=>!l.justif).length}};
+  sansJustif:prevues.filter(l=>aJustifierOT(l)&&!l.justif).length}};
 }
 
 // Tâches « Non OK » (ou jamais contrôlées sur un OT non réalisé), avec leur justification et le numéro d'OT.
@@ -60,13 +60,13 @@ export function tachesNonRealisees(lignes){
   const r=tRegul(t), res=t.res||(t.fait?"OK":null);
   if(res!=="NOK"&&!(res===null&&estNonRealise(l))) return null;
   return {cle:l.cle+"|"+i,ot:l.ot,eq:l.eq,nom:l.nom,echeance:l.echeance,tache:t.lib,recupere:!!r&&tRes(t)==="OK",
-   justif:res==="NOK"?(t.com||""):(l.justif?l.justif.cause+" — "+l.justif.com:""),regul:r?r.com:""};
+   justif:res==="NOK"?(t.com||""):(l.justif?libelleCause(l.justif)+" — "+l.justif.com:""),regul:r?r.com:""};
  }).filter(Boolean));
 }
 
 export function topCauses(lignes){
  const m=new Map();
- for(const l of lignes){const k=l.justif?l.justif.cause+(l.justif.categorie==="piece"?" ("+l.justif.blocage+")":""):"Non justifié"; m.set(k,(m.get(k)||0)+1);}
+ for(const l of lignes){const k=l.justif?libelleCause(l.justif)+(l.justif.categorie==="piece"?" ("+libelleBlocage(l.justif)+")":""):"Non justifié"; m.set(k,(m.get(k)||0)+1);}
  const total=lignes.length;
  return [...m].map(([cause,n])=>({cause,n,part:Math.round(n/total*100)})).sort((a,b)=>b.n-a.n);
 }

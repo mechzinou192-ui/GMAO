@@ -27,10 +27,10 @@ describe("vue d'une période",()=>{
   ot("D","En cours","2026-03-12",{taches:[{lib:"graisser",res:"NOK",com:"pas de graisse"}]})];
  const l=lignesOT({bts,planning:[],aujourdhui:"2026-03-25"});
  const v=vuePeriode(l,{du:"2026-03-01",au:"2026-03-31",aujourdhui:"2026-03-25"});
- it("sépare attente pièce, autres causes et récupérés",()=>{
+ it("sépare attente pièce, autres causes et rattrapés",()=>{
   expect(v.piece.map(x=>x.ot)).toEqual(["C"]);
   expect(v.autre.map(x=>x.ot)).toEqual(["D"]);
-  expect(v.recuperes.map(x=>x.ot)).toEqual(["B"]);   // prévu en février, récupéré en mars
+  expect(v.recuperes.map(x=>x.ot)).toEqual(["B"]);   // prévu en février, rattrapé en mars
   expect(v.bilan).toMatchObject({planifies:3,aTemps:1,nonRealises:2,tauxPiece:33.3,sansJustif:2});
  });
  it("liste les tâches non réalisées et les causes",()=>{
@@ -41,7 +41,7 @@ describe("vue d'une période",()=>{
 
 describe("droits de justification (serveur)",()=>{
  const u=(role)=>({role,droits:{Alger:{systems:["*"],volets:[2,3]}}});
- const j=(categorie)=>({categorie,cause:"Autre",com:"x",...(categorie==="piece"?{blocage:"Service Achats"}:{})});
+ const j=(categorie)=>({categorie,cause:"Autre",causeAutre:"grève",com:"x",...(categorie==="piece"?{blocage:"Service Achats"}:{})});
  const ecrire=(role,etat,categorie)=>controleProfil(u(role),"bts",{etat,taches:[]},{etat,taches:[],justif:j(categorie)});
  it("réserve l'attente pièce à l'administrateur UO et le reste au chargé",()=>{
   expect(ecrire("Administrateur UO","En attente pièce","piece")).toBeNull();
@@ -52,6 +52,26 @@ describe("droits de justification (serveur)",()=>{
   expect(ecrire("Technicien","En cours","autre")).toBeTruthy();
   expect(controleProfil(u("Chargé système"),"planning",{code:"P"},{code:"P",justifs:{"2026-01-01":j("autre")}})).toBeNull();
   expect(controleProfil(u("Technicien"),"planning",{code:"P"},{code:"P",justifs:{"2026-01-01":j("autre")}})).toBeTruthy();
+ });
+});
+
+describe("délai de 7 jours et « Autre »",()=>{
+ const rendre=(echeance,cloture)=>render(<SuiviOT nature="correctif" unit="Alger" bts={[ot("K","Clôturé",echeance,{type:"Corrective",plan:"",dateCloture:cloture,dateGeneration:echeance})]} dis={[{code:"DI-1",eq:plan.eq,typeMaintenance:"Corrective",dateCreation:echeance+" 08:00",etat:"Traité"}]} onOpenBT={()=>{}} onJustifier={()=>{}} peutJustifier={()=>true}/>);
+ it("ne demande rien à 7 jours, demande à 8 jours",()=>{
+  const a=rendre("2020-01-01","2020-01-08"); fireEvent.click(screen.getByText("Tout"));
+  expect(screen.queryByText("Justifier")).toBeNull(); a.unmount();
+  rendre("2020-01-01","2020-01-09"); fireEvent.click(screen.getByText("Tout"));
+  expect(screen.getByText("Justifier")).toBeTruthy();
+  expect(screen.getByText("OT générés")).toBeTruthy(); expect(screen.getByText("DI créées")).toBeTruthy();
+  expect(screen.queryByRole("tab",{name:"Tâches non réalisées"})).toBeNull();
+ });
+ it("oblige à préciser « Autre »",()=>{
+  rendre("2020-01-01","2020-02-01"); fireEvent.click(screen.getByText("Tout")); fireEvent.click(screen.getByText("Justifier"));
+  fireEvent.change(screen.getByLabelText("Cause"),{target:{value:"Autre"}});
+  fireEvent.change(screen.getByLabelText("Commentaire"),{target:{value:"x"}});
+  expect(screen.getByText("Enregistrer").closest("button").disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Précisez la cause (obligatoire)"),{target:{value:"grève"}});
+  expect(screen.getByText("Enregistrer").closest("button").disabled).toBe(false);
  });
 });
 
@@ -76,6 +96,6 @@ describe("écran",()=>{
   fireEvent.change(screen.getByLabelText("Commentaire"),{target:{value:"commande passée"}});
   fireEvent.click(screen.getByText("Enregistrer"));
   expect(enregistrer.mock.calls[0][1]).toMatchObject({categorie:"piece",blocage:"Service Achats"});
-  for(const t of ["Non réalisés","Récupérés","Tâches non réalisées","Top causes","Prévision des pièces"]) fireEvent.click(screen.getByRole("tab",{name:t}));
+  for(const t of ["Non réalisés","Rattrapés","Tâches non réalisées","Top causes","Prévision des pièces"]) fireEvent.click(screen.getByRole("tab",{name:t}));
  });
 });

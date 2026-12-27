@@ -4,6 +4,12 @@ export const CAUSES = {
   piece: ['Demande non encore transmise', 'Consultation / commande en cours', 'Livraison en attente', 'Pièce introuvable ou obsolète', 'Budget ou validation en attente', 'Autre'],
   autre: ['Manque d\'effectif', 'Absence ou congé', 'Équipement non disponible (exploitation)', 'Consignation non accordée', 'Priorité à une intervention corrective', 'Outillage non disponible', 'Sous-traitant', 'Conditions météo', 'Oubli de planification', 'Autre'],
 };
+// La personne qui justifie a ce nombre de jours « dans sa main » : la justification n'est demandée qu'au-delà.
+export const DELAI_JUSTIF_JOURS = 7;
+// « Autre » doit toujours être précisé (cause, ou lieu du blocage).
+const avecPrecision = (v, p) => (v === 'Autre' && String(p || '').trim() ? 'Autre : ' + String(p).trim() : v || '');
+export const libelleCause = (j) => avecPrecision(j?.cause, j?.causeAutre);
+export const libelleBlocage = (j) => avecPrecision(j?.blocage, j?.blocageAutre);
 // Attente pièce : justifiée par l'administrateur UO. Autres causes : par le chargé ou le responsable du système.
 // `def` = définition du profil (profils-core) ; le super administrateur peut tout justifier.
 export function droitJustifier(def, superAdmin, categorie) {
@@ -24,6 +30,8 @@ const controleUne = (def, avant, j, attentePiece) => {
   if (avant && avant.categorie !== j.categorie && !droitJustifier(def, false, avant.categorie) && !attentePiece) return 'Vous ne pouvez pas remplacer la justification d\'un autre rôle.';
   if (!String(j.cause || '').trim() || !String(j.com || '').trim()) return 'Cause et commentaire obligatoires.';
   if (j.categorie === 'piece' && !String(j.blocage || '').trim()) return 'Indiquez où se trouve le blocage.';
+  if (j.cause === 'Autre' && !String(j.causeAutre || '').trim()) return 'Précisez la cause « Autre ».';
+  if (j.categorie === 'piece' && j.blocage === 'Autre' && !String(j.blocageAutre || '').trim()) return 'Précisez le lieu du blocage « Autre ».';
   return null;
 };
 // Écriture d'un OT (justif) ou d'un plan (justifs par date de visite manquée ou non déclenchée).

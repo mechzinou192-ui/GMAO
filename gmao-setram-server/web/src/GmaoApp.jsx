@@ -547,7 +547,7 @@ const [notice,setNotice]=useState(null);
  // Justification d'un OT non réalisé (sur l'OT, ou sur le plan quand la visite n'a pas d'OT) ; l'historique est conservé
  const peutJustif=(categorie)=>droitJustifier(catalogue()[nomProfil(session.role)],!!sa,categorie);
  function justifier(ligne,j){
-  const neuve=(avant)=>{const e={...j,par:user,le:new Date().toISOString()}; return {...e,historique:[...((avant&&avant.historique)||[]),...(avant?[{cause:avant.cause,com:avant.com,par:avant.par,le:avant.le}]:[])]};};
+  const neuve=(avant)=>{const e={...j,par:user,le:new Date().toISOString()}; return {...e,historique:[...((avant&&avant.historique)||[]),...(avant?[{cause:avant.cause,...(avant.causeAutre?{causeAutre:avant.causeAutre}:{}),com:avant.com,par:avant.par,le:avant.le}]:[])]};};
   if(ligne.ot) setBts(bs=>bs.map(b=>b.code===ligne.ot?{...b,justif:neuve(b.justif)}:b));
   else setPlanning(l=>l.map(p=>p.code===ligne.plan?{...p,justifs:{...(p.justifs||{}),[ligne.echeance]:neuve((p.justifs||{})[ligne.echeance])}}:p));
  }
@@ -849,7 +849,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
 
    {tab===ACCUEIL && <Accueil tabOk={tabOk} unit={unit} dis={visDis} bts={visBts} planning={visPlanning} compteurs={visCompteurs} pieces={piecesU} alertes={alertesItems} sa={sa}
      onGo={allerA} onNewDI={!creerDI?undefined:()=>setDiModal({})} onNewOT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenDI={(c)=>setDiDetail(c)} onOpenOT={ouvrirOT}/>}
-   {tab===1 && <MaintenanceCorrective suivi={voitSuivi&&<SuiviOT nature="correctif" unit={unit} bts={btsUnite} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} peutJustifier={peutJustif}/>} chemin={(d)=>cheminDI(d,{equipements,systemsList,treeStruct})} voirDI={tabOk(1)} voirOT={tabOk(2)} dis={visDis} bts={visBts.filter(b=>!estOTPreventif(b))} pieces={piecesU} onNewDI={!creerDI?undefined:()=>setDiModal({})} onOpenDI={(d)=>setDiDetail(d.code)} onGenererBT={capCreerOT?(di)=>setBtModal({di}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
+   {tab===1 && <MaintenanceCorrective suivi={voitSuivi&&<SuiviOT nature="correctif" unit={unit} bts={btsUnite} dis={visDis.filter(d=>{const e=equipements.find(x=>x.code===d.eq); return !e||e.unit===unit;})} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} peutJustifier={peutJustif}/>} chemin={(d)=>cheminDI(d,{equipements,systemsList,treeStruct})} voirDI={tabOk(1)} voirOT={tabOk(2)} dis={visDis} bts={visBts.filter(b=>!estOTPreventif(b))} pieces={piecesU} onNewDI={!creerDI?undefined:()=>setDiModal({})} onOpenDI={(d)=>setDiDetail(d.code)} onGenererBT={capCreerOT?(di)=>setBtModal({di}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
    {(tab===0||tab===MATERIAUX) && <Arbo key={tab} mode={tab===0?"arbo":"materiaux"} unit={unit} equipements={equipements} systemsList={visSystems} treeStruct={treeStruct}
      onAddEquip={!arboCreer?undefined:(system,subCode,subNom)=>setEquipModal({mode:"add",system,subCode,subNom,unit})}
      onOpenEquip={setEquipDetail}
