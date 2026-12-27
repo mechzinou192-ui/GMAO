@@ -47,7 +47,7 @@ function Justifier({ligne,onFermer,onEnregistrer,peut,libDate="prévu le"}){
  </Modal>);
 }
 
-export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipements=[],treeStruct={},onOpenBT,onJustifier,peutJustifier,onValider,peutValider,user}){
+export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipements=[],treeStruct={},onOpenBT,onJustifier,peutJustifier,onValider,peutValider,user,autoValidation}){
  const [zoom,setZoom]=useState("");
  const prev=nature==="preventif";
  const [vue,setVue]=useState("visites");
@@ -98,7 +98,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const btnOT=(c)=>c?<Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={()=>onOpenBT(c)}>{c}</Btn>:"Sans OT";
  const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}
     {l.justif.validation?<div className={l.justif.validation.statut==="acceptée"?"text-emerald-400":"text-rose-400"}>Justification {l.justif.validation.statut} par {l.justif.validation.par}{l.justif.validation.motif?" : "+l.justif.validation.motif:""}</div>
-    :peutValider&&onValider&&l.justif.par!==user&&<div className="flex gap-3"><button type="button" className="text-emerald-400 underline" onClick={()=>valider(l,"acceptée")}>Accepter</button><button type="button" className="text-rose-400 underline" onClick={()=>valider(l,"renvoyée")}>Renvoyer</button></div>}
+    :peutValider&&onValider&&(autoValidation||l.justif.par!==user)&&<div className="flex gap-3"><button type="button" className="text-emerald-400 underline" onClick={()=>valider(l,"acceptée")}>Accepter</button><button type="button" className="text-rose-400 underline" onClick={()=>valider(l,"renvoyée")}>Renvoyer</button></div>}
    </div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de moins de {l.seuilJustif} j)</div>:null}
   {(aJustifierOT(l)||l.justif)&&<button type="button" className="text-sky-400 underline" onClick={()=>setAJustifier(l)}>{l.justif?"Modifier":"Justifier"}</button>}</div>;
  const COLS=[{h:"N° OT",v:l=>l.ot||"Sans OT",r:l=>btnOT(l.ot)},{h:dateRef,v:l=>d(l.echeance)},{h:dateFait,v:l=>d(l.faitLe)},{h:"Retard",v:l=>dureeTxt(l.retard)},
