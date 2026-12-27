@@ -24,6 +24,14 @@ const memes = (a, b) => JSON.stringify(trie(a)) === JSON.stringify(trie(b));
 const controleUne = (def, avant, j, attentePiece) => {
   if (memes(avant ?? null, j ?? null)) return null;
   if (!j) return 'Une justification enregistrée ne se supprime pas.';
+  // validation par un responsable : seul le champ « validation » change
+  const sans = ({ validation, ...r }) => r;
+  if (avant && memes(sans(avant), sans(j))) {
+    if (!def || !def.valideOT || def.lectureSeule) return 'La validation des justifications est réservée aux responsables.';
+    if (j.validation?.statut === 'renvoyée' && !String(j.validation.motif || '').trim()) return 'Indiquez le motif du renvoi.';
+    return null;
+  }
+  if (j.validation) return 'Une justification modifiée doit être validée de nouveau.';
   if (!CAUSES[j.categorie]) return 'Catégorie de justification invalide.';
   if (attentePiece && j.categorie !== 'piece') return 'OT en attente de pièce : la justification est celle de l\'administrateur UO.';
   if (!droitJustifier(def, false, j.categorie)) return j.categorie === 'piece'

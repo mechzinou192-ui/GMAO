@@ -10,10 +10,10 @@ export const datePrevue=(b)=>String(b.echeance||b.dateGeneration||"").slice(0,10
 export const dureeTxt=(n)=>{if(!n) return ""; if(n<31) return n+" jour"+(n>1?"s":""); const m=Math.floor(n/30), j=n%30; return m+" mois"+(j?" "+j+" j":"");};
 
 // nature : "preventif" (OT + visites sans OT) ou "correctif" (OT correctifs seulement)
-export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=todayStr(),tolerance=0}){
+export function lignesOT({maintenant,nature="preventif",planning=[],bts=[],aujourdhui=todayStr(),tolerance=0}){
  const prev=nature==="preventif", plans=new Map(planning.map(p=>[p.code,p])), out=[];
- const statutDe=(ech,fait,attente)=>{
-  const retard=ech?Math.max(0,jours(ech,fait||aujourdhui)):0;
+ const statutDe=(ech,fait,attente,heures=null)=>{
+  const retard=heures!==null?Math.floor(heures/24):ech?Math.max(0,jours(ech,fait||aujourdhui)):0;
   if(fait) return {retard,statut:retard>Math.max(tolerance,seuils.seuilRattrape-1)?"Rattrapé":"Réalisé dans l'échéance"};
   if(prev?ech>=aujourdhui:ech>aujourdhui) return {retard:0,statut:"À venir"};
   return {retard,statut:retard>Math.max(tolerance,seuils.seuilRetard-1)?(attente?"Non réalisé — attente pièce":"Non réalisé — autre cause"):"En cours (dans la tolérance)"};
@@ -27,9 +27,17 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
   const ech=prev?datePrevue(b):String(b.dateGeneration||b.echeance||"").slice(0,10);
   const cloture=b.etat==="Clôturé"?String(b.dateCloture||"").slice(0,10):"";
   const fait=prev?cloture:b.etat==="En attente pièce"?"":String(b.dateIntervention||"").slice(0,10)||cloture;
-  const s=statutDe(ech,fait,b.etat==="En attente pièce"||b.justif?.categorie==="piece");
+  // correctif : délai à l'heure près quand les deux heures sont connues, sinon en jours de calendrier
+  let heures=null;
+  if(!prev){
+   const debut=instant(b.dateGeneration);
+   const fin=fait?(b.dateIntervention?instant(b.dateIntervention,b.heureIntervention):instant(b.dateCloture)):(maintenant??NaN);
+   const h=(fin-debut)/36e5;
+   heures=Number.isFinite(h)?Math.max(0,Math.floor(h)):Math.max(0,Math.round((Date.parse(fait||aujourdhui)-Date.parse(ech))/864e5)*24);
+  }
+  const s=statutDe(ech,fait,b.etat==="En attente pièce"||b.justif?.categorie==="piece",heures);
   out.push({cle:"OT|"+b.code,ot:b.code,plan:b.plan||"",eq:b.eq,nom:b.nom,assigne:b.assigne||"",echeance:ech,faitLe:fait,etatOT:b.etat,justif:b.justif||null,
-   attentePiece:b.etat==="En attente pièce",taches:b.taches||[],periode:p?p.periode:"",...seuils,...s});
+   attentePiece:b.etat==="En attente pièce",taches:b.taches||[],periode:p?p.periode:"",...seuils,heures,...s});
  }
  if(prev) for(const p of planning){
   const visite=(d,cle)=>{const j=(p.justifs||{})[d]||null; out.push({cle,ot:"",plan:p.code,eq:p.eq,nom:p.nom,assigne:(p.assignes||[]).join(", "),echeance:d,faitLe:"",etatOT:"Sans OT",justif:j,attentePiece:false,taches:[],periode:isCompteurPlan(p)?"Compteur":p.periode,...seuils,...statutDe(d,"",j?.categorie==="piece")});};
@@ -43,6 +51,15 @@ export function lignesOT({nature="preventif",planning=[],bts=[],aujourdhui=today
 
 export const estNonRealise=(l)=>l.statut.startsWith("Non réalisé");
 // justification demandée seulement à partir de ce délai de retard (OT rattrapé ou encore ouvert)
+export const justifValable=(l)=>!!l.justif&&l.justif.validation?.statut!=="renvoyée";
+// instant (ms) ; les horodatages de l'application sont en UTC, l'heure d'intervention saisie est locale
+const instant=(x,heure)=>{const j=String(x||"").slice(0,10), h=heure||String(x||"").slice(11,16); return j&&h?new Date(j+"T"+h+(heure?"":"Z")).getTime():NaN;};
+export const delaiMoyen=(liste)=>{const h=liste.filter(l=>l.faitLe&&l.heures!=null).map(l=>l.heures); return h.length?Math.round(h.reduce((a,b)=>a+b,0)/h.length):null;};
+export function topEquipements(liste){
+ const m=new Map();
+ for(const l of liste){const k=l.eq+(l.nom?" — "+l.nom:""); m.set(k,(m.get(k)||0)+1);}
+ return [...m].map(([eq,n])=>({eq,n})).sort((a,b)=>b.n-a.n).slice(0,10);
+}
 export const aJustifierOT=(l)=>l.retard>=l.seuilJustif;
 const dans=(d,du,au)=>!!d&&(!du||d>=du)&&(!au||d<=au);
 

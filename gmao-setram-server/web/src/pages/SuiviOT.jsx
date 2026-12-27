@@ -4,7 +4,7 @@ import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {exporterXlsx} from "../excel.js";
 import {Btn,Card,ExportBtn,Field,KPI,Modal,SubTabs} from "../ui/base.jsx";
 import {frDate,todayStr} from "../lib/dates.js";
-import {aJustifierOT,datePrevue,dureeTxt,estNonRealise,lignesOT,moisBornes,tachesNonRealisees,topCauses,vuePeriode} from "../lib/suiviOT.js";
+import {aJustifierOT,delaiMoyen,justifValable,topEquipements,datePrevue,dureeTxt,estNonRealise,lignesOT,moisBornes,tachesNonRealisees,topCauses,vuePeriode} from "../lib/suiviOT.js";
 import {estOTPreventif} from "../lib/preventif.js";
 import {previsionPieces} from "../lib/previsionPieces.js";
 import {BLOCAGES_PIECE,CAUSES,libelleBlocage,libelleCause} from "../../../server/src/justif-core.js";
@@ -47,7 +47,8 @@ function Justifier({ligne,onFermer,onEnregistrer,peut,libDate="prévu le"}){
  </Modal>);
 }
 
-export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipements=[],treeStruct={},onOpenBT,onJustifier,peutJustifier}){
+export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipements=[],treeStruct={},onOpenBT,onJustifier,peutJustifier,onValider,peutValider,user}){
+ const [zoom,setZoom]=useState("");
  const prev=nature==="preventif";
  const [vue,setVue]=useState("visites");
  const [mois,setMois]=useState(todayStr().slice(0,7));
@@ -68,7 +69,7 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const systemes=[...new Set([...bts,...planning].map(x=>sysDe(x.eq)))].sort();
  const sousListe=sys?[...new Set([...bts,...planning].filter(x=>sysDe(x.eq)===sys).map(x=>sousDe(x.eq)))].filter(Boolean).sort():[];
 
- const toutes=lignesOT({nature,planning,bts,tolerance}).filter(passe);
+ const toutes=lignesOT({nature,planning,bts,tolerance,maintenant:Date.now()}).filter(passe);
  const v=vuePeriode(toutes,{du,au});
  const b=v.bilan;
  const anciens=du?toutes.filter(l=>estNonRealise(l)&&l.echeance<du).length:0;
@@ -79,13 +80,26 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
  const statutTxt=(s)=>prev?s:s.replace("Non réalisé","En retard");
  const dateRef=prev?"Prévu le":"Créé le", dateFait=prev?"Réalisé le":"Intervention le";
  const taches=tachesNonRealisees(v.prevues);
+ const retards=[...v.piece,...v.autre];
+ const equips=topEquipements([...retards,...v.prevues.filter(l=>l.statut==="Rattrapé")]);
+ const moyen=delaiMoyen(v.prevues);
+ const surveiller=prev?[]:toutes.filter(l=>!l.faitLe&&l.heures>=24&&l.heures<48);
+ const ZOOMS={echeance:["Réalisés dans l'échéance",v.prevues.filter(l=>l.statut==="Réalisé dans l'échéance")],encours:["En cours",v.prevues.filter(l=>l.statut.startsWith("En cours"))],
+  rattrapes:["Rattrapés dans la période",v.recuperes],retards:[prev?"Non réalisés":"En retard",retards],attente:["Attente pièce",v.piece],
+  justif:["Non justifiés",v.prevues.filter(l=>aJustifierOT(l)&&!justifValable(l))],alerte:["Bientôt en retard",surveiller]};
+ const voir=(k)=>()=>setZoom(zoom===k?"":k);
+ const valider=(l,statut)=>{const motif=statut==="renvoyée"?window.prompt("Motif du renvoi ?"):""; if(statut==="renvoyée"&&!motif?.trim()) return;
+  onValider(l,{statut,par:user,le:new Date().toISOString(),...(motif?{motif:motif.trim()}:{})});};
  const causes=topCauses(v.prevues.filter(l=>l.justif||aJustifierOT(l)));
  const prevision=prev&&vue==="pieces"?previsionPieces({planning:planning.filter(passe),bts,pieces,annee}):null;
  const periode=(du?d(du):"début")+" → "+(au?d(au):"aujourd'hui");
  const choisirMois=(m)=>{setMois(m); if(m){const [a,z]=moisBornes(m); setDu(a); setAu(z);}};
 
  const btnOT=(c)=>c?<Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={()=>onOpenBT(c)}>{c}</Btn>:"Sans OT";
- const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}</div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de moins de {l.seuilJustif} j)</div>:null}
+ const cellJustif=(l)=><div>{l.justif?<div>{justifTxt(l.justif)}
+    {l.justif.validation?<div className={l.justif.validation.statut==="acceptée"?"text-emerald-400":"text-rose-400"}>Justification {l.justif.validation.statut} par {l.justif.validation.par}{l.justif.validation.motif?" : "+l.justif.validation.motif:""}</div>
+    :peutValider&&onValider&&l.justif.par!==user&&<div className="flex gap-3"><button type="button" className="text-emerald-400 underline" onClick={()=>valider(l,"acceptée")}>Accepter</button><button type="button" className="text-rose-400 underline" onClick={()=>valider(l,"renvoyée")}>Renvoyer</button></div>}
+   </div>:aJustifierOT(l)?<div className="text-rose-400">Non justifié</div>:l.retard>0?<div className="text-slate-500">Non exigée (retard de moins de {l.seuilJustif} j)</div>:null}
   {(aJustifierOT(l)||l.justif)&&<button type="button" className="text-sky-400 underline" onClick={()=>setAJustifier(l)}>{l.justif?"Modifier":"Justifier"}</button>}</div>;
  const COLS=[{h:"N° OT",v:l=>l.ot||"Sans OT",r:l=>btnOT(l.ot)},{h:dateRef,v:l=>d(l.echeance)},{h:dateFait,v:l=>d(l.faitLe)},{h:"Retard",v:l=>dureeTxt(l.retard)},
   {h:"Statut",v:l=>statutTxt(l.statut),r:l=><span className={"font-semibold "+couleur(l.statut)}>{statutTxt(l.statut)}</span>},{h:"Système",v:l=>sysDe(l.eq)},{h:"Équipement",v:l=>l.eq,r:l=><div>{l.eq}<div className="text-slate-400">{l.nom}</div></div>},
@@ -124,10 +138,13 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
    <label className="text-xs text-slate-400">Tolérance<select value={tolerance} onChange={e=>setTolerance(Number(e.target.value))} className={champ}>{[0,1,3,7,15].map(n=><option key={n} value={n}>{n} j</option>)}</select></label>
    <ExportBtn onClick={exporter}/>
   </div></Card>
-  <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),["Réalisés dans l'échéance",b.aTemps,"text-sky-400"],["En cours",b.enCours,"text-slate-300"],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400"],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400"],
-   ["Dont attente pièce",b.piece,"text-amber-400"],["Indisponibilité pièces",b.tauxPiece===null?"—":b.tauxPiece+" %","text-amber-400"],["Non justifiés",b.sansJustif,"text-rose-400"]]}/>
+  <KPI items={[...(prev?[["OT planifiés",b.planifies,"text-slate-300"]]:[["OT générés",otGeneres,"text-slate-300"],["DI créées",diCreees,"text-slate-300"]]),["Réalisés dans l'échéance",b.aTemps,"text-sky-400",voir("echeance")],["En cours",b.enCours,"text-slate-300",voir("encours")],["Rattrapés dans la période",v.recuperes.length,"text-emerald-400",voir("rattrapes")],[prev?"Non réalisés":"En retard",b.nonRealises,"text-rose-400",voir("retards")],
+   ["Dont attente pièce",b.piece,"text-amber-400",voir("attente")],["Indisponibilité pièces",b.tauxPiece===null?"—":b.tauxPiece+" %","text-amber-400"],["Non justifiés",b.sansJustif,"text-rose-400",voir("justif")],...(prev?[]:[["Délai moyen d'intervention",moyen===null?"—":moyen<48?moyen+" h":(moyen/24).toFixed(1)+" j","text-sky-400"]])]}/>
+   {surveiller.length>0&&<button type="button" className="text-sm text-amber-400 underline" onClick={voir("alerte")}>⚠ {surveiller.length} OT sans intervention depuis plus de 24 h : bientôt en retard</button>}
+   {zoom&&table("zoom",ZOOMS[zoom][0],ZOOMS[zoom][1])}
   {anciens>0&&<div className="text-sm text-amber-400">⚠ {anciens} OT {prev?"non réalisé(s)":"en retard"} avant le {d(du)} : cliquez sur « Tout » pour les voir.</div>}
-  <SubTabs value={vue} onChange={setVue} items={onglets}/>
+  {vue==="causes"&&<Table id="equip" titre="Top équipements en retard" colonnes={[{h:"Équipement",v:x=>x.eq},{h:"Nombre",v:x=>x.n}]} lignes={equips} cle={x=>x.eq} garder={affichees}/>}
+   <SubTabs value={vue} onChange={setVue} items={onglets}/>
   {vue==="visites"&&table("visites",prev?"OT prévus dans la période":"OT créés dans la période",v.prevues)}
   {vue==="nonfaits"&&<>{table("piece","En attente de pièce — justifiés par l'administrateur UO",v.piece)}{table("autre","Autres causes — justifiés par le chargé",v.autre)}</>}
   {vue==="recuperes"&&<>{table("recuperes","Réalisés en retard, rattrapés dans la période",v.recuperes)}{table("hors","Réalisés en retard, rattrapés hors période",v.rattrapesHors)}</>}
