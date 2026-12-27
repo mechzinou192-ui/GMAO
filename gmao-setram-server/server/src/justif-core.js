@@ -27,7 +27,7 @@ const controleUne = (def, avant, j, attentePiece) => {
   // validation par un responsable : seul le champ « validation » change
   const sans = ({ validation, ...r }) => r;
   if (avant && memes(sans(avant), sans(j))) {
-    if (!def || !def.valideOT || def.lectureSeule) return 'La validation des justifications est réservée aux responsables.';
+    if (!def || !def.valideOT) return 'La validation des justifications est réservée aux responsables.';
     if (j.validation?.statut === 'renvoyée' && !String(j.validation.motif || '').trim()) return 'Indiquez le motif du renvoi.';
     return null;
   }

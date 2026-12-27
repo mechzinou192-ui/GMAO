@@ -735,7 +735,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  const visCompteurs=sa?compteursEq:compteursEq.filter(c=>c.unit===unit&&sysOk(c.sys));
  const visDis=sa?dis:dis.filter(d=>inScope(d.eq));
  const visBts=sa?bts:bts.filter(b=>inScope(b.eq));
- const voitSuivi=sa||!catalogue()[nomProfil(session.role)]?.saisieSeule;   // le technicien remplit ses OT, il ne les suit pas
+ const voitSuivi=sa||peutValiderOT(session)||!catalogue()[nomProfil(session.role)]?.saisieSeule;   // le technicien remplit ses OT, il ne les suit pas
  const btsUnite=visBts.filter(b=>{const e=equipements.find(x=>x.code===b.eq); return !e||e.unit===unit;});
  const sysAll=sa||grant.systems.includes("*")||systemsList.every(([c])=>grant.systems.includes(c));
  const interOk=(p)=>sysAll||(p.externe?(p.systemes||[]).some(sysOk):grant.systems.some(c=>posteCouvre(p.poste,c)));

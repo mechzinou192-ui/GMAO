@@ -8,7 +8,7 @@ import {UNITS} from "../lib/unites.js";
 import {filtrerUtilisateurs,profilsPresents,unitesPresentes} from "../lib/filtreUtilisateurs.js";
 import {Btn,Card,Chk,Field,Inp,SubTabs} from "../ui/base.jsx";
 import {Personnalisation} from "./Personnalisation.jsx";
-import {PROFILS,catalogue,nomsProfils,profilsDelegables,nomProfil,NIVEAUX_DI,CLES_NIVEAUX_DI,ACTIONS,CLES_ACTIONS,VOLETS_ACTIONS,normaliserActions,motifSansValidation} from "../../../server/src/profils-core.js";
+import {PROFILS,catalogue,nomsProfils,profilsDelegables,nomProfil,NIVEAUX_DI,CLES_NIVEAUX_DI,ACTIONS,CLES_ACTIONS,VOLETS_ACTIONS,normaliserActions} from "../../../server/src/profils-core.js";
 import {PHRASE_REINITIALISATION,COLLECTIONS_METIER,COLLECTIONS_REFERENTIELS,REFERENTIELS_PAR_SYSTEME,phraseCorrecte} from "../../../server/src/reinitialisation-core.js";
 
 export function AdminPage({systemsList,me,importRefs,superAdmin=true,unitesAdmin=UNITS,profilsPerso=[],setProfilsPerso}){
@@ -312,7 +312,7 @@ export function EditeurProfils({profilsPerso,setProfilsPerso}){
     <ChoixNiveauxDI valeur={baseSel.niveauxDI} onChange={v=>setBaseSel(b=>({...b,niveauxDI:v}))}/>
     {(baseSel.volets||[]).includes(3)&&<ChoixNiveauxDI titre="Création des plans préventifs" testid="niveaux-plan" objet="un plan préventif" valeur={baseSel.niveauxPlan} onChange={v=>setBaseSel(b=>({...b,niveauxPlan:v}))}/>}
     <ChoixActions volets={baseSel.volets||[]} valeur={baseSel.actions} onChange={v=>setBaseSel(b=>({...b,actions:v}))}/>
-    <Chk checked={!!baseSel.valideOT&&!motifSansValidation(PROFILS[baseSel.nom])} disabled={!!motifSansValidation(PROFILS[baseSel.nom])} onChange={()=>setBaseSel(b=>({...b,valideOT:!b.valideOT}))}>Valide les OT clôturés (responsable maintenance) : accepte ou renvoie les justifications{motifSansValidation(PROFILS[baseSel.nom])?" — impossible pour ce profil ("+motifSansValidation(PROFILS[baseSel.nom])+")":""}</Chk>
+    <Chk checked={!!baseSel.valideOT} onChange={()=>setBaseSel(b=>({...b,valideOT:!b.valideOT}))}>Valide les OT clôturés (responsable maintenance) : accepte ou renvoie les justifications</Chk>
     <Chk checked={!!baseSel.penalites} onChange={()=>setBaseSel(b=>({...b,penalites:!b.penalites}))}>Peut saisir les pénalités (nécessite le volet Pénalités)</Chk>
     {(baseSel.volets||[]).includes(7)&&<Chk checked={!!baseSel.supprimerRapports} onChange={()=>setBaseSel(b=>({...b,supprimerRapports:!b.supprimerRapports}))}>Peut supprimer les rapports d'activité (main donnée par le super administrateur)</Chk>}
     <div className="flex gap-2 justify-end"><Btn cls="bg-slate-700 hover:bg-slate-600" onClick={()=>setBaseSel(null)}>Annuler</Btn><Btn onClick={enregistrerBase}>Enregistrer</Btn></div>

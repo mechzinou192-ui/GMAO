@@ -19,9 +19,21 @@ test('profil de base : la validation se retire et se donne', () => {
   definirProfilsPersonnalises([]);
 });
 
-test('consultation seulement : impossible de donner la validation', () => {
-  definirProfilsPersonnalises([{ nom: 'Directeur UO', valideOT: true }]);
-  assert.equal(peutValiderOT(user('Directeur UO')), false);
-  assert.equal(catalogue()['Directeur UO'].valideOT, undefined);
+test('consultation seulement : la validation donnée permet de valider, et rien d\'autre', () => {
+  const dir = user('Directeur UO');
+  definirProfilsPersonnalises([]);
+  assert.equal(peutValiderOT(dir), false);
+  definirProfilsPersonnalises(['Directeur UO', 'Technicien', 'Exploitation', 'Expert DG'].map((nom) => ({ nom, valideOT: true })).filter((d) => catalogue()[d.nom]));
+  assert.equal(catalogue()['Directeur UO'].valideOT, true);
+  assert.equal(peutValiderOT(dir), true);
+  assert.equal(controleProfil(dir, 'bts', avant, apres), null);
+  const plan = { justifs: { '2026-12-01': justif } };
+  assert.equal(controleProfil(dir, 'planning', plan, { justifs: { '2026-12-01': apres.justif } }), null);
+  const clos = { etat: 'Clôturé' };
+  assert.equal(controleProfil(dir, 'bts', clos, { etat: 'Clôturé', validationDG: { etat: 'Validé' } }), null);
+  assert.equal(controleProfil(dir, 'bts', clos, { etat: 'À clôturer', validationDG: { etat: 'À reprendre', motif: 'x' } }), null);
+  assert.match(controleProfil(dir, 'bts', avant, { ...apres, etat: 'Clôturé' }), /consultation/);
+  assert.match(controleProfil(dir, 'bts', clos, { etat: 'Clôturé', com: 'modifié', validationDG: { etat: 'Validé' } }), /consultation/);
+  assert.match(controleProfil(dir, 'bts', avant, { ...avant, justif: { ...justif, com: 'autre' } }), /réservé|chargé|validée/);
   definirProfilsPersonnalises([]);
 });

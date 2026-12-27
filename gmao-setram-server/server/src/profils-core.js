@@ -136,13 +136,6 @@ export function normaliserProfil(d) {
   if (o.penalites !== true) delete o.penalites;
   return o;
 }
-// Profils de base à qui la validation des OT clôturés (et des justifications) ne peut pas être donnée : le serveur
-// leur refuse déjà ces écritures. Renvoie la raison, ou '' si la case est réglable.
-export const motifSansValidation = (p) => (p?.lectureSeule ? 'consultation seulement'
-  : p?.diSeulement ? 'DI seulement'
-    : p?.saisieSeule ? 'remplit les OT sans les clôturer'
-      : p?.valide ? 'validation DG des référentiels seulement' : '');
-
 export function definirProfilsPersonnalises(liste) {
   const l = (liste || []).filter((d) => d && d.nom);
   PERSONNALISES = Object.fromEntries(l.filter((d) => !PROFILS[d.nom]).map((d) => [String(d.nom).trim(), { ...normaliserProfil(d), personnalise: true }]));
@@ -156,8 +149,8 @@ export function definirProfilsPersonnalises(liste) {
     if (act) reglage.actions = act;
     if (d.supprimerRapports === true) reglage.supprimerRapports = true;
     if (d.penalites === true) reglage.penalites = true;
-    // validation des OT et des justifications : donnée ou retirée (false) à un profil de base
-    if (typeof d.valideOT === 'boolean' && d.valideOT !== !!PROFILS[d.nom].valideOT && !motifSansValidation(PROFILS[d.nom])) reglage.valideOT = d.valideOT;
+    // validation des OT et des justifications : le super administrateur la donne ou la retire (false) à tout profil de base
+    if (typeof d.valideOT === 'boolean' && d.valideOT !== !!PROFILS[d.nom].valideOT) reglage.valideOT = d.valideOT;
     const vol = normaliserVolets(d.volets);
     if (vol) {
       const tous = [...new Set([...PROFILS[d.nom].volets, ...vol])].sort();
@@ -179,7 +172,7 @@ const estSuper = (user) => !!(user && (user.super_admin || user.superAdmin));
 export const peutCloturer = (user) => !!(user && (estSuper(user) || !profilDe(user) || (profilDe(user).cloture && !profilDe(user).lectureSeule)));
 export const peutValider = (user) => !!(user && (estSuper(user) || profilDe(user)?.valide));
 // Validation des OT clôturés : le responsable maintenance (responsable système, administrateur UO), et non plus l'expert DG
-export const peutValiderOT = (user) => !!(user && (estSuper(user) || (profilDe(user)?.valideOT && !profilDe(user)?.lectureSeule)));
+export const peutValiderOT = (user) => !!(user && (estSuper(user) || profilDe(user)?.valideOT));
 // Demandes d'expertise / d'assistance : émises par le chargé et le responsable maintenance, traitées par l'expert DG
 export const peutDemander = (user) => !!(user && (estSuper(user) || (profilDe(user)?.demandes && !profilDe(user)?.lectureSeule)));
 export const peutRepondreDemandes = (user) => !!(user && (estSuper(user) || profilDe(user)?.valide));
@@ -244,6 +237,9 @@ export function controleProfil(user, collection, cur, next) {
   if (!user || estSuper(user)) return null;
   // justification des OT non réalisés : attente pièce = administrateur UO ; autres causes = chargé / responsable
   { const m = controleJustif(profilDe(user), collection, cur, next); if (m) return m; }
+  // validation donnée au profil : accepter / renvoyer et valider les OT restent permis même en consultation seulement,
+  // DI seulement, etc. ; rien d'autre n'est ouvert par cette voie
+  if (profilDe(user)?.valideOT && seuleValidation(collection, cur, next)) return controleValidationOT(cur, next);
   // organigramme : systèmes et profils réservés au super administrateur de la DG
   if (collection === 'systemes' || collection === 'profils') return 'Réservé au super administrateur (organigramme et systèmes).';
   if (collection === 'parametres_kpi') return 'Réservé au super administrateur (seuils des indicateurs et de l\'AMDEC).';
@@ -362,6 +358,21 @@ function controleValidationOT(cur, next) {
     if (!(cur.etat === 'Clôturé' && next.etat === 'À clôturer')) return 'Un OT à reprendre revient « À clôturer ».';
   }
   return null;
+}
+
+// Écriture qui ne change QUE la validation (d'une justification, ou d'un OT clôturé)
+function seuleValidation(collection, cur, next) {
+  if (!cur || !next || memes(cur, next)) return false;
+  const sansVal = (j) => (j ? sans(j, ['validation']) : j);
+  if (collection === 'planning') {
+    const net = (d) => ({ ...d, justifs: Object.fromEntries(Object.entries(d.justifs || {}).map(([k, j]) => [k, sansVal(j)])) });
+    return memes(net(cur), net(next));
+  }
+  if (collection !== 'bts') return false;
+  const decision = changeValidation(cur, next);
+  const ignores = decision ? ['validationDG', ...(next.validationDG.etat === 'À reprendre' ? ['etat'] : [])] : [];
+  const net = (d) => sans({ ...d, ...(d.justif ? { justif: sansVal(d.justif) } : {}) }, ignores);
+  return memes(net(cur), net(next));
 }
 
 /* ───── Demandes d'expertise / d'assistance ───── */

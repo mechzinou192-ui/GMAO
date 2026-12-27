@@ -19,8 +19,9 @@ it("donne la validation à un profil de base et la retire",()=>{
  expect(dernier).toContainEqual({nom:"Responsable système",surcharge:true,valideOT:false});
 });
 
-it("case grisée pour un profil en consultation seulement",()=>{
+it("case cochable aussi pour un profil en consultation seulement",()=>{
  render(<H/>);
  fireEvent.click(screen.getByText("Directeur UO",{selector:"b"}));
- expect(caseValide().disabled).toBe(true);
+ fireEvent.click(caseValide()); fireEvent.click(screen.getByText("Enregistrer"));
+ expect(dernier).toEqual([{nom:"Directeur UO",surcharge:true,valideOT:true}]);
 });
