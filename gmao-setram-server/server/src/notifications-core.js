@@ -5,7 +5,6 @@ import { nomProfil, TOUS_SYSTEMES, catalogue } from './profils-core.js';
 import { evenementsRapport } from './rapports-core.js';
 
 const CHARGES = ['Chargé système', 'Responsable système'];
-const EXPERTS = ['Expert DG'];
 // Contrôles réglementaires et étalonnages : le responsable maintenance (volet 8 « Gestion et suivi des matériaux » requis)
 export const RESPONSABLES_MAINTENANCE = ['Responsable système', 'Administrateur UO'];
 const NOMS_CONTROLE = { controles: 'Contrôle réglementaire', mesures: 'Étalonnage' };
@@ -42,7 +41,7 @@ export function evenements(collection, cur, next, auteur) {
     }
   } else if (collection === 'demandes') {
     const lib = `Demande d'${String(next.type || '').toLowerCase()} ${next.code}${next.eq ? ' — ' + next.eq : ''}`;
-    if (!cur && next.etat === 'Envoyée') out.push({ type: 'demande_envoyee', cibles: EXPERTS, texte: `${lib} envoyée par ${qui}` });
+    if (!cur && next.etat === 'Envoyée') out.push({ type: 'demande_envoyee', capaciteValide: true, texte: `${lib} envoyée par ${qui}` });
     else if (cur && cur.etat !== next.etat && ['En cours', 'Traitée'].includes(next.etat)) {
       out.push({ type: 'demande_' + (next.etat === 'Traitée' ? 'traitee' : 'en_cours'), cibles: CHARGES, texte: `${lib} ${next.etat === 'Traitée' ? 'traitée' : 'prise en charge'} par ${qui} (Expert DG)` });
     }
@@ -64,6 +63,7 @@ export function estDestinataire(u, evt, unit, system, auteurId) {
   const nom = nomProfil(u.role), p = catalogue()[nom];
   if (evt.volet !== undefined && !Object.values(u.droits || {}).some((g) => Array.isArray(g?.volets) && g.volets.includes(evt.volet))) return false;
   const parProfil = (evt.cibles || []).includes(nom)
+    || (evt.capaciteValide && p?.valide)
     || (evt.capaciteRapports && p?.rapports === evt.capaciteRapports)
     // profils créés par le super admin : prévenus des OT à clôturer s'ils clôturent (hors périmètre « tous systèmes »)
     || ((evt.cibles || []).includes('Chargé système') && p?.personnalise && p.cloture && !p.tousSystemes && !p.lectureSeule);

@@ -151,13 +151,21 @@ export function definirProfilsPersonnalises(liste) {
     if (d.penalites === true) reglage.penalites = true;
     // validation des OT et des justifications : le super administrateur la donne ou la retire (false) à tout profil de base
     if (typeof d.valideOT === 'boolean' && d.valideOT !== !!PROFILS[d.nom].valideOT) reglage.valideOT = d.valideOT;
+    // validation DG (référentiels et demandes) et rôle dans les rapports d'activité : même principe
+    if (typeof d.valide === 'boolean' && d.valide !== !!PROFILS[d.nom].valide) {
+      reglage.valide = d.valide;
+      // ajoutée à un autre profil : elle s'ajoute à ses droits ; retirée à l'expert DG : il ne fait plus que consulter
+      if (d.valide) reglage.valideEnPlus = true; else reglage.lectureSeule = true;
+    }
+    if (['uo', 'expert', 'responsable', 'lecture', 'aucun'].includes(d.rapports) && d.rapports !== (PROFILS[d.nom].rapports || 'aucun'))
+      reglage.rapports = d.rapports === 'aucun' ? undefined : d.rapports;
     const vol = normaliserVolets(d.volets);
     if (vol) {
       const tous = [...new Set([...PROFILS[d.nom].volets, ...vol])].sort();
       if (tous.length > PROFILS[d.nom].volets.length) reglage.volets = tous;
     }
     return [d.nom, reglage];
-  }).filter(([, reglage]) => Object.keys(reglage).length));
+  }).filter(([, reglage]) => Object.keys(reglage).length));   // { rapports: undefined } compte : rôle retiré
 }
 export const estSurchargeBase = (d) => !!(d && PROFILS[d.nom]);
 export const catalogue = () => ({ ...Object.fromEntries(Object.entries(PROFILS).map(([n, p]) => [n, SURCHARGES[n] ? { ...p, ...SURCHARGES[n] } : p])), ...PERSONNALISES });
@@ -237,6 +245,13 @@ export function controleProfil(user, collection, cur, next) {
   if (!user || estSuper(user)) return null;
   // justification des OT non réalisés : attente pièce = administrateur UO ; autres causes = chargé / responsable
   { const m = controleJustif(profilDe(user), collection, cur, next); if (m) return m; }
+  // validation DG ajoutée à un profil : écrire la seule validation d'un référentiel, et répondre aux demandes des autres
+  const ajoute = profilDe(user);
+  if (ajoute?.valideEnPlus) {
+    if (collection in VALIDABLES && cur && next && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG'])))
+      return next.validationDG.etat === 'À reprendre' && !String(next.validationDG.motif || '').trim() ? 'Motif obligatoire pour « À reprendre ».' : null;
+    if (collection === 'demandes' && cur && cur.demandeurId !== user.id) return controleDemande(user, ajoute, cur, next);
+  }
   // validation donnée au profil : accepter / renvoyer et valider les OT restent permis même en consultation seulement,
   // DI seulement, etc. ; rien d'autre n'est ouvert par cette voie
   if (profilDe(user)?.valideOT && seuleValidation(collection, cur, next)) return controleValidationOT(cur, next);
@@ -277,7 +292,7 @@ export function controleProfil(user, collection, cur, next) {
 
   if (collection === 'demandes') return controleDemande(user, p, cur, next);
 
-  if (p.valide) {
+  if (p.valide && !p.valideEnPlus) {
     if (collection === 'bts') return `Profil ${nom} : la validation des OT clôturés est faite par le responsable maintenance (responsable système).`;
     if (!(collection in VALIDABLES)) return `Profil ${nom} : consultation et validation uniquement.`;
     if (!cur || !next) return `Profil ${nom} : il ne crée ni ne supprime d'élément, il valide.`;
@@ -390,7 +405,7 @@ function controleDemande(user, p, cur, next) {
     if (!ETATS_DEMANDE.includes(next.etat)) return 'État de demande invalide.';
     if (!String(next.probleme || '').trim()) return 'Décrivez le problème.';
   }
-  if (p.valide) {                                             // expert DG : prise en charge et réponse seulement
+  if (p.valide && (!p.valideEnPlus || (cur && cur.demandeurId !== user.id))) {   // validateur DG : prise en charge et réponse seulement
     if (!cur || !next) return `Profil ${nom} : il répond aux demandes, il ne les crée ni ne les supprime.`;
     if (!memes(sans(cur, CHAMPS_REPONSE), sans(next, CHAMPS_REPONSE))) return `Profil ${nom} : seule la réponse peut être modifiée.`;
     if (['Traitée', 'Annulée'].includes(cur.etat) && cur.etat !== next.etat) return 'Demande close : elle ne peut plus changer d\'état.';
@@ -426,7 +441,9 @@ export function depotDemandeRefuse(user, rec) {
 export function ajusterValidation(user, collection, cur, next, maintenant = new Date().toISOString()) {
   const ignores = VALIDABLES[collection];
   if (!ignores || !next) return next;
-  if (collection === 'bts' ? estSuper(user) : peutValider(user)) return next;
+  // validation ajoutée à un profil : seule une décision de validation est reprise ; ses propres saisies restent « À valider »
+  const decide = profilDe(user)?.valideEnPlus && cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG']));
+  if (collection === 'bts' ? estSuper(user) : peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) return next;
   const aValider = { etat: 'À valider', depuis: maintenant, par: user?.id || '' };
   const garder = (d) => { const { validationDG, ...reste } = d; void validationDG; return cur && cur.validationDG !== undefined ? { ...reste, validationDG: cur.validationDG } : reste; };
   if (collection === 'bts') {
