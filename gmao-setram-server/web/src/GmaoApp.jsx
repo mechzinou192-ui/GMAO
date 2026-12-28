@@ -1125,7 +1125,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   </Modal>}
 
   {planModal && <Modal wide title={planModal.mode==="edit"?"Plan préventif — "+planModal.item.code:"Nouveau plan préventif"} onClose={()=>setPlanModal(null)}>
-   <PlanForm mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"||toutVoir?systemsList:propre.systemes} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
+   <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"||toutVoir?systemsList:propre.systemes} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
    {planModal.mode==="edit" && <ZoneSuppression quoi={"le plan "+planModal.item.code} bloque={blocage.plan(planModal.item)} onSupprimer={()=>supprimer.plan(planModal.item.code)}/>}
   </Modal>}
 

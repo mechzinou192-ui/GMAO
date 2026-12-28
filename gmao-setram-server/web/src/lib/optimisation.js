@@ -6,7 +6,7 @@
 import {kpiCollect,kpiHeures,kpiMatch,kpiNorm,kpiPeriode,kpiUnitOf} from "./kpi.js";
 import {coutBT} from "./couts.js";
 import {isPeriodePlan,libIntervalle} from "./preventif.js";
-import {PERIODES_DEF,periodeJours} from "./dates.js";
+import {PERIODES_DEF,defPeriode,periodeJours} from "./dates.js";
 
 export const OPTI_SEUILS_DEFAUT={seuilPannes:3,seuilBas:0};   // « trop de pannes » à partir de 3 pannes/an · « aucune panne » = 0
 // Occurrences par an : valeurs historiques pour les 5 périodicités d'origine, calculées pour les autres (365 ÷ jours, 12 ÷ mois)
@@ -19,7 +19,8 @@ const ECHELLE_OPTI=["Hebdomadaire","Mensuel","Trimestriel","Semestriel","Annuel"
 export function optiOccParAn(pl){
  if(!pl||pl.declenchement==="Compteur") return null;
  if(isPeriodePlan(pl)){const n=Math.max(1,Number(pl.intervalle.n)||1); return ({jours:365,semaines:52,mois:12}[pl.intervalle.unite]||12)/n;}
- return OCC_STD[pl.periode]||null;
+ if(OCC_STD[pl.periode]) return OCC_STD[pl.periode];
+ const d=defPeriode(pl.periode); return d?Math.round((d.jours?365/d.jours:12/d.mois)*100)/100:null;
 }
 export const optiLibPlan=(pl)=>pl.declenchement==="Compteur"?"Compteur"+(pl.compteur?" ("+pl.compteur+")":""):isPeriodePlan(pl)?libIntervalle(pl.intervalle):(pl.periode||"—");
 

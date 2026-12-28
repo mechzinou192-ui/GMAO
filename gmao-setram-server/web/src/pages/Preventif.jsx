@@ -9,6 +9,7 @@ import {SEUIL_DEFAUT,dernier,etatPlanCompteur,fmtNb,isCompteurPlan} from "../lib
 import {JOURS,MOIS,addMonths,fmtD,occurrence,padN,parseD,todayStr} from "../lib/dates.js";
 import {interPourSys} from "../lib/equipes.js";
 import {JOURS_WEEKEND,congeAt,ferieAt,libConge,nonOuvre} from "../lib/jours.js";
+import {defPeriode,libPersonnalisee} from "../lib/dates.js";
 import {PERIODES,avancement,datesFuturesPlan,datesPlanDansPlage,isPeriodePlan,occurrencesPlan} from "../lib/preventif.js";
 import {Badge,Btn,Card,ExportBtn,Field,HoraireConsignation,Inp,KPI,LienFMP,MateriauxSection,Modal,MultiInter,ProgressBar,Segment,SubTabs} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
@@ -345,7 +346,8 @@ function VueAnnuelle({annee,rows,events,onJour}){
 }
 
 // Prochaines échéances d'un plan (12 mois) pour prévenir d'un congé sur une occurrence ultérieure
-export function PlanForm({mode,item,compteurs=[],systemsList,equipements,inter,pieces,onSubmit,treeStruct={},unit="",niveaux=CLES_NIVEAUX_DI}){
+export function PlanForm({mode,item,compteurs=[],systemsList,equipements,inter,pieces,onSubmit,treeStruct={},unit="",niveaux=CLES_NIVEAUX_DI,periodesEnPlus=[]}){
+ const [perso,setPerso]=useState(null);   // saisie « + » d'une périodicité : {n, unite}
  const isEdit=mode==="edit";
  const [cf,setCf]=useState(isEdit&&isCompteurPlan(item)?{declenchement:"Compteur",compteur:item.compteur||"",pas:String(item.pas||""),seuil:String(item.seuil||SEUIL_DEFAUT),valeurDernier:String(item.valeurDernier??"")}
   :{declenchement:"Calendrier",compteur:"",pas:"",seuil:String(SEUIL_DEFAUT),valeurDernier:""});
@@ -406,7 +408,16 @@ export function PlanForm({mode,item,compteurs=[],systemsList,equipements,inter,p
   </div>
   <div className="mt-2"><div className="text-xs text-slate-400">Déclenchement</div><Segment value={parCpt?"Compteur (km, heures…)":"Calendrier"} options={["Calendrier","Compteur (km, heures…)"]} onChange={v=>setCf({...cf,declenchement:v==="Calendrier"?"Calendrier":"Compteur"})}/></div>
   {!parCpt && <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-   <Field label="Périodicité"><select value={f.periode==="Compteur"?"Mensuel":f.periode} onChange={e=>setF({...f,periode:e.target.value})} className={selCls}>{PERIODES.map(x=><option key={x}>{x}</option>)}</select></Field>
+   <div><Field label="Périodicité"><select value={f.periode==="Compteur"?"Mensuel":f.periode} onChange={e=>setF({...f,periode:e.target.value})} className={selCls}>{[...new Set([...PERIODES,...periodesEnPlus,f.periode])].filter(x=>defPeriode(x)).map(x=><option key={x}>{x}</option>)}</select></Field>
+    {!perso ? <button type="button" className="text-xs text-sky-400 underline mt-1" onClick={()=>setPerso({nom:"",n:"",unite:"mois"})}>+ Autre périodicité</button>
+    : <div className="flex flex-wrap items-center gap-2 mt-1 text-sm">
+      <input type="text" maxLength={60} aria-label="Nom de la périodicité" placeholder="Nom (ex. Bisannuelle)" value={perso.nom} onChange={e=>setPerso({...perso,nom:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1"/>
+      Tous les
+      <input type="number" min="1" max="9999" aria-label="Nombre" value={perso.n} onChange={e=>setPerso({...perso,n:e.target.value})} className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1"/>
+      <select aria-label="Unité" value={perso.unite} onChange={e=>setPerso({...perso,unite:e.target.value})} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">{["jours","semaines","mois","ans"].map(u=><option key={u}>{u}</option>)}</select>
+      <Btn cls="bg-sky-600 hover:bg-sky-500" onClick={()=>{const lib=libPersonnalisee(Number(perso.n),perso.unite,perso.nom); if(!defPeriode(lib)){setErr("Indiquez un nombre entier entre 1 et 9999.");return;} setErr(""); setF({...f,periode:lib}); setPerso(null);}}>Ajouter</Btn>
+     </div>}
+   </div>
    <Field label="Prochaine échéance"><input type="date" value={f.date||todayStr()} onChange={e=>setF({...f,date:e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1"/></Field>
   </div>}
   {parCpt && <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="plan-compteur">

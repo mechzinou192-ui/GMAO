@@ -21,13 +21,22 @@ export const PERIODES_DEF={
  Annuel:{mois:12}, Bisannuel:{mois:24}, Trisannuel:{mois:36}, Quadriennal:{mois:48}, Quinquennal:{mois:60}, Sexennal:{mois:72}, Décennal:{mois:120}, Duodécennal:{mois:144},
 };
 export const PERIODES_LISTE=Object.keys(PERIODES_DEF);
+// Périodicité personnalisée : son intervalle est porté par son nom (« Tous les 18 mois »), rien d'autre à enregistrer
+export const libPersonnalisee=(n,unite,nom)=>{const t=String(nom||"").trim(); return t?t+" (tous les "+n+" "+unite+")":"Tous les "+n+" "+unite;};
+export function defPeriode(per){
+ if(PERIODES_DEF[per]) return PERIODES_DEF[per];
+ const m=/^(?:Tous les|.+ \(tous les) ([1-9]\d{0,3}) (jours|semaines|mois|ans)\)?$/.exec(per||"");
+ if(!m) return null;
+ const n=Number(m[1]);
+ return m[2]==="jours"?{jours:n}:m[2]==="semaines"?{jours:n*7}:{mois:m[2]==="ans"?n*12:n};
+}
 // Durée approximative en jours (pour comparer / ordonner des périodicités)
-export const periodeJours=(per)=>{const d=PERIODES_DEF[per]; return d?(d.jours||d.mois*30.4375):null;};
+export const periodeJours=(per)=>{const d=defPeriode(per); return d?(d.jours||d.mois*30.4375):null;};
 export function stepDate(d,per){ return occurrence(d,per,1); }
 // k-ième échéance à partir de la date de départ : calculée depuis la date de départ (et non de proche en proche)
 // pour qu'un plan démarré le 31 janvier retombe sur le 31 mars, pas sur le 28.
 export function occurrence(base,per,k){
- const d=PERIODES_DEF[per]||PERIODES_DEF.Mensuel;
+ const d=defPeriode(per)||PERIODES_DEF.Mensuel;
  if(d.jours){const x=new Date(base); x.setDate(x.getDate()+d.jours*k); return x;}
  return addMonths(base,k*d.mois);
 }

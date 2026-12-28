@@ -1,5 +1,5 @@
 // Maintenance préventive : périodicités, occurrences d'un plan, génération d'un OT préventif.
-import {PERIODES_DEF,PERIODES_LISTE,addMonths,fmtD,occurrence,parseD,periodeJours,stepDate,todayStr} from "./dates.js";
+import {defPeriode,PERIODES_LISTE,addMonths,fmtD,occurrence,parseD,periodeJours,stepDate,todayStr} from "./dates.js";
 export const PERIODES=PERIODES_LISTE;
 export function prochaineEcheance(dateStr,per){
  let n=stepDate(parseD(dateStr),per);
@@ -74,7 +74,7 @@ export function absorberALaCloture(planning,codePlan,dateAvant,aujourdhui,ouvert
  const jP=periodeJours(P.periode), ref=String(aujourdhui||"")>dateAvant?aujourdhui:dateAvant, enCours=new Set(ouverts||[]);
  return planning.map(q=>{
   if(q.code===P.code||q.eq!==P.eq||q.unit!==P.unit||!estPeriodique(q)||!(periodeJours(q.periode)<jP)||enCours.has(q.code)) return q;
-  const def=PERIODES_DEF[q.periode]; let nxt;
+  const def=defPeriode(q.periode); let nxt;
   if(def&&def.jours) nxt=fmtD(occurrence(parseD(ref),q.periode,1));
   else{
    const t=addMonths(new Date(Number(ref.slice(0,4)),Number(ref.slice(5,7))-1,1),(def||{mois:1}).mois);
