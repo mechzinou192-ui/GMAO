@@ -1,5 +1,4 @@
 // Administration : comptes, droits d'accès, import de données.
-import {listeUnitesStock,UNITES_STOCK_BASE} from "../lib/unitesStock.js";
 import React,{useState,useEffect,useRef} from "react";
 import ImportDonnees from "../ImportDonnees.jsx";
 import ImportUtilisateurs from "../ImportUtilisateurs.jsx";
@@ -12,15 +11,14 @@ import {Personnalisation} from "./Personnalisation.jsx";
 import {PROFILS,catalogue,nomsProfils,profilsDelegables,nomProfil,NIVEAUX_DI,CLES_NIVEAUX_DI,ACTIONS,CLES_ACTIONS,VOLETS_ACTIONS,normaliserActions} from "../../../server/src/profils-core.js";
 import {PHRASE_REINITIALISATION,COLLECTIONS_METIER,COLLECTIONS_REFERENTIELS,REFERENTIELS_PAR_SYSTEME,phraseCorrecte} from "../../../server/src/reinitialisation-core.js";
 
-export function AdminPage({systemsList,me,importRefs,superAdmin=true,unitesAdmin=UNITS,profilsPerso=[],setProfilsPerso,unitesAjoutees=[],saveUnitesStock}){
+export function AdminPage({systemsList,me,importRefs,superAdmin=true,unitesAdmin=UNITS,profilsPerso=[],setProfilsPerso}){
  const [vue,setVue]=useState("acces");
  // administrateur UO à qui le super admin a donné la main : comptes de ses unités seulement (pas d'import, pas de remise à zéro)
  if(!superAdmin) return <div><div className="text-xs text-slate-400 mb-3">Gestion déléguée par le super administrateur : comptes de vos unités ({unitesAdmin.join(", ")}), profils d'unité uniquement. Il peut vous retirer cette délégation à tout moment.</div>
   <AdminAcces systemsList={systemsList} me={me} superAdmin={false} unites={unitesAdmin}/></div>;
  return (<div>
-  <div className="mb-4"><SubTabs value={vue} onChange={setVue} items={[["acces","Comptes et droits d'accès"],["profils","Profils (organigramme)"],["import","Import de données (Excel)"],["zero","Repartir de zéro"],["unites","Unités de stock"],["perso","Personnalisation"]]}/></div>
+  <div className="mb-4"><SubTabs value={vue} onChange={setVue} items={[["acces","Comptes et droits d'accès"],["profils","Profils (organigramme)"],["import","Import de données (Excel)"],["zero","Repartir de zéro"],["perso","Personnalisation"]]}/></div>
   {vue==="perso" && <Personnalisation/>}
-  {vue==="unites" && <UnitesStock ajoutees={unitesAjoutees} onSave={saveUnitesStock}/>}
   {vue==="profils" && <EditeurProfils profilsPerso={profilsPerso} setProfilsPerso={setProfilsPerso}/>}
   {vue==="acces" && <AdminAcces systemsList={systemsList} me={me}/>}
   {vue==="import" && <CentreImport importRefs={importRefs} systemsList={systemsList}/>}
@@ -343,21 +341,4 @@ export function EditeurProfils({profilsPerso,setProfilsPerso}){
     </div>
    </Card>}</div>
  </div>;
-}
-
-export function UnitesStock({ajoutees=[],onSave}){
- const [nom,setNom]=useState(""); const [err,setErr]=useState("");
- const liste=listeUnitesStock(ajoutees);
- function ajouter(){
-  const u=nom.trim(); if(!u) return;
-  if(liste.some(x=>x.toLowerCase()===u.toLowerCase())){setErr("Cette unité existe déjà.");return;}
-  onSave([...ajoutees,u]); setNom(""); setErr("");
- }
- return (<div className="max-w-md space-y-3 text-sm">
-  <div className="text-xs text-slate-400">Unités proposées dans la fiche des pièces, de l'outillage et des consommables.</div>
-  <ul className="space-y-1">{liste.map(u=><li key={u} className="flex justify-between border border-slate-700 rounded-lg px-2 py-1">{u}
-   {!UNITES_STOCK_BASE.includes(u) && <button type="button" className="text-rose-400 text-xs" onClick={()=>onSave(ajoutees.filter(x=>x!==u))}>Retirer</button>}</li>)}</ul>
-  <div className="flex gap-2"><input aria-label="Nouvelle unité de stock" maxLength={20} value={nom} onChange={e=>setNom(e.target.value)} placeholder="ex. Litre" className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1"/><Btn onClick={ajouter}>+ Ajouter</Btn></div>
-  {err && <div className="text-xs text-rose-400">{err}</div>}
- </div>);
 }

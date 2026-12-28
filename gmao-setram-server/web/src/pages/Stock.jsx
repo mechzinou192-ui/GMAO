@@ -145,13 +145,13 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
  </div>);
 }
 
-export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],modele=null,onSubmit,unitesStock=UNITES_STOCK_BASE}){
+export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],modele=null,onSubmit,unitesStock=UNITES_STOCK_BASE,onSaveUnites}){
  const isEdit=mode==="edit";
  const cat=isEdit?piece.categorie:(modele?modele.categorie:categorie);
  const e0={nom:"",tel:"",email:""};
  const [f,setF]=useState(isEdit?{uniteStock:piece.uniteStock||"",nom:piece.nom,codeArt:piece.codeArt||"",ref:piece.ref,serie:piece.serie,prix:piece.prix,stock:piece.stock,min:piece.min,max:piece.max,constructeur:{...piece.constructeur},fourn1:{...piece.fourn1},fourn2:{...piece.fourn2}}
   :modele?{uniteStock:modele.uniteStock||"",nom:modele.nom,codeArt:"",ref:"",serie:"",prix:modele.prix||0,stock:0,min:modele.min||0,max:modele.max||0,constructeur:{nom:"",contact:"",tel:"",email:"",...modele.constructeur},fourn1:{...e0,...modele.fourn1},fourn2:{...e0,...modele.fourn2}}   // remplaçant : copie de la pièce remplacée, sans référence ni n° de série ni stock
-  :{uniteStock:"Pcs",nom:"",codeArt:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
+  :{uniteStock:unitesStock.includes("Pcs")?"Pcs":"",nom:"",codeArt:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
  const [err,setErr]=useState("");
  const set=(k,v)=>setF(x=>({...x,[k]:v}));
  const setSub=(k,sk,v)=>setF(x=>({...x,[k]:{...x[k],[sk]:v}}));
@@ -174,7 +174,8 @@ export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,p
    <Field label="N° de série"><Inp value={f.serie} onChange={e=>set("serie",e.target.value)}/></Field>
    <Field label="Prix unitaire (DA)">{num("prix")}</Field>
    <Field label="Stock actuel">{num("stock")}</Field>
-    <Field label="Unité stock"><select aria-label="Unité stock" value={f.uniteStock} onChange={e=>set("uniteStock",e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1"><option value="">—</option>{[...new Set([...unitesStock,f.uniteStock])].filter(Boolean).map(u=><option key={u}>{u}</option>)}</select></Field>
+    <div><Field label="Unité stock"><select aria-label="Unité stock" value={f.uniteStock} onChange={e=>set("uniteStock",e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1"><option value="">—</option>{[...new Set([...unitesStock,f.uniteStock])].filter(Boolean).map(u=><option key={u}>{u}</option>)}</select></Field>
+    {onSaveUnites && <GestionUnites liste={unitesStock} onSave={(l)=>{onSaveUnites(l); if(!l.includes(f.uniteStock)) set("uniteStock","");}}/>}</div>
    <Field label="Seuil min">{num("min")}</Field>
    <Field label="Seuil max">{num("max")}</Field>
   </div>
@@ -333,3 +334,20 @@ export function BRForm({pieces,onSubmit}){
    modèle de données de cette GMAO : DI + OT liés, durées saisies sur l'OT,
    arborescence technique, intervenants (temps individuel), magasin.
    ===================================================================== */
+
+// ajout / retrait des unités, sous le champ (super administrateur) ; les articles déjà enregistrés gardent leur unité
+function GestionUnites({liste,onSave}){
+ const [ouvert,setOuvert]=useState(false); const [nom,setNom]=useState("");
+ function ajouter(){
+  const u=nom.trim(); if(!u) return;
+  if(!liste.some(x=>x.toLowerCase()===u.toLowerCase())) onSave([...liste,u]);
+  setNom("");
+ }
+ return (<div className="text-xs mt-1">
+  <button type="button" className="text-sky-400 underline" onClick={()=>setOuvert(!ouvert)}>Ajouter / retirer des unités</button>
+  {ouvert && <div className="mt-1 space-y-1">
+   <div className="flex flex-wrap gap-1">{liste.map(u=><span key={u} className="border border-slate-700 rounded-lg px-2 py-0.5">{u} <button type="button" aria-label={"Retirer l’unité "+u} className="text-rose-400" onClick={()=>onSave(liste.filter(x=>x!==u))}>✕</button></span>)}</div>
+   <div className="flex gap-2"><input aria-label="Nouvelle unité de stock" maxLength={20} value={nom} onChange={e=>setNom(e.target.value)} placeholder="ex. Litre" className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1"/><Btn onClick={ajouter}>+ Ajouter</Btn></div>
+  </div>}
+ </div>);
+}

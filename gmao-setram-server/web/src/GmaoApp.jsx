@@ -133,8 +133,8 @@ export function GmaoApp({session,onLogout}){
  const paramRec=parametresKpi.find(x=>x.code==="KPI")||null;
  useMemo(()=>{kpiParamsSet(paramRec?paramRec.valeurs:null);},[paramRec]);   // applique les seuils avant le rendu des écrans
  const saveParametres=(valeurs)=>setParametresKpi(l=>{const rec={code:"KPI",valeurs,modifiePar:user,modifieLe:new Date().toISOString()}; return l.some(x=>x.code==="KPI")?l.map(x=>x.code==="KPI"?rec:x):[...l,rec];});
- const unitesAjoutees=parametresKpi.find(x=>x.code===UNITES_STOCK_CODE)?.unites||[];
- const saveUnitesStock=(unites)=>setParametresKpi(l=>{const rec={code:UNITES_STOCK_CODE,unites,modifiePar:user,modifieLe:new Date().toISOString()}; return l.some(x=>x.code===UNITES_STOCK_CODE)?l.map(x=>x.code===UNITES_STOCK_CODE?rec:x):[...l,rec];});
+ const unitesStock=listeUnitesStock(parametresKpi.find(x=>x.code===UNITES_STOCK_CODE));
+ const saveUnitesStock=(unites)=>setParametresKpi(l=>{const rec={code:UNITES_STOCK_CODE,unites,complete:true,modifiePar:user,modifieLe:new Date().toISOString()}; return l.some(x=>x.code===UNITES_STOCK_CODE)?l.map(x=>x.code===UNITES_STOCK_CODE?rec:x):[...l,rec];});
  const [suivis,setSuivis]=useSynced("suivi_maintenance");   // traitement (statut + commentaire) des recommandations de la maintenance prédictive et de l'optimisation
  const saveSuivi=(rec)=>setSuivis(l=>l.some(x=>x.code===rec.code)?l.map(x=>x.code===rec.code?rec:x):[...l,rec]);
  const saveChargeRAM=(u,mois,valeur)=>{const code="RAM-"+String(u).replace(/[^A-Za-z0-9]/g,"")+"-"+mois;
@@ -921,7 +921,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
       onCreer:async(f)=>{const nums=await numeros("demandes",{unit:f.unit,variant:f.type==="Expertise"?"EXP":"ASS"}); if(!nums) return null;
        const d={code:nums[0],...f,etat:"Envoyée",demandeur:user,demandeurId:session.id,le:new Date().toISOString().slice(0,16).replace("T"," "),fichiers:[],historique:[{action:"Envoyée",par:user,le:new Date().toISOString().slice(0,16).replace("T"," ")}]};
        setDemandes(l=>[d,...l]); return d;}}:null}/>}
-   {tab===7 && (sa||delegue) && <AdminPage unitesAjoutees={unitesAjoutees} saveUnitesStock={saveUnitesStock} superAdmin={sa} unitesAdmin={unitsOk} profilsPerso={profilsPerso} setProfilsPerso={setProfilsPerso} systemsList={systemsList} me={session.id} importRefs={{units:UNITS,unitAbbr:UNIT_ABBR,roles:ROLES,cdcEtats:CDC_ETATS,orgDom:ORG_DOM,systemsList,treeStruct,equipements,pieces,intervenants:inter,prestataires,planning,organismes,mesures:mesureList,controles:ctrlList}}/>}
+   {tab===7 && (sa||delegue) && <AdminPage superAdmin={sa} unitesAdmin={unitsOk} profilsPerso={profilsPerso} setProfilsPerso={setProfilsPerso} systemsList={systemsList} me={session.id} importRefs={{units:UNITS,unitAbbr:UNIT_ABBR,roles:ROLES,cdcEtats:CDC_ETATS,orgDom:ORG_DOM,systemsList,treeStruct,equipements,pieces,intervenants:inter,prestataires,planning,organismes,mesures:mesureList,controles:ctrlList}}/>}
    {tab===3 && <div className="flex gap-2 mb-3" role="tablist" aria-label="Préventif" data-testid="prev-soustabs">
     {tabOk(3) && <button role="tab" aria-selected={sousOnglet==="plan"} onClick={()=>setPrevSub("plan")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="plan"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Planning Préventif</button>}
     {tabOk(2) && <button role="tab" aria-selected={sousOnglet==="ot"} onClick={()=>setPrevSub("ot")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="ot"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>OT préventifs</button>}
@@ -1146,7 +1146,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   </Modal>}
 
   {pieceForm && <Modal wide title={pieceForm.mode==="edit"?"Modifier — "+pieceForm.piece.code+" "+pieceForm.piece.nom:pieceForm.modele?"Pièce de remplacement de "+pieceForm.modele.code:"Ajouter — "+pieceForm.categorie} onClose={()=>{setPieceForm(null);setRemplacement(null);}}>
-   <ArticleForm unitesStock={listeUnitesStock(unitesAjoutees)} mode={pieceForm.mode} piece={pieceForm.piece} categorie={pieceForm.categorie} modele={pieceForm.modele} piecesUnite={piecesU} onSubmit={unSeul(savePiece)}/>
+   <ArticleForm unitesStock={unitesStock} onSaveUnites={sa?saveUnitesStock:undefined} mode={pieceForm.mode} piece={pieceForm.piece} categorie={pieceForm.categorie} modele={pieceForm.modele} piecesUnite={piecesU} onSubmit={unSeul(savePiece)}/>
    {pieceForm.mode==="edit" && <ZoneSuppression quoi={"l'article "+pieceForm.piece.code+(pieceForm.piece.stock>0?" (stock actuel : "+pieceForm.piece.stock+")":"")} bloque={blocage.article(pieceForm.piece)} onSupprimer={()=>supprimer.article(pieceForm.piece.code)}/>}
   </Modal>}
 
