@@ -182,6 +182,7 @@ export function BTDetail({appareils,familles,onFamilles,bt,dsOuvertes=[],dsDeLOT
    <Info l="Durée de travail">{(bt.horaire||"Jour")==="Nuit"?"🌙 Nuit":"☀️ Jour"}</Info>
    <Info l="Consignation">{(bt.consignation||"Non")==="Oui"?<span className="px-2 py-0.5 rounded-full text-xs bg-rose-600 text-rose-50">Oui — nécessaire</span>:"Non"}</Info>
    {bt.exc && <Info l="Travail exceptionnel"><span className="text-amber-400">{bt.motifExc||"Oui"}</span></Info>}
+   {bt.echeance && <Info l="Date prévue">{String(bt.echeance).slice(0,10).split("-").reverse().join("/")}</Info>}
    {bt.dateGeneration && <Info l="Généré le">{bt.dateGeneration}</Info>}
    {bt.dateCloture && <Info l="Clôturé le">{bt.dateCloture}</Info>}
   </div>
