@@ -1,4 +1,5 @@
 // Gestion de stock : articles, achats, décharges, DS / BS / BR.
+import {UNITES_STOCK_BASE} from "../lib/unitesStock.js";
 import {normaliserCodeArt,erreurCodeArt,doublonCodeArt} from "../lib/articlesCommuns.js";
 import {ARTICLES_COMMUNS} from "../lib/fonctionnalites.js";
 import {imprimerEtiquettesQr} from "../etiquettes.js";
@@ -29,8 +30,8 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
   const U=unit?" — "+unit:"";
   const F={fichier:"Magasin_"+(unit?unit.replace(/[^A-Za-z0-9]/g,"")+"_":"")+titre.split(" (")[0].split(" — ")[0]};
   if(CAT[section]) return exporterXlsx({...F,feuilles:[{nom:titre,titre:titre+" — Gestion de stock"+U,
-   colonnes:[{h:"Code"},...(ARTICLES_COMMUNS?[{h:"Code ART"}]:[]),{h:"Désignation"},{h:"Référence"},{h:"N° de série"},{h:"Prix unitaire (DA)",t:"num"},{h:"Stock",t:"num"},{h:"Seuil min",t:"num"},{h:"Seuil max",t:"num"},{h:"Sous le seuil min"},{h:"Valeur du stock (DA)",t:"num"},{h:"Constructeur"},{h:"Fournisseur 1"},{h:"Fournisseur 2"}],
-   lignes:fArt.lignes.map(p=>[p.code,...(ARTICLES_COMMUNS?[p.codeArt||""]:[]),p.nom,p.ref||"",p.serie||"",p.prix,p.stock,p.min,p.max,ouiNon(p.stock<p.min),p.prix*p.stock,(p.constructeur||{}).nom||"",fmtFourn([p.fourn1]),fmtFourn([p.fourn2])])}]});
+   colonnes:[{h:"Code"},...(ARTICLES_COMMUNS?[{h:"Code ART"}]:[]),{h:"Désignation"},{h:"Référence"},{h:"N° de série"},{h:"Prix unitaire (DA)",t:"num"},{h:"Stock",t:"num"},{h:"Unité stock"},{h:"Seuil min",t:"num"},{h:"Seuil max",t:"num"},{h:"Sous le seuil min"},{h:"Valeur du stock (DA)",t:"num"},{h:"Constructeur"},{h:"Fournisseur 1"},{h:"Fournisseur 2"}],
+   lignes:fArt.lignes.map(p=>[p.code,...(ARTICLES_COMMUNS?[p.codeArt||""]:[]),p.nom,p.ref||"",p.serie||"",p.prix,p.stock,p.uniteStock||"",p.min,p.max,ouiNon(p.stock<p.min),p.prix*p.stock,(p.constructeur||{}).nom||"",fmtFourn([p.fourn1]),fmtFourn([p.fourn2])])}]});
   if(section==="decharges") return exporterXlsx({...F,feuilles:[{nom:"Décharges",titre:"Décharges (Outillage / Consommables)"+U,
    colonnes:[{h:"Code"},{h:"Date",t:"date"},{h:"Code article"},{h:"Article"},{h:"Catégorie"},{h:"Quantité",t:"num"},{h:"Valeur (DA)",t:"num"},{h:"Reçu par"},{h:"OT lié"}],
    lignes:fDech.lignes.map(d=>[d.code,d.date,d.piece,d.pieceNom,d.categorie,d.qte,d.prix*d.qte,d.recu,d.bt||""])}]});
@@ -57,7 +58,7 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
      <td className="py-1.5 text-sky-400">{p.code}</td><td>{p.nom}{p.obsolescence?.obsolete && <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-700 text-amber-50" title={p.obsolescence.motif||"Pièce obsolète"} data-testid="badge-obsolete">Obsolète</span>}</td>
      <td className="text-xs text-slate-400">{p.fourn1.nom}<br/>{p.fourn1.tel}</td>
      <td>{p.prix.toLocaleString()} DA</td>
-     <td className={under?"text-rose-400 font-semibold":""}>{p.stock}{under && <div className="flex items-center gap-1 text-rose-400 text-xs font-normal">{I.alert} Sous le seuil min</div>}</td>
+     <td className={under?"text-rose-400 font-semibold":""}>{p.stock}{p.uniteStock?" "+p.uniteStock:""}{under && <div className="flex items-center gap-1 text-rose-400 text-xs font-normal">{I.alert} Sous le seuil min</div>}</td>
      <td className="text-xs text-slate-400">min {p.min} / max {p.max}</td>
     </tr>);
    })}</tbody>
@@ -144,13 +145,13 @@ export function Magasin({unit,pieces,dss,bsList,brs,decharges,onNewDS,onNewBR,on
  </div>);
 }
 
-export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],modele=null,onSubmit}){
+export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,piecesUnite=[],modele=null,onSubmit,unitesStock=UNITES_STOCK_BASE}){
  const isEdit=mode==="edit";
  const cat=isEdit?piece.categorie:(modele?modele.categorie:categorie);
  const e0={nom:"",tel:"",email:""};
- const [f,setF]=useState(isEdit?{nom:piece.nom,codeArt:piece.codeArt||"",ref:piece.ref,serie:piece.serie,prix:piece.prix,stock:piece.stock,min:piece.min,max:piece.max,constructeur:{...piece.constructeur},fourn1:{...piece.fourn1},fourn2:{...piece.fourn2}}
-  :modele?{nom:modele.nom,codeArt:"",ref:"",serie:"",prix:modele.prix||0,stock:0,min:modele.min||0,max:modele.max||0,constructeur:{nom:"",contact:"",tel:"",email:"",...modele.constructeur},fourn1:{...e0,...modele.fourn1},fourn2:{...e0,...modele.fourn2}}   // remplaçant : copie de la pièce remplacée, sans référence ni n° de série ni stock
-  :{nom:"",codeArt:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
+ const [f,setF]=useState(isEdit?{uniteStock:piece.uniteStock||"",nom:piece.nom,codeArt:piece.codeArt||"",ref:piece.ref,serie:piece.serie,prix:piece.prix,stock:piece.stock,min:piece.min,max:piece.max,constructeur:{...piece.constructeur},fourn1:{...piece.fourn1},fourn2:{...piece.fourn2}}
+  :modele?{uniteStock:modele.uniteStock||"",nom:modele.nom,codeArt:"",ref:"",serie:"",prix:modele.prix||0,stock:0,min:modele.min||0,max:modele.max||0,constructeur:{nom:"",contact:"",tel:"",email:"",...modele.constructeur},fourn1:{...e0,...modele.fourn1},fourn2:{...e0,...modele.fourn2}}   // remplaçant : copie de la pièce remplacée, sans référence ni n° de série ni stock
+  :{uniteStock:"Pcs",nom:"",codeArt:"",ref:"",serie:"",prix:0,stock:0,min:0,max:0,constructeur:{nom:"",contact:"",tel:"",email:""},fourn1:{...e0},fourn2:{...e0}});
  const [err,setErr]=useState("");
  const set=(k,v)=>setF(x=>({...x,[k]:v}));
  const setSub=(k,sk,v)=>setF(x=>({...x,[k]:{...x[k],[sk]:v}}));
@@ -173,6 +174,7 @@ export function ArticleForm({actifCommun=ARTICLES_COMMUNS,mode,piece,categorie,p
    <Field label="N° de série"><Inp value={f.serie} onChange={e=>set("serie",e.target.value)}/></Field>
    <Field label="Prix unitaire (DA)">{num("prix")}</Field>
    <Field label="Stock actuel">{num("stock")}</Field>
+    <Field label="Unité stock"><select aria-label="Unité stock" value={f.uniteStock} onChange={e=>set("uniteStock",e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mt-1"><option value="">—</option>{[...new Set([...unitesStock,f.uniteStock])].filter(Boolean).map(u=><option key={u}>{u}</option>)}</select></Field>
    <Field label="Seuil min">{num("min")}</Field>
    <Field label="Seuil max">{num("max")}</Field>
   </div>

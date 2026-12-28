@@ -152,7 +152,7 @@ export const FEUILLES = [
       C('ref', 'Référence', 'FUS-10A'), C('serie', 'N° de série', ''),
       ...(ARTICLES_COMMUNS ? [C('codeArt', 'Code ART', '', { alias: ['code art (facultatif)', 'art'] })] : []),   // pièce commune à plusieurs unités (facultatif)
       C('prix', 'Prix unitaire (DA)', '120', { t: 'num' }),
-      C('stock', 'Stock actuel', '50', { t: 'num' }), C('min', 'Seuil min', '10', { t: 'num' }), C('max', 'Seuil max', '100', { t: 'num' }),
+      C('stock', 'Stock actuel', '50', { t: 'num' }), C('uniteStock', 'Unité stock', 'Pcs'), C('min', 'Seuil min', '10', { t: 'num' }), C('max', 'Seuil max', '100', { t: 'num' }),
       C('c_nom', 'Constructeur', ''), C('c_contact', 'Contact constructeur', ''), C('c_tel', 'Tél. constructeur', ''), C('c_email', 'Email constructeur', ''),
       C('f1_nom', 'Fournisseur 1', ''), C('f1_tel', 'Tél. fournisseur 1', ''), C('f1_email', 'Email fournisseur 1', ''),
       C('f2_nom', 'Fournisseur 2', ''), C('f2_tel', 'Tél. fournisseur 2', ''), C('f2_email', 'Email fournisseur 2', ''),
@@ -812,7 +812,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
       }
       const sous = (p) => { const o = {}; ['nom', 'contact', 'tel', 'email'].forEach((k) => { if (v[`${p}_${k}`]) o[k] = v[`${p}_${k}`]; }); return o; };
       const champs = { nom: v.nom, ...(codeArt ? { codeArt } : {}), ...(v.ref ? { ref: v.ref } : {}), ...(v.serie ? { serie: v.serie } : {}), ...(v.prix !== undefined ? { prix: v.prix } : {}),
-        ...(v.min !== undefined ? { min: v.min } : {}), ...(v.max !== undefined ? { max: v.max } : {}) };
+        ...(v.uniteStock ? { uniteStock: v.uniteStock } : {}), ...(v.min !== undefined ? { min: v.min } : {}), ...(v.max !== undefined ? { max: v.max } : {}) };
       if (ex) {
         if (maj) {
           if (v.stock !== undefined && v.stock !== ex.stock) warn(def.nom, ligne, `stock de ${ex.code} non modifié (${ex.stock}) : le stock d'un article existant évolue par achats, sorties et retours`);
@@ -824,7 +824,7 @@ export function preparerImport(lecture, ctx, { onConflict = 'skip' } = {}) {
           s.existants++;
         }
       } else {
-        const data = { unit: v.unite, nom: v.nom, ...(codeArt ? { codeArt } : {}), ref: v.ref || '', serie: v.serie || '', prix: v.prix ?? 0, stock: v.stock ?? 0, min: v.min ?? 0, max: v.max ?? 0, categorie: v.cat,
+        const data = { unit: v.unite, nom: v.nom, ...(codeArt ? { codeArt } : {}), ref: v.ref || '', serie: v.serie || '', prix: v.prix ?? 0, stock: v.stock ?? 0, uniteStock: v.uniteStock || '', min: v.min ?? 0, max: v.max ?? 0, categorie: v.cat,
           constructeur: { nom: '', contact: '', tel: '', email: '', ...sous('c') }, fourn1: { nom: '', tel: '', email: '', ...sous('f1') }, fourn2: { nom: '', tel: '', email: '', ...sous('f2') },
           mouvements: (v.stock ?? 0) > 0 ? [{ date: aujourdhui, qte: v.stock, type: 'Achat' }] : [] };
         const rec = { id: null, unit: v.unite, system: null, data, variant: { Pièce: 'P', Outillage: 'O', Consommable: 'C' }[v.cat] };
