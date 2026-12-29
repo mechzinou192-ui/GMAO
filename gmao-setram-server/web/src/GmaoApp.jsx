@@ -2,7 +2,7 @@
 import {listeUnitesStock,UNITES_STOCK_CODE} from './lib/unitesStock.js';
 import {alerteContrat} from "../../server/src/contrats-core.js";
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
-import { structureUnite } from './lib/structureUnite.js';
+import { structureUnite, autresUnites, STRUCTURE_CODE } from './lib/structureUnite.js';
 import React,{useState,useEffect,useRef,useMemo} from "react";
 import {ACCUEIL,MATERIAUX,ORG_DOM,ROLES,VALIDATION,RAPPORTS,VOLET_RAPPORTS,VOLET_MATERIAUX,SDF,VOLET_SDF,CONTRATS,VOLET_CONTRATS,VOLET_CAHIERS,PENALITES,VOLET_PENALITES} from "./constantes.js";
 import Penalites from "./pages/Penalites.jsx";
@@ -171,7 +171,6 @@ export function GmaoApp({session,onLogout}){
  const [sousSousModal,setSousSousModal]=useState(null);
  const [equipements,setEquipements,sEq]=useSynced("equipements");
  const [systemsList,setSystemsList,sSys]=useSynced("systemes",{defaults:SYSTEMS_SEED,sa:session.superAdmin});
- const [toutVoir,setToutVoir]=useState(false);
  const [treeStruct,setTreeStruct,sTree]=useSynced("arborescence",{defaults:TREE_STRUCT_SEED,sa:session.superAdmin});
  const [systemModal,setSystemModal]=useState(null);
  const [subSystemModal,setSubSystemModal]=useState(null);
@@ -185,11 +184,13 @@ export function GmaoApp({session,onLogout}){
  const [ctrlModal,setCtrlModal]=useState(null);
  const [motifModal,setMotifModal]=useState(null);
 
+ const tagsSystemes=parametresKpi.find(x=>x.code===STRUCTURE_CODE)?.systemes||{};
+ const majUnitesSysteme=(c,unites)=>setParametresKpi(l=>{const prec=l.find(x=>x.code===STRUCTURE_CODE); const rec={code:STRUCTURE_CODE,systemes:{...(prec?.systemes||{}),[c]:unites},modifiePar:user,modifieLe:new Date().toISOString()}; return prec?l.map(x=>x.code===STRUCTURE_CODE?rec:x):[...l,rec];});
  function saveSystem(f){
   if(f.mode==="add"){
    const c=(f.code||"").toUpperCase().trim(); if(!c) return;
-   setSystemsList(s=>[...s,[c,f.nom||c]]);
-   setTreeStruct(t=>({...t,[c]:[]})); setToutVoir(true);
+   if(!systemsList.some(([x])=>x===c)){setSystemsList(s=>[...s,[c,f.nom||c]]); setTreeStruct(t=>({...t,[c]:[]}));}
+   majUnitesSysteme(c,[...(tagsSystemes[c]||[]).filter(u=>u!==unit),unit]);
   } else {
    setSystemsList(s=>s.map(([c,n])=>c===f.code?[c,f.nom]:[c,n]));
   }
@@ -198,7 +199,8 @@ export function GmaoApp({session,onLogout}){
  function saveSubSystem(f){
   if(f.mode==="add"){
    const c=(f.code||"").toUpperCase().trim(); if(!c) return;
-   setTreeStruct(t=>({...t,[f.systemCode]:[...(t[f.systemCode]||[]),{code:c,sub:f.nom||c}]})); setToutVoir(true);
+   setTreeStruct(t=>{const l=t[f.systemCode]||[];
+    return {...t,[f.systemCode]:l.some(s=>s.code===c)?l.map(s=>s.code===c?{...s,unites:[...(s.unites||[]).filter(u=>u!==unit),unit]}:s):[...l,{code:c,sub:f.nom||c,unites:[unit]}]};});
   } else {
    setTreeStruct(t=>({...t,[f.systemCode]:t[f.systemCode].map(s=>s.code===f.code?{...s,sub:f.nom}:s)}));
   }
@@ -697,10 +699,18 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   organisme:(nom)=>{const m=mesureList.filter(x=>x.organisme===nom).length,c=ctrlList.filter(x=>x.organisme===nom).length;return raisons([m&&"organisme de "+nb(m,"appareil")+" de mesure",c&&"de "+nb(c,"contrôle")+" réglementaire(s)"]);},
   compteur:(c)=>{const p=planning.filter(x=>x.compteur===c.code).length;return p?"utilisé par "+nb(p,"plan")+" préventif(s) au compteur.":null;},
  };
+ const ailleurs=(sys,code)=>autresUnites(equipements,unit,sys,code,code===undefined?[...(tagsSystemes[sys]||[]),...(treeStruct[sys]||[]).flatMap(s=>s.unites||[])]:(treeStruct[sys]||[]).find(s=>s.code===code)?.unites);
+ const equipesIci=(sys,code)=>{const n=equipements.filter(e=>e.unit===unit&&e.system===sys&&(code===undefined||e.subCode===code)).length; return n?n+" équipement(s) à "+unit+" : déplacez-les ou supprimez-les d'abord.":null;};
+ const noteRetrait=(l)=>l.length?"Retiré de "+unit+" seulement : il reste dans "+l.join(", ")+".":undefined;
  const supprimer={
   equipement:(code)=>{setEquipements(l=>l.filter(x=>x.code!==code));setEquipModal(null);setEquipDetail(null);},
-  systeme:(code)=>{setSystemsList(l=>l.filter(([c])=>c!==code));setTreeStruct(t=>{const n={...t};delete n[code];return n;});setSystemModal(null);},
-  sousSysteme:(sys,code)=>{setTreeStruct(t=>({...t,[sys]:(t[sys]||[]).filter(x=>x.code!==code)}));setSubSystemModal(null);},
+  systeme:(code)=>{
+   majUnitesSysteme(code,(tagsSystemes[code]||[]).filter(u=>u!==unit));
+   if(ailleurs(code).length){setTreeStruct(t=>({...t,[code]:(t[code]||[]).map(s=>({...s,unites:(s.unites||[]).filter(u=>u!==unit)}))}));setSystemModal(null);return;}
+   setSystemsList(l=>l.filter(([c])=>c!==code));setTreeStruct(t=>{const n={...t};delete n[code];return n;});setSystemModal(null);},
+  sousSysteme:(sys,code)=>{
+   if(ailleurs(sys,code).length){setTreeStruct(t=>({...t,[sys]:t[sys].map(x=>x.code===code?{...x,unites:(x.unites||[]).filter(u=>u!==unit)}:x)}));setSubSystemModal(null);return;}
+   setTreeStruct(t=>({...t,[sys]:(t[sys]||[]).filter(x=>x.code!==code)}));setSubSystemModal(null);},
   di:(code)=>{setDis(l=>l.filter(x=>x.code!==code));setDiDetail(null);},
   ot:(b)=>{setBts(l=>l.filter(x=>x.code!==b.code)); if(b.di) setDis(l=>l.map(d=>d.code===b.di?{...d,etat:"À Transmettre"}:d)); setBtDetail(null);},
   plan:(code)=>{setPlanning(l=>l.filter(x=>x.code!==code));setPlanModal(null);},
@@ -735,8 +745,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
  const visEquip=sa?equipements:equipements.filter(e=>e.unit===unit&&sysOk(e.system));
  const visSystems=sa?systemsList:systemsList.filter(([c])=>sysOk(c));
  // chaque unité ne voit que sa structure ; la case « structure commune » réaffiche tout pour pouvoir la compléter
- const propre=structureUnite(visSystems,treeStruct,equipements,unit);
- const systemesUnite=toutVoir?visSystems:propre.systemes, arbreUnite=toutVoir?treeStruct:propre.arbre;
+ const {systemes:systemesUnite,arbre:arbreUnite}=structureUnite(visSystems,treeStruct,equipements,unit,parametresKpi.find(x=>x.code===STRUCTURE_CODE)?.systemes);
  const cptDe=(p)=>compteursEq.find(c=>c.code===p.compteur);
  // plan au compteur : sa « date » est l'échéance estimée d'après l'usage moyen (calculée, jamais saisie)
  const visPlanning=(sa?planning:planning.filter(p=>p.unit===unit&&sysOk(p.sys))).map(p=>isCompteurPlan(p)?{...p,date:etatPlanCompteur(p,cptDe(p)).dateEstimee}:p);
@@ -863,8 +872,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
    {tab===ACCUEIL && <Accueil tabOk={tabOk} unit={unit} dis={visDis} bts={visBts} planning={visPlanning} compteurs={visCompteurs} pieces={piecesU} alertes={alertesItems} sa={sa}
      onGo={allerA} onNewDI={!creerDI?undefined:()=>setDiModal({})} onNewOT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenDI={(c)=>setDiDetail(c)} onOpenOT={ouvrirOT}/>}
    {tab===1 && <MaintenanceCorrective suivi={voitSuivi&&<SuiviOT nature="correctif" unit={unit} bts={btsUnite} dis={visDis.filter(d=>{const e=equipements.find(x=>x.code===d.eq); return !e||e.unit===unit;})} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} onValider={validerJustif} peutValider={peutValiderOT(session)} user={user} autoValidation={!!sa} peutJustifier={peutJustif}/>} chemin={(d)=>cheminDI(d,{equipements,systemsList,treeStruct})} voirDI={tabOk(1)} voirOT={tabOk(2)} dis={visDis} bts={visBts.filter(b=>!estOTPreventif(b))} pieces={piecesU} onNewDI={!creerDI?undefined:()=>setDiModal({})} onOpenDI={(d)=>setDiDetail(d.code)} onGenererBT={capCreerOT?(di)=>setBtModal({di}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
-   {tab===0 && <label className="flex items-center gap-2 text-xs text-slate-400 mb-2"><input type="checkbox" checked={toutVoir} onChange={e=>setToutVoir(e.target.checked)}/> Afficher la structure commune (y compris ce qui n’a aucun équipement à {unit})</label>}
-   {tab===0 && !toutVoir && propre.systemes.every(([c])=>c==="MESURE"||c==="CTRL") && <div className="text-sm text-slate-500 mb-2">Aucune arborescence pour {unit} : importez ses équipements ou cochez la case ci-dessus.</div>}
+   {tab===0 && systemesUnite.every(([c])=>c==="MESURE"||c==="CTRL") && <div className="text-sm text-slate-500 mb-2">Aucune arborescence pour {unit} : importez ses équipements{sa?" ou ajoutez un système":""}.</div>}
    {(tab===0||tab===MATERIAUX) && <Arbo key={tab} mode={tab===0?"arbo":"materiaux"} unit={unit} equipements={equipements} systemsList={systemesUnite} treeStruct={arbreUnite}
      onAddEquip={!arboCreer?undefined:(system,subCode,subNom)=>setEquipModal({mode:"add",system,subCode,subNom,unit})}
      onOpenEquip={setEquipDetail}
@@ -1085,12 +1093,12 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
 
   {systemModal && <Modal title={systemModal.mode==="edit"?"Modifier le système":"Ajouter un système"} onClose={()=>setSystemModal(null)}>
    <SystemForm modal={systemModal} onSubmit={saveSystem}/>
-   {systemModal.mode==="edit" && <ZoneSuppression quoi={"le système "+systemModal.code+((treeStruct[systemModal.code]||[]).length?" et ses "+treeStruct[systemModal.code].length+" sous-système(s)":"")} bloque={blocage.systeme(systemModal.code)} onSupprimer={()=>supprimer.systeme(systemModal.code)}/>}
+   {systemModal.mode==="edit" && <ZoneSuppression quoi={"le système "+systemModal.code+((treeStruct[systemModal.code]||[]).length?" et ses "+treeStruct[systemModal.code].length+" sous-système(s)":"")} note={noteRetrait(ailleurs(systemModal.code))} bloque={ailleurs(systemModal.code).length?equipesIci(systemModal.code):blocage.systeme(systemModal.code)} onSupprimer={()=>supprimer.systeme(systemModal.code)}/>}
   </Modal>}
 
   {subSystemModal && <Modal title={subSystemModal.mode==="edit"?"Modifier le sous-système":"Ajouter un sous-système"} onClose={()=>setSubSystemModal(null)}>
    <SubSystemForm modal={subSystemModal} onSubmit={saveSubSystem}/>
-   {subSystemModal.mode==="edit" && <ZoneSuppression quoi={"le sous-système "+subSystemModal.code} bloque={blocage.sousSysteme(subSystemModal.systemCode,subSystemModal.code)} onSupprimer={()=>supprimer.sousSysteme(subSystemModal.systemCode,subSystemModal.code)}/>}
+   {subSystemModal.mode==="edit" && <ZoneSuppression quoi={"le sous-système "+subSystemModal.code} note={noteRetrait(ailleurs(subSystemModal.systemCode,subSystemModal.code))} bloque={ailleurs(subSystemModal.systemCode,subSystemModal.code).length?equipesIci(subSystemModal.systemCode,subSystemModal.code):blocage.sousSysteme(subSystemModal.systemCode,subSystemModal.code)} onSupprimer={()=>supprimer.sousSysteme(subSystemModal.systemCode,subSystemModal.code)}/>}
   </Modal>}
 
   {orgModal && <Modal title={orgModal.mode==="edit"?"Modifier l'organisme — "+orgModal.item.nom:"Ajouter un organisme"} onClose={()=>setOrgModal(null)}>
@@ -1128,7 +1136,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   </Modal>}
 
   {planModal && <Modal wide title={planModal.mode==="edit"?"Plan préventif — "+planModal.item.code:"Nouveau plan préventif"} onClose={()=>setPlanModal(null)}>
-   <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"||toutVoir?systemsList:propre.systemes} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
+   <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"?systemsList:systemesUnite} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
    {planModal.mode==="edit" && <ZoneSuppression quoi={"le plan "+planModal.item.code} bloque={blocage.plan(planModal.item)} onSupprimer={()=>supprimer.plan(planModal.item.code)}/>}
   </Modal>}
 

@@ -134,6 +134,8 @@ export function preparerUtilisateurs(lecture, ctx, { onConflict = 'skip' } = {})
     for (const t of String(v.systemes || '').split(/[;,|/\n]/).map((x) => x.trim()).filter(Boolean)) {
       if (TOUS.has(norm(t)) || t === '*') { systemes = [...tousSys]; continue; }
       const c = sysParCle.get(norm(t));
+      // base vide (aucun système) : le code est gardé tel quel ; il s'appliquera quand le système du même code sera créé
+      if (!tousSys.length && t.length <= 40) { const code = t.toUpperCase(); if (!systemes.includes(code)) { systemes.push(code); warn(ligne, `système « ${code} » pas encore créé : utilisez exactement ce code à l'import des équipements`); } continue; }
       if (!c) { err(ligne, 'Systèmes', `« ${t} » est un système inconnu (choix : ${tousSys.join(', ')})`); ok = false; break; }
       if (!systemes.includes(c)) systemes.push(c);
     }

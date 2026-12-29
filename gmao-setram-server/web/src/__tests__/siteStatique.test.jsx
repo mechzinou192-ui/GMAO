@@ -984,9 +984,9 @@ describe('application complète en mode site statique', () => {
     recs.systemes.TST = { id: 'TST', unit: '', system: null, version: 1, deleted: false, createdAt: t, updatedAt: t, data: { code: 'TST', nom: 'Test', ordre: 99 } };
     recs.arborescence.TST = { id: 'TST', unit: '', system: null, version: 1, deleted: false, createdAt: t, updatedAt: t, data: { system: 'TST', header: true, ordre: 99 } };
     recs.arborescence['TST.A'] = { id: 'TST.A', unit: '', system: null, version: 1, deleted: false, createdAt: t, updatedAt: t, data: { system: 'TST', code: 'A', sub: 'Sous A', ordre: 0 } };
+    recs.parametres_kpi = { ...recs.parametres_kpi, STRUCTURE_UNITES: { id: 'STRUCTURE_UNITES', unit: '', system: null, version: 1, deleted: false, createdAt: t, updatedAt: t, data: { code: 'STRUCTURE_UNITES', systemes: { TST: ['Alger'] } } } };
     render(<App />); await screen.findByTestId('menu-lateral');
     onglet(/Arborescence/);
-    fireEvent.click(await screen.findByLabelText(/Afficher la structure commune/));
     fireEvent.click(await screen.findByLabelText('Modifier le système TST'));
     fireEvent.click(await screen.findByText(/Supprimer le système TST et ses 1 sous-système/));
     fireEvent.click(screen.getByText('Oui, supprimer'));
