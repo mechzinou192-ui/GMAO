@@ -2,7 +2,8 @@ import React,{useState} from "react";
 import {Btn,Card,KPI} from "../ui/base.jsx";
 import {TYPE_ROULANT} from "../../../server/src/contrats-core.js";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
-import {synthese,dureeSuivi,penTMP,ligneIndispo} from "../lib/penalites.js";
+import {synthese,dureeSuivi,penTMP} from "../lib/penalites.js";
+import IndispoRames from "./IndispoRames.jsx";
 
 const da=(v)=>Math.round(v).toLocaleString("fr-FR")+" DA";
 const inp="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-sm text-slate-100 min-w-[5rem] w-full";
@@ -56,15 +57,11 @@ export default function Penalites({unites,docs,onSave,lecture,contrats=[]}){
     <td className="p-1">{km?champ(l.km,moisKm,(m,v)=>set("km",{...l.km,[m]:v}),"number",off):"—"}</td>
     <td className="p-1 whitespace-nowrap">{da(Object.values(S.pas[i]).reduce((a,b)=>a+b,0))}</td><td>{retirer("pas",i)}</td></tr>;})}</Tableau>
    {!off&&<Btn onClick={()=>ajouter("pas",{type:"Calendaire"})}>+ Ajouter une rame / visite</Btn>}</>}
-  {vue==="Indisponibilité rames"&&<><Tableau tete={["Date","Rames nécessaires","Réserve (profil)","Disponibles CITAL","Réserve fournie","ACC/VAN SETRAM","Début","Fin","Durée forcée (min)","Réf CCR / Observation","Détail ACC/VAN","Manquantes","Minutes","Pénalité",""]}>
-   {(doc.indispo||[]).map((l,i)=>{const set=majLigne("indispo",i),r=ligneIndispo(l,P);return <tr key={l.id}>
-    {[["date","date"],["besoin"],["reserve"],["dispo"],["reserveDispo"],["accvan"],["debut","time"],["fin","time"],["forcee"],["ref","text"],["detail","text"]].map(([k,t])=><td key={k} className="p-1">{champ(l,k,set,t,off)}</td>)}
-    <td className="p-1">{r.manq}</td><td className="p-1">{r.duree}</td><td className="p-1 whitespace-nowrap">{da(r.pen)}</td><td>{retirer("indispo",i)}</td></tr>;})}</Tableau>
-   {!off&&<Btn onClick={()=>ajouter("indispo",{date:new Date().toISOString().slice(0,10)})}>+ Ajouter une période</Btn>}</>}
+  {vue==="Indisponibilité rames"&&<IndispoRames key={unite} doc={doc} P={P} mois={S.mois} maj={maj} off={off}/>}
   {vue==="Paramètres"&&<div className="grid md:grid-cols-3 gap-2">
    <label className="text-xs text-slate-400">Contrat de matériel roulant (reprend son montant)<select className={inp} disabled={off} value={doc.params?.contrat||""} onChange={e=>maj({params:{...doc.params,contrat:e.target.value}})}><option value="">Montant saisi à la main</option>{marches.map(c=><option key={c.code} value={c.code}>{c.nom} — {da(c.montant)}</option>)}</select></label>
    {PARAMS.map(([k,t,type])=><label key={k} className="text-xs text-slate-400">{t}{champ({...P,arrete:doc.params?.arrete||"",duree:doc.params?.duree??5},k,(c,v)=>maj({params:{...doc.params,[c]:v}}),type||"number",off||(k==="ht"&&!!lie))}</label>)}
-   <label className="text-xs text-slate-400">Retards de 16 à 30 min{choix(P.methode,["Contractuelle","Formule origine"],v=>maj({params:{...doc.params,methode:v}}),off)}</label></div>}
+  </div>}
   </Card>
  </div>;
 }
