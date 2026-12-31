@@ -1,0 +1,13 @@
+import React from 'react';
+import { render, screen, cleanup } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
+import { ValidationDG } from '../pages/ValidationDG.jsx';
+
+afterEach(cleanup);
+
+test('le rapport joint à une désactivation est ouvrable à la validation', () => {
+  const plan = { code: 'PM1', eq: 'E1', taches: [], validationDG: { etat: 'À valider', depuis: '2026-05-01T10:00:00Z' },
+    historique: [{ le: '2026-05-01T10:00:00Z', par: 'x', action: 'Désactivation', motif: 'm', fichier: { id: 'f1', name: 'rapport.pdf' } }] };
+  render(<ValidationDG user="u" bts={[]} equipements={[]} planning={[plan]} treeStruct={{}} uniteDe={() => ''} systemeDe={() => ''} />);
+  expect(screen.getByText(/rapport\.pdf/).getAttribute('href')).toContain('f1');
+});

@@ -447,6 +447,11 @@ export function GmaoApp({session,onLogout}){
   setPlanModal(null);
  }
 
+ function demanderSuppressionCompteur(code){
+  if(peutValider(session)){ supprimer.compteur(code); return; }
+  setCompteursEq(l=>l.map(x=>x.code===code?{...x,demandeSuppression:{par:user,parId:session.id,le:new Date().toISOString()}}:x));
+  setNotice("Demande de suppression de "+code+" envoyée à l'expert DG."); setTimeout(()=>setNotice(null),9000);
+ }
  function saveCompteur(c){ setCompteursEq(l=>l.some(x=>x.code===c.code)?l.map(x=>x.code===c.code?c:x):[...l,c]); }
 
  // Déclenchement manuel d'un plan : génère un OT préventif « En cours » avec la liste des tâches du plan
@@ -938,6 +943,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
      onSave={(r)=>setContrats(l=>l.map(x=>x.code===r.code?r:x))} onSupprimer={(r)=>setContrats(l=>l.filter(x=>x.code!==r.code))}
      onCreer={async(f)=>{const nums=await numeros("contrats",{unit:f.unit}); if(!nums) return null; const rec={...f,code:nums[0]}; setContrats(l=>[rec,...l]); return rec;}}/>}
    {tab===VALIDATION && <ValidationDG user={user} bts={bts} equipements={equipements} planning={planning} treeStruct={treeStruct}
+     compteurs={compteursEq} onSaveCompteur={saveCompteur} onSupprimerPlan={supprimer.plan} onSupprimerCompteur={supprimer.compteur}
      uniteDe={(c)=>kpiUnitOf(c,equipements)} systemeDe={(c)=>kpiEqInfo(c,equipements).system}
      onSaveOT={(o)=>setBts(l=>l.map(x=>x.code===o.code?o:x))} onSaveEquip={(o)=>setEquipements(l=>l.map(x=>x.code===o.code?o:x))}
      onSavePlan={(o)=>setPlanning(l=>l.map(x=>x.code===o.code?o:x))} onSaveSous={(sys,o)=>setTreeStruct(t=>({...t,[sys]:(t[sys]||[]).map(x=>x.code===o.code?o:x)}))}
@@ -962,7 +968,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
    {tab===3 && sousOnglet==="suivi" && <SuiviOT nature="preventif" unit={unit} planning={visPlanning.filter(p=>p.unit===unit)} bts={btsUnite} pieces={piecesU} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} onValider={validerJustif} peutValider={peutValiderOT(session)} user={user} autoValidation={!!sa} peutJustifier={peutJustif}/>}
    {tab===3 && sousOnglet==="histo" && <HistoriquePlan volets onJoindre={joindreRapport} regles={reglesRapport} onRegles={sa?saveReglesRapport:undefined} planning={visPlanning.filter(p=>p.unit===unit)}/>}
    {tab===3 && sousOnglet==="ot" && <BTPage bts={visBts.filter(estOTPreventif)} pieces={piecesU} titre="Ordres de travail préventifs" sousTitre="Générés depuis les plans préventifs ou créés par la Maintenance — cliquez sur une ligne pour saisir le compte-rendu puis clôturer" onNouveauBT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
-   {tab===3 && sousOnglet==="plan" && <Planning planning={visPlanning} compteurs={visCompteurs} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} user={user} onSaveCompteur={saveCompteur} blocageCompteur={blocage.compteur} onSupprimerCompteur={supprimer.compteur} bts={visBts} systemsList={visSystems} unit={unit} onAdd={()=>setPlanModal({mode:"add"})} onEdit={(pl)=>setPlanModal({mode:"edit",item:pl})} onDeclencher={unSeul(declencherPlan)} onDeclencherLot={unSeul(declencherLot)} onOpenBT={(c)=>setBtDetail(c)}/>}
+   {tab===3 && sousOnglet==="plan" && <Planning planning={visPlanning} compteurs={visCompteurs} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} user={user} onSaveCompteur={saveCompteur} blocageCompteur={blocage.compteur} onSupprimerCompteur={demanderSuppressionCompteur} bts={visBts} systemsList={visSystems} unit={unit} onAdd={()=>setPlanModal({mode:"add"})} onEdit={(pl)=>setPlanModal({mode:"edit",item:pl})} onDeclencher={unSeul(declencherPlan)} onDeclencherLot={unSeul(declencherLot)} onOpenBT={(c)=>setBtDetail(c)}/>}
    {tab===4 && <Magasin unit={unit} pieces={piecesU} decharges={dechargesU} onNewAchat={(code)=>setAchatModal({prefill:code})} onNewDecharge={(code)=>setDechargeModal({prefill:code})} dss={dssU} bsList={bsU} brs={brsU} onNewDS={()=>setDsModal({})} onNewBR={()=>setBrModal(true)} onTraiterBS={traiterBS} onRetirerLigneDS={retirerLigneDS} onStatutDS={sa?(c,e,m)=>setDss(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onStatutBS={sa?(c,e,m)=>setBsList(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onGenererBS={unSeul(genererBS)} onAnnulerDS={(code)=>setMotifModal({ds:code})} onOpenPiece={setPieceModal} onAddPiece={(categorie)=>setPieceForm({mode:"add",categorie})} onEditPiece={(piece)=>setPieceForm({mode:"edit",piece})}/>}
    {tab===5 && <Equipe inter={visInter} prestataires={visPresta} equipements={equipements} onAddPresta={()=>setPrestaModal({mode:"add"})} onEditPresta={(p)=>setPrestaModal({mode:"edit",item:p})} feries={feries} onChangeFeries={setFeries} onAdd={()=>setInterModal({mode:"add"})} onEdit={(p)=>setInterModal({mode:"edit",item:p})}/>}
    {tab===6 && <IndicateursPage kpiOk={kpiOk} unit={unit} unitesRH={unitesRH} disTous={dis} btsTous={bts} planningTous={planning} equipementsTous={equipements} chargesRAM={chargesRAM} onSaveChargeRAM={saveChargeRAM} parametres={paramRec?paramRec.valeurs:null} parametresMeta={paramRec} onSaveParametres={saveParametres} estSuper={!!sa} suivis={suivis} onSaveSuivi={saveSuivi} peutTraiter={!enConsultation(session)} auteur={user} peutSaisirRAM={!enConsultation(session)} dis={visDis} bts={visBts} planning={visPlanning} equipements={visEquip} pieces={piecesU} systemsList={visSystems} treeStruct={treeStruct}/>}
@@ -1167,7 +1173,11 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
      : <Btn cls="bg-amber-700 hover:bg-amber-600 text-white text-xs" onClick={()=>demanderJustif(p,{action:"Désactivation",titre:"Désactiver temporairement — "+p.code,changement:({motif,le})=>({suspendu:{le,motif:motif.trim(),par:user}})})}>Désactiver temporairement</Btn>}
     </div>;})()}
     <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"?systemsList:systemesUnite} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
-   {planModal.mode==="edit" && <ZoneSuppression quoi={"le plan "+planModal.item.code} bloque={blocage.plan(planModal.item)} onSupprimer={()=>supprimer.plan(planModal.item.code)}/>}
+   {planModal.mode==="edit" && (()=>{const p=planning.find(x=>x.code===planModal.item.code)||planModal.item;
+     if(peutValider(session)) return <ZoneSuppression quoi={"le plan "+p.code} bloque={blocage.plan(p)} onSupprimer={()=>supprimer.plan(p.code)}/>;
+     if(p.demandeSuppression) return <div className="mt-3 text-sm text-amber-400">Suppression demandée par {p.demandeSuppression.par} : en attente de l'expert DG.</div>;
+     return <div className="mt-3 flex justify-end">{blocage.plan(p)?<span className="text-xs text-slate-500">Suppression impossible : {blocage.plan(p)}</span>
+       :<Btn cls="bg-rose-700 hover:bg-rose-600 text-white text-xs" onClick={()=>demanderJustif(p,{action:"Demande de suppression",titre:"Demander la suppression — "+p.code,changement:({motif,le})=>({demandeSuppression:{le,motif:motif.trim(),par:user,parId:session.id}})})}>Demander la suppression</Btn>}</div>;})()}
     {planModal.mode==="edit" && <div className="mt-3"><HistoriquePlan titre="Historique de ce plan" onJoindre={joindreRapport} planning={planning.filter(x=>x.code===planModal.item.code)}/></div>}
   </Modal>}
   {justifPlan && <JustifPlan {...justifPlan} onFermer={()=>setJustifPlan(null)}/>}

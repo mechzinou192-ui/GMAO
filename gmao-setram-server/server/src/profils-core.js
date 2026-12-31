@@ -226,7 +226,11 @@ export const VALIDABLES = {
   equipements: [],
   planning: ['dernier', 'date', 'valeurDernier', 'termine', 'manquees', 'justifs'],
   arborescence: [],
+  compteurs_eq: ['releves'],   // les relevés courants ne se valident pas (un remplacement de compteur, si)
 };
+// suppression soumise à validation : l'unité la demande, le validateur l'exécute
+const SUR_DEMANDE = ['planning', 'compteurs_eq'];
+const remplacements = (d) => (d?.releves || []).filter((r) => r.reset).length;
 const sans = (o, cles) => { const c = { ...(o || {}) }; for (const k of cles) delete c[k]; return c; };
 const pick = (o, cles) => Object.fromEntries(cles.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 const egal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -245,6 +249,12 @@ export function controleProfil(user, collection, cur, next) {
   if (!user || estSuper(user)) return null;
   // justification des OT non réalisés : attente pièce = administrateur UO ; autres causes = chargé / responsable
   { const m = controleJustif(profilDe(user), collection, cur, next); if (m) return m; }
+  if (SUR_DEMANDE.includes(collection) && cur && !next) {
+    const def = profilDe(user);
+    const approuve = def?.valide && cur.demandeSuppression && (!def.valideEnPlus || cur.demandeSuppression.parId !== user.id);
+    if (approuve) return null;
+    return 'Suppression soumise à validation : envoyez une demande de suppression à l\'expert DG.';
+  }
   // validation DG ajoutée à un profil : écrire la seule validation d'un référentiel, et répondre aux demandes des autres
   const ajoute = profilDe(user);
   if (ajoute?.valideEnPlus) {
@@ -443,8 +453,14 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   if (!ignores || !next) return next;
   // validation ajoutée à un profil : seule une décision de validation est reprise ; ses propres saisies restent « À valider »
   const decide = profilDe(user)?.valideEnPlus && cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG']));
-  if (collection === 'bts' ? estSuper(user) : peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) return next;
-  const aValider = { etat: 'À valider', depuis: maintenant, par: user?.id || '' };
+  if (collection === 'bts' ? estSuper(user) : peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) {
+    // demande de suppression refusée : elle est retirée, le motif reste sur la validation
+    if (next.demandeSuppression && next.validationDG?.etat === 'À reprendre') { const { demandeSuppression, ...reste } = next; void demandeSuppression; return reste; }
+    return next;
+  }
+  // « depuis » reste la date du premier changement non validé : l'expert voit tout ce qui s'est passé depuis
+  const depuis = (cur?.validationDG?.etat === 'À valider' && cur.validationDG.depuis) || maintenant;
+  const aValider = { etat: 'À valider', depuis, par: user?.id || '' };
   const garder = (d) => { const { validationDG, ...reste } = d; void validationDG; return cur && cur.validationDG !== undefined ? { ...reste, validationDG: cur.validationDG } : reste; };
   if (collection === 'bts') {
     // responsable maintenance : sa validation (ou sa demande de reprise) est horodatée et signée par le serveur
@@ -454,7 +470,8 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   }
   if (collection === 'arborescence' && next.header) return garder(next);
   const change = !cur || !memes(sans(cur, [...ignores, 'validationDG']), sans(next, [...ignores, 'validationDG']));
-  return change ? { ...next, validationDG: aValider } : garder(next);
+  const remplace = collection === 'compteurs_eq' && cur && remplacements(next) !== remplacements(cur);
+  return change || remplace ? { ...next, validationDG: aValider } : garder(next);
 }
 
 // Contrôle de la forme des droits selon le profil : volets limités au profil, « tous systèmes » pour l'administrateur UO

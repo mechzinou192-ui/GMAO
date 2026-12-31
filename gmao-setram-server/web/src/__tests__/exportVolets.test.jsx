@@ -44,7 +44,7 @@ describe('Export Excel des volets', () => {
     const bts = [{ code: 'OT1', eq: 'E1', etat: 'Clôturé', validationDG: { etat: 'À valider' }, dateCloture: '2026-12-01' }];
     render(<ValidationDG user="u" bts={bts} equipements={[]} planning={[]} treeStruct={{}} uniteDe={() => 'U1'} systemeDe={() => 'S'} />);
     const feuilles = await exporter();
-    expect(feuilles.map((f) => f.nom)).toEqual(['OT clôturés', 'Arborescence', 'Plans préventifs']);
+    expect(feuilles.map((f) => f.nom)).toEqual(['OT clôturés', 'Arborescence', 'Plans préventifs', 'Compteurs']);
     expect(feuilles[0].lignes[0][0]).toBe('OT1');
   });
 });
