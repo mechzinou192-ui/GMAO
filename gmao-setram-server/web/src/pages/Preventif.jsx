@@ -10,7 +10,7 @@ import {JOURS,MOIS,addMonths,fmtD,occurrence,padN,parseD,todayStr} from "../lib/
 import {interPourSys} from "../lib/equipes.js";
 import {JOURS_WEEKEND,congeAt,ferieAt,libConge,nonOuvre} from "../lib/jours.js";
 import {defPeriode,libPersonnalisee} from "../lib/dates.js";
-import {PERIODES,avancement,datesFuturesPlan,datesPlanDansPlage,isPeriodePlan,occurrencesPlan} from "../lib/preventif.js";
+import {datesADeclencher,PERIODES,avancement,datesFuturesPlan,datesPlanDansPlage,isPeriodePlan,occurrencesPlan} from "../lib/preventif.js";
 import {Badge,Btn,Card,ExportBtn,Field,HoraireConsignation,Inp,KPI,LienFMP,MateriauxSection,Modal,MultiInter,ProgressBar,Segment,SubTabs} from "../ui/base.jsx";
 import {I} from "../ui/icones.jsx";
 import {CompteursPage,statutBadge} from "./Compteurs.jsx";
@@ -45,7 +45,7 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
  const [cal,setCal]=useState(false);
  const today=todayStr();
  const rows=planning.filter(p=>p.unit===unit&&(fsys==="Tous"||p.sys===fsys)).map(p=>{
-  const bt=bts.find(b=>b.plan===p.code&&b.etat!=="Clôturé");
+  const bt=bts.filter(b=>b.plan===p.code&&b.etat!=="Clôturé").sort((a,b)=>String(a.echeance).localeCompare(String(b.echeance)))[0];
   const etatCpt=isCompteurPlan(p)?statutBadge(etatPlanCompteur(p,compteurs.find(c=>c.code===p.compteur)).statut):null;
   return {p,bt,etat:bt?"En cours":p.suspendu?"Désactivé":(p.termine?"Terminé":etatCpt||(p.date<today?"En retard":"Planifié"))};
  });
@@ -57,7 +57,7 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
   lignes:fc.lignes.map(({p,bt,etat})=>[p.code,p.sys,p.eq,p.nom,p.periode+(isPeriodePlan(p)?" (du "+p.debut.split("-").reverse().join("/")+" au "+p.fin.split("-").reverse().join("/")+")":""),p.date,p.dernier||"",p.taches.length,(p.assignes||[]).join(", "),p.horaire||"Jour",p.consignation||"Non",p.exc?(p.motifExc||"Oui"):"",bt?bt.code:"",bt?(avancement(bt)||0):"",etat])}]});
  return (<div className="space-y-4">
   <KPI items={[["Plans préventifs",rows.length,"text-sky-400"],["Planifiés",cnt("Planifié"),"text-slate-300"],["En cours (OT ouvert)",cnt("En cours"),"text-amber-400"],["En retard",cnt("En retard"),"text-rose-400"]]}/>
-  <PlageDeclenchement rows={rows} bts={bts} onDeclencherLot={onDeclencherLot}/>
+  <PlageDeclenchement rows={rows} bts={bts} planning={planning} onDeclencherLot={onDeclencherLot}/>
   <Card>
    <div className="flex flex-wrap justify-between items-end gap-3 mb-2">
     <div>
@@ -97,7 +97,7 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
 
 // Dates de déclenchement prévues d'un plan dans la plage [deb, fin] (à partir de sa prochaine échéance, selon sa périodicité)
 
-export function PlageDeclenchement({rows,bts,onDeclencherLot}){
+export function PlageDeclenchement({rows,bts,planning,onDeclencherLot}){
  const y=new Date().getFullYear();
  const [deb,setDeb]=useState(y+"-01-01");
  const [fin,setFin]=useState(y+"-12-31");
@@ -106,10 +106,11 @@ export function PlageDeclenchement({rows,bts,onDeclencherLot}){
  const preset=(mois)=>{const a=parseD(todayStr());const b=addMonths(a,mois);b.setDate(b.getDate()-1);setDeb(fmtD(a));setFin(fmtD(b));};
  const lignes=valide?rows.map(({p,bt})=>({p,bt,dates:datesPlanDansPlage(p,deb,fin)})):[];
  const total=lignes.reduce((n,l)=>n+l.dates.length,0);
- const eligibles=lignes.filter(l=>l.dates.length>0 && !l.bt);
+ const eligibles=lignes.map(l=>({p:l.p,n:datesADeclencher(l.p,planning,bts,deb,fin).length})).filter(l=>l.n>0);
+ const aGenerer=eligibles.reduce((n,l)=>n+l.n,0);
  const [confirm,setConfirm]=useState(false);
- function lancer(){ onDeclencherLot(eligibles.map(l=>l.p.code)); setConfirm(false); }
- const declenches=lignes.filter(l=>l.bt&&l.dates[0]===l.p.date).length;
+ function lancer(){ onDeclencherLot(eligibles.map(l=>l.p.code),deb,fin); setConfirm(false); }
+ const declenches=lignes.reduce((n,l)=>n+l.dates.filter(d=>bts.some(b=>b.plan===l.p.code&&b.etat!=="Clôturé"&&b.echeance===d)).length,0);
  const realises=valide?bts.filter(b=>b.plan&&b.etat==="Clôturé"&&rows.some(r=>r.p.code===b.plan)&&(b.dateCloture||"").slice(0,10)>=deb&&(b.dateCloture||"").slice(0,10)<=fin).length:0;
  const parMois={}; lignes.forEach(l=>l.dates.forEach(d=>{const k=d.slice(0,7);parMois[k]=(parMois[k]||0)+1;}));
  const moisCles=Object.keys(parMois).sort();
@@ -128,14 +129,14 @@ export function PlageDeclenchement({rows,bts,onDeclencherLot}){
    </div>
   </div>
   {valide && eligibles.length>0 && <div className="flex justify-end mt-3">
-   {!confirm ? <Btn cls="bg-emerald-600 hover:bg-emerald-500" onClick={()=>setConfirm(true)}>{"Déclencher toutes les visites prévues ("+eligibles.length+")"}</Btn>
+   {!confirm ? <Btn cls="bg-emerald-600 hover:bg-emerald-500" onClick={()=>setConfirm(true)}>{"Déclencher toutes les visites prévues ("+aGenerer+")"}</Btn>
     : <div className="flex items-center gap-2 text-sm">
-       <span className="text-slate-300">Générer {eligibles.length} OT préventif{eligibles.length>1?"s":""} pour la plage {frD(deb)} → {frD(fin)} ?</span>
+       <span className="text-slate-300">Générer {aGenerer} OT préventif{aGenerer>1?"s":""} pour la plage {frD(deb)} → {frD(fin)} ?</span>
        <Btn cls="bg-emerald-600 hover:bg-emerald-500 text-xs" onClick={lancer}>Confirmer</Btn>
        <Btn cls="bg-slate-700 hover:bg-slate-600 text-xs" onClick={()=>setConfirm(false)}>Annuler</Btn>
       </div>}
   </div>}
-  {valide && eligibles.length===0 && total>0 && <div className="text-xs text-slate-500 mt-3 text-right">Toutes les visites prévues sur cette plage ont déjà un OT en cours.</div>}
+  {valide && eligibles.length===0 && total>0 && <div className="text-xs text-slate-500 mt-3 text-right">Aucun OT à générer : les visites de cette plage ont déjà un OT ou sont incluses dans une visite plus grande.</div>}
   {!valide ? <div className="text-xs text-rose-400 mt-3">La date de fin doit être postérieure ou égale à la date de début.</div> : <>
    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
     <div className="bg-slate-900 border border-slate-700 rounded-lg p-3"><div className="text-xs text-slate-400">OT prévus sur la plage</div><div className="text-2xl font-bold text-sky-400">{total}</div><div className="text-xs text-slate-500">du {frD(deb)} au {frD(fin)}</div></div>
@@ -168,18 +169,20 @@ export function CalendrierBT({rows,bts,onDeclencher,onOpenBT}){
  const y=cur.getFullYear(), m=cur.getMonth();
  const limit=vue==="annee"?new Date(y,11,31):new Date(y,m+1,0);
  // Occurrences : prochaine échéance de chaque plan puis projection selon la périodicité + OT réalisés
+ // OT ouvert propre à chaque échéance
+ const otDe=(p,date,i,bt,etat)=>{const o=bts.find(b=>b.plan===p.code&&b.etat!=="Clôturé"&&b.echeance===date); return {bt:o||(i===0?bt:null),etat:o?"En cours":i===0?etat:"Planifié",first:i===0};};
  const events=[];
  rows.forEach(({p,bt,etat})=>{
   if(isPeriodePlan(p)){
    if((p.termine||p.suspendu) && !bt) return;
-   occurrencesPlan(p).filter(x=>x>=p.date && parseD(x)<=limit).forEach((x,i)=>events.push({key:p.code+"-"+x,date:x,p,bt:i===0?bt:null,etat:i===0?etat:"Planifié",first:i===0}));
+   occurrencesPlan(p).filter(x=>x>=p.date && parseD(x)<=limit).forEach((x,i)=>events.push({key:p.code+"-"+x,date:x,p,...otDe(p,x,i,bt,etat)}));
    return;
   }
   if(isCompteurPlan(p)){ if(p.date&&parseD(p.date)<=limit) events.push({key:p.code+"-"+p.date,date:p.date,p,bt,etat,first:true}); return; }
   const base=parseD(p.date);
   for(let i=0;i<800;i++){
    const d=occurrence(base,p.periode,i); if(d>limit) break;
-   events.push({key:p.code+"-"+fmtD(d),date:fmtD(d),p,bt:i===0?bt:null,etat:i===0?etat:"Planifié",first:i===0});
+   events.push({key:p.code+"-"+fmtD(d),date:fmtD(d),p,...otDe(p,fmtD(d),i,bt,etat)});
   }
  });
  bts.filter(b=>b.plan && b.etat==="Clôturé").forEach(b=>{

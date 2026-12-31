@@ -14,7 +14,7 @@ import {addMonths,fmtD,frDate,todayStr} from "./lib/dates.js";
 import {CDC_ETATS,HAB_SEUIL_MOIS,habListe} from "./lib/echeances.js";
 import {FERIES_DEFAUT,congeAt,libConge} from "./lib/jours.js";
 import {kpiEqInfo,kpiUnitOf} from "./lib/kpi.js";
-import {absorberALaCloture,planAbsorbant,buildBTPrev,datesPlanDansPlage,estOTPreventif,isPeriodePlan,occurrencesPlan,prochaineEcheance,tRes} from "./lib/preventif.js";
+import {datesADeclencher,echeanceApresCloture,absorberALaCloture,planAbsorbant,buildBTPrev,datesPlanDansPlage,estOTPreventif,isPeriodePlan,occurrencesPlan,prochaineEcheance,tRes} from "./lib/preventif.js";
 import {cibleDepuisAdresse} from "./lib/qr.js";
 import {SYSTEMS_SEED,TREE_STRUCT_SEED} from "./lib/referentiels-defaut.js";
 import {UNITS,UNIT_ABBR} from "./lib/unites.js";
@@ -488,23 +488,22 @@ async function declencherPlan(pl){
   setPlanning(l=>l.map(x=>x.code===pl.code?{...x,dernier:todayStr()}:x));
  }
 
- // Déclenche en une fois toutes les visites prévues (sur la plage choisie) qui n'ont pas déjà un OT ouvert
- async function declencherLot(codesPlan){
+ // Déclenche en une fois toutes les visites prévues sur la plage choisie : un OT par échéance qui n'en a pas encore
+ async function declencherLot(codesPlan,deb,fin){
   const dateGeneration=new Date().toISOString().slice(0,16).replace("T"," ");
-  const eligibles=codesPlan.filter(c=>!planning.find(x=>x.code===c)?.suspendu && !bts.some(b=>b.plan===c && b.etat!=="Clôturé") && !planAbsorbant(planning.find(x=>x.code===c),planning));   // une visite incluse dans une plus grande n'a pas d'OT séparé
-  if(eligibles.length){
-   // un numéro d'OT préventif par plan, réservé auprès du serveur (par unité)
-   const parUnite={};
-   eligibles.forEach(c=>{const pl=planning.find(x=>x.code===c); const u=(pl&&pl.unit)||unit; (parUnite[u]=parUnite[u]||[]).push(c);});
-   const attribues={};
-   for(const u of Object.keys(parUnite)){
-    const nums=await numeros("bts",{unit:u,variant:"prev",count:parUnite[u].length}); if(!nums) return;
-    parUnite[u].forEach((c,k)=>{attribues[c]=nums[k];});
-   }
-   const nouveaux=eligibles.map(c=>buildBTPrev(planning.find(x=>x.code===c),attribues[c],dateGeneration));
-   setBts(bs=>[...nouveaux,...bs]);
+  const visites=codesPlan.flatMap(c=>{const pl=planning.find(x=>x.code===c); return pl?datesADeclencher(pl,planning,bts,deb,fin).map(date=>({pl,date})):[];});
+  if(!visites.length) return;
+  // numéros d'OT préventifs réservés auprès du serveur (par unité)
+  const parUnite={};
+  visites.forEach(v=>{const u=v.pl.unit||unit; (parUnite[u]=parUnite[u]||[]).push(v);});
+  for(const u of Object.keys(parUnite)){
+   const nums=await numeros("bts",{unit:u,variant:"prev",count:parUnite[u].length}); if(!nums) return;
+   parUnite[u].forEach((v,k)=>{v.code=nums[k];});
   }
-  setPlanning(l=>l.map(x=>eligibles.includes(x.code)?{...x,dernier:todayStr()}:x));
+  const nouveaux=visites.map(v=>buildBTPrev({...v.pl,date:v.date},v.code,dateGeneration));
+  setBts(bs=>[...nouveaux,...bs]);
+  const faits=new Set(visites.map(v=>v.pl.code));
+  setPlanning(l=>l.map(x=>faits.has(x.code)?{...x,dernier:todayStr()}:x));
  }
 
 const [notice,setNotice]=useState(null);
@@ -642,6 +641,8 @@ const [notice,setNotice]=useState(null);
   if(bt && bt.plan) setPlanning(l=>absorberALaCloture(l.map(x=>{
    if(x.code!==bt.plan) return x;
    if(isCompteurPlan(x)) return {...x,valeurDernier:cumulCpt??x.valeurDernier,dernier:todayStr()};
+   const suite=echeanceApresCloture(x,bts,code);   // OT générés d'avance : le plan suit la plus ancienne visite restante
+   if(suite) return {...x,...suite,dernier:todayStr()};
    if(isPeriodePlan(x)){
     const nxt=occurrencesPlan(x).find(d=>d>x.date&&d>=todayStr());
     return noterSautees(x,nxt?{...x,date:nxt,dernier:todayStr()}:{...x,dernier:todayStr(),termine:true},l,code);

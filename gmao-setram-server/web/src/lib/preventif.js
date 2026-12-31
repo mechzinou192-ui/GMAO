@@ -84,3 +84,22 @@ export function absorberALaCloture(planning,codePlan,dateAvant,aujourdhui,ouvert
   return {...q,date:q.date>nxt?q.date:nxt,dernier:aujourdhui};   // un plan qui n'a pas encore démarré (échéance plus lointaine) garde sa date
  });
 }
+
+// Échéances d'un plan sur la plage [deb, fin] qui n'ont pas encore d'OT (un OT par échéance).
+export function datesADeclencher(p,planning,bts,deb,fin){
+ const siens=(bts||[]).filter(b=>b.plan===p.code);
+ if(p.declenchement==="Compteur"&&siens.some(b=>b.etat!=="Clôturé")) return [];
+ const faites=new Set(siens.map(b=>b.echeance));
+ return datesPlanDansPlage(p,deb,fin).filter(d=>!faites.has(d)&&!planAbsorbant(p,planning,d));
+}
+// Nouvelle échéance d'un plan à la clôture d'un de ses OT quand d'autres ont été générés d'avance, sinon null.
+export function echeanceApresCloture(plan,bts,codeOT){
+ if(plan.declenchement==="Compteur") return null;
+ const siens=bts.filter(b=>b.plan===plan.code&&b.echeance);
+ const ouverts=siens.filter(b=>b.code!==codeOT&&b.etat!=="Clôturé"&&b.etat!=="Annulé").map(b=>b.echeance).sort();
+ if(ouverts.length) return {date:ouverts[0]};
+ const derniere=siens.map(b=>b.echeance).sort().pop();
+ if(!derniere||!(derniere>plan.date)) return null;
+ if(isPeriodePlan(plan)){const n=occurrencesPlan(plan).find(d=>d>derniere); return n?{date:n}:{termine:true};}
+ return {date:fmtD(stepDate(parseD(derniere),plan.periode))};
+}
