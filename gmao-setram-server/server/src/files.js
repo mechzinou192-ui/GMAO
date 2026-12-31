@@ -18,12 +18,12 @@ export const MAX_DOC_BYTES = 25 * 1024 * 1024;                  // rapports d'ac
 export const MAX_FILE_BYTES = MAX_DOC_BYTES;                     // limite de lecture du corps (la limite par type est vérifiée ensuite)
 export const MAX_FILES_PER_RECORD = 12;
 const MAX_DOCS_PAR_RAPPORT = 30;
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'certificats', 'pieces', 'equipements']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'certificats', 'pieces', 'equipements', 'planning']);
 // Fiches techniques des pièces et des équipements : Word, Excel, PDF ou image, classés par rubrique
 export const FICHES = new Set(['pieces', 'equipements']);
 export const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
 const MAX_PAR_RUBRIQUE = 10;
-const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats', 'cahiers']);     // Excel / Word / PDF (pas de photos)
+const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'planning']);     // Excel / Word / PDF (pas de photos)
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Le type du fichier est déterminé par son CONTENU (signature), jamais par ce qu'annonce le navigateur.
@@ -56,6 +56,7 @@ const EXT = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'ap
 // et seulement tant que le rapport est en brouillon ou à corriger.
 function depotRapportRefuse(user, rec, collection = 'rapports') {
   if (collection === 'demandes') return depotDemandeRefuse(user, rec);
+  if (collection === 'planning') return null;                                   // justificatifs des plans : droit d'écriture déjà vérifié
   if (collection === 'contrats' || collection === 'cahiers') return null;        // droit d'écriture du volet 10 déjà vérifié ; le contrat reste modifiable
   if (collection === 'sdf') {
     if (roleSdf(user) !== 'ingenieur' && roleSdf(user) !== 'admin') return 'Seul l\'ingénieur SDF joint les rapports de ses actions.';
@@ -151,7 +152,7 @@ filesRouter.post('/', async (req, res) => {
   if ((collection === 'contrats' || collection === 'cahiers') && kind && !/pdf|wordprocessingml/.test(kind.mime)) return res.status(415).json({ error: 'Format non accepté : le document se joint en Word (.docx) ou PDF.' });
   if (kind?.refus) return res.status(415).json({ error: kind.refus });
   if (!kind) return res.status(415).json({ error: certif ? 'Format non accepté : PDF, JPG ou PNG uniquement.' : fiche ? 'Format non accepté : Word (.docx), Excel (.xlsx), PDF ou image (JPEG, PNG, WebP).' : doc ? 'Format non accepté : Excel (.xlsx), Word (.docx) ou PDF.' : 'Format non accepté : photos JPEG, PNG ou WebP uniquement.' });
-  const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : fiche ? MAX_PAR_RUBRIQUE : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
+  const max = certif ? MAX_FICHIERS_PAR_CERTIFICAT : collection === 'planning' ? 500 : fiche ? MAX_PAR_RUBRIQUE : doc ? MAX_DOCS_PAR_RAPPORT : MAX_FILES_PER_RECORD;
   const n = (await q('SELECT count(*)::int AS n FROM files WHERE collection=$1 AND record_id=$2 AND NOT deleted AND rubrique IS NOT DISTINCT FROM $3 AND noeud IS NOT DISTINCT FROM $4', [collection, recordId, rubrique, noeud])).rows[0].n;
   if (n >= max) return res.status(409).json({ error: `Maximum ${max} pièces jointes par élément.` });
 
@@ -208,6 +209,7 @@ filesRouter.get('/:id', async (req, res) => {
 // DELETE /api/files/:id
 filesRouter.delete('/:id', async (req, res) => {
   const ctx = await load(req, res, 'write'); if (!ctx) return;
+  if (ctx.f.collection === 'planning' && !req.user.super_admin) return res.status(403).json({ error: 'Justificatif conservé : il ne peut pas être supprimé.' });
   await q('UPDATE files SET deleted=true WHERE id=$1', [ctx.f.id]);
   fs.rmSync(fileOnDisk(ctx.f), { force: true });
   await audit(req, 'file_deleted', { collection: ctx.f.collection, recordId: ctx.f.record_id, unit: ctx.rec.unit, detail: { id: ctx.f.id, name: ctx.f.name } });

@@ -47,7 +47,7 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
  const rows=planning.filter(p=>p.unit===unit&&(fsys==="Tous"||p.sys===fsys)).map(p=>{
   const bt=bts.find(b=>b.plan===p.code&&b.etat!=="Clôturé");
   const etatCpt=isCompteurPlan(p)?statutBadge(etatPlanCompteur(p,compteurs.find(c=>c.code===p.compteur)).statut):null;
-  return {p,bt,etat:bt?"En cours":(p.termine?"Terminé":etatCpt||(p.date<today?"En retard":"Planifié"))};
+  return {p,bt,etat:bt?"En cours":p.suspendu?"Désactivé":(p.termine?"Terminé":etatCpt||(p.date<today?"En retard":"Planifié"))};
  });
  const cnt=(e)=>rows.filter(r=>r.etat===e).length;
  const fc=useFiltres(rows,[{h:"Plan",v:r=>r.p.code},{h:"Système",v:r=>r.p.sys},{h:"Équipement",v:r=>r.p.eq},{h:"Périodicité",v:r=>isCompteurPlan(r.p)?"Compteur":r.p.periode},
@@ -85,7 +85,7 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
      <td className="text-xs text-slate-400">{p.taches.length}</td><td className="text-xs text-sky-400">{(p.assignes||[]).join(", ")||"—"}</td>
      <td>{bt?<div><div className="text-xs text-slate-400 mb-0.5">{bt.code}</div><ProgressBar pct={avancement(bt)||0}/></div>:<span className="text-xs text-slate-600">—</span>}</td>
      <td><Badge t={etat}/></td>
-     <td>{!bt && !p.termine && <Btn cls="bg-sky-600 hover:bg-sky-500 text-xs" onClick={(e)=>{e.stopPropagation();onDeclencher(p);}}>Déclencher</Btn>}</td>
+     <td>{!bt && !p.termine && !p.suspendu && <Btn cls="bg-sky-600 hover:bg-sky-500 text-xs" onClick={(e)=>{e.stopPropagation();onDeclencher(p);}}>Déclencher</Btn>}</td>
     </tr>)}</tbody>
    </table></div>
   </Card>
@@ -171,7 +171,7 @@ export function CalendrierBT({rows,bts,onDeclencher,onOpenBT}){
  const events=[];
  rows.forEach(({p,bt,etat})=>{
   if(isPeriodePlan(p)){
-   if(p.termine && !bt) return;
+   if((p.termine||p.suspendu) && !bt) return;
    occurrencesPlan(p).filter(x=>x>=p.date && parseD(x)<=limit).forEach((x,i)=>events.push({key:p.code+"-"+x,date:x,p,bt:i===0?bt:null,etat:i===0?etat:"Planifié",first:i===0}));
    return;
   }

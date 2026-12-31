@@ -10,7 +10,7 @@ export function previsionPieces({planning=[],bts=[],pieces=[],annee}){
  const article=new Map(pieces.map(p=>[p.code,p]));
  const besoin={}, ecarts=[]; let sansHistorique=0, compteur=0; const moisHisto=new Set();
  for(const p of planning){
-  if(p.termine) continue;
+  if(p.termine||p.suspendu) continue;
   if(isCompteurPlan(p)){compteur++; continue;}
   const faits=bts.filter(b=>b.plan===p.code&&b.etat==="Clôturé");
   faits.forEach(b=>moisHisto.add(String(b.dateCloture||"").slice(0,7)));

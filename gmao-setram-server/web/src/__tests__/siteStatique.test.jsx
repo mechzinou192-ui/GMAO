@@ -1071,3 +1071,14 @@ describe('application complète en mode site statique', () => {
     }
   });
 });
+
+describe('justificatifs des plans préventifs (serveur intégré)', () => {
+  it('un PDF est accepté sur un plan, une photo est refusée', async () => {
+    const api = await connecte(nouveau(), 'demo.admin');
+    const code = (await api.list('planning')).items[0].id;
+    const pdf = new Blob([new TextEncoder().encode('%PDF-1.4\n%%EOF')], { type: 'application/pdf' });
+    const f = await api.uploadFile('planning', code, pdf, 'rapport.pdf');
+    expect(f.name).toBe('rapport.pdf');
+    await expect(api.uploadFile('planning', code, JPEG(), 'a.jpg')).rejects.toMatchObject({ status: 415 });
+  });
+});

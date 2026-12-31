@@ -42,7 +42,7 @@ export function lignesOT({maintenant,nature="preventif",planning=[],bts=[],aujou
  if(prev) for(const p of planning){
   const visite=(d,cle)=>{const j=(p.justifs||{})[d]||null; out.push({cle,ot:"",plan:p.code,eq:p.eq,nom:p.nom,assigne:(p.assignes||[]).join(", "),echeance:d,faitLe:"",etatOT:"Sans OT",justif:j,attentePiece:false,taches:[],periode:isCompteurPlan(p)?"Compteur":p.periode,...seuils,...statutDe(d,"",j?.categorie==="piece")});};
   for(const m of p.manquees||[]) visite(m.date,"M|"+p.code+"|"+m.date);
-  if(p.termine||!p.date) continue;
+  if(p.termine||p.suspendu||!p.date) continue;
   if(!bts.some(b=>b.plan===p.code&&b.etat!=="Clôturé"&&b.etat!=="Annulé")&&!planAbsorbant(p,planning)) visite(p.date,"P|"+p.code+"|"+p.date);
   for(const d of visitesSautees(p,planning,aujourdhui)) if(!(p.manquees||[]).some(m=>m.date===d)) visite(d,"S|"+p.code+"|"+d);
  }

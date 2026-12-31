@@ -1,4 +1,6 @@
 // Application connectée : données synchronisées, actions métier, mise en page (menu, en-tête, onglets).
+import HistoriquePlan, { JustifPlan } from './pages/HistoriquePlan.jsx';
+import { changementsPlan, ajouterHistorique, joindreAHistorique, RAPPORT_DEFAUT, RAPPORTS_CODE } from './lib/historiquePlan.js';
 import {listeUnitesStock,UNITES_STOCK_CODE} from './lib/unitesStock.js';
 import {alerteContrat} from "../../server/src/contrats-core.js";
 import {ARTICLES_COMMUNS} from "./lib/fonctionnalites.js";
@@ -415,8 +417,28 @@ export function GmaoApp({session,onLogout}){
  }
 
  // L'OT est saisi par un autre intervenant (compte-rendu, temps, matières) puis clôturé.
+ const [justifPlan,setJustifPlan]=useState(null);
+ // applique un changement à un plan après justificatif : le rapport est d'abord déposé, puis l'historique complété
+  const reglesRapport={...RAPPORT_DEFAUT,...parametresKpi.find(x=>x.code===RAPPORTS_CODE)?.oblig};
+ const saveReglesRapport=(oblig)=>setParametresKpi(l=>{const rec={code:RAPPORTS_CODE,oblig,modifiePar:user,modifieLe:new Date().toISOString()}; return l.some(x=>x.code===RAPPORTS_CODE)?l.map(x=>x.code===RAPPORTS_CODE?rec:x):[...l,rec];});
+ async function joindreRapport(code,le,fichier){
+  const joint=await api.uploadFile("planning",code,fichier,fichier.name);
+  setPlanning(l=>l.map(x=>x.code===code?{...x,historique:joindreAHistorique(x,le,{id:joint.id,name:fichier.name},user)}:x));
+ }
+ function demanderJustif(plan,{action,titre,detail=[],dateProposee,changement}){
+  setJustifPlan({titre,detail,fichierObligatoire:reglesRapport[action],dateProposee,onValider:async({motif,fichier,date})=>{
+   const joint=fichier?await api.uploadFile("planning",plan.code,fichier,fichier.name):null;
+   const le=new Date().toISOString();
+   setPlanning(l=>l.map(x=>x.code===plan.code?{...x,...changement({motif,date,le}),historique:ajouterHistorique(x,{action,motif,par:user,detail,fichier:joint&&{id:joint.id||joint.file?.id,name:fichier.name}},le)}:x));
+   setJustifPlan(null); setPlanModal(null);
+  }});
+ }
  async function savePlan(f){
-  if(f.mode==="edit") setPlanning(l=>l.map(x=>x.code===f.data.code?{...x,...f.data}:x));
+  if(f.mode==="edit"){
+   const avant=planning.find(x=>x.code===f.data.code); const {details,supprimees}=changementsPlan(avant,{...avant,...f.data});
+   if(details.length){ demanderJustif(avant,{action:supprimees.length?"Suppression de tâche":"Modification",titre:"Justifier la modification — "+avant.code,detail:details,changement:()=>f.data}); return; }
+   setPlanning(l=>l.map(x=>x.code===f.data.code?{...x,...f.data}:x));
+  }
   else {
    const nums=await numeros("planning",{unit}); if(!nums) return;
    const code=nums[0];
@@ -429,6 +451,7 @@ export function GmaoApp({session,onLogout}){
 
  // Déclenchement manuel d'un plan : génère un OT préventif « En cours » avec la liste des tâches du plan
 async function declencherPlan(pl){
+  if(pl.suspendu){ setNotice(pl.code+" est désactivé temporairement : réactivez-le avant de le déclencher."); setTimeout(()=>setNotice(null),9000); return; }
   if(bts.some(b=>b.plan===pl.code && b.etat!=="Clôturé")) return;
   const abs=planAbsorbant(pl,planning);
   if(abs){ setNotice(pl.code+" ("+pl.periode+") est incluse dans la visite "+abs.code+" ("+abs.periode+") prévue le même mois sur cet équipement : pas d'OT séparé (ce serait un doublon)."); setTimeout(()=>setNotice(null),9000); return; }
@@ -442,7 +465,7 @@ async function declencherPlan(pl){
  // Déclenche en une fois toutes les visites prévues (sur la plage choisie) qui n'ont pas déjà un OT ouvert
  async function declencherLot(codesPlan){
   const dateGeneration=new Date().toISOString().slice(0,16).replace("T"," ");
-  const eligibles=codesPlan.filter(c=>!bts.some(b=>b.plan===c && b.etat!=="Clôturé") && !planAbsorbant(planning.find(x=>x.code===c),planning));   // une visite incluse dans une plus grande n'a pas d'OT séparé
+  const eligibles=codesPlan.filter(c=>!planning.find(x=>x.code===c)?.suspendu && !bts.some(b=>b.plan===c && b.etat!=="Clôturé") && !planAbsorbant(planning.find(x=>x.code===c),planning));   // une visite incluse dans une plus grande n'a pas d'OT séparé
   if(eligibles.length){
    // un numéro d'OT préventif par plan, réservé auprès du serveur (par unité)
    const parUnite={};
@@ -936,6 +959,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
     {voitSuivi && <button role="tab" aria-selected={sousOnglet==="suivi"} onClick={()=>setPrevSub("suivi")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="suivi"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Suivi des OT</button>}
    </div>}
    {tab===3 && sousOnglet==="suivi" && <SuiviOT nature="preventif" unit={unit} planning={visPlanning.filter(p=>p.unit===unit)} bts={btsUnite} pieces={piecesU} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} onValider={validerJustif} peutValider={peutValiderOT(session)} user={user} autoValidation={!!sa} peutJustifier={peutJustif}/>}
+   {tab===3 && sousOnglet==="suivi" && <HistoriquePlan onJoindre={joindreRapport} regles={reglesRapport} onRegles={sa?saveReglesRapport:undefined} planning={visPlanning.filter(p=>p.unit===unit)}/>}
    {tab===3 && sousOnglet==="ot" && <BTPage bts={visBts.filter(estOTPreventif)} pieces={piecesU} titre="Ordres de travail préventifs" sousTitre="Générés depuis les plans préventifs ou créés par la Maintenance — cliquez sur une ligne pour saisir le compte-rendu puis clôturer" onNouveauBT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
    {tab===3 && sousOnglet==="plan" && <Planning planning={visPlanning} compteurs={visCompteurs} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} user={user} onSaveCompteur={saveCompteur} blocageCompteur={blocage.compteur} onSupprimerCompteur={supprimer.compteur} bts={visBts} systemsList={visSystems} unit={unit} onAdd={()=>setPlanModal({mode:"add"})} onEdit={(pl)=>setPlanModal({mode:"edit",item:pl})} onDeclencher={unSeul(declencherPlan)} onDeclencherLot={unSeul(declencherLot)} onOpenBT={(c)=>setBtDetail(c)}/>}
    {tab===4 && <Magasin unit={unit} pieces={piecesU} decharges={dechargesU} onNewAchat={(code)=>setAchatModal({prefill:code})} onNewDecharge={(code)=>setDechargeModal({prefill:code})} dss={dssU} bsList={bsU} brs={brsU} onNewDS={()=>setDsModal({})} onNewBR={()=>setBrModal(true)} onTraiterBS={traiterBS} onRetirerLigneDS={retirerLigneDS} onStatutDS={sa?(c,e,m)=>setDss(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onStatutBS={sa?(c,e,m)=>setBsList(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onGenererBS={unSeul(genererBS)} onAnnulerDS={(code)=>setMotifModal({ds:code})} onOpenPiece={setPieceModal} onAddPiece={(categorie)=>setPieceForm({mode:"add",categorie})} onEditPiece={(piece)=>setPieceForm({mode:"edit",piece})}/>}
@@ -1136,9 +1160,16 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   </Modal>}
 
   {planModal && <Modal wide title={planModal.mode==="edit"?"Plan préventif — "+planModal.item.code:"Nouveau plan préventif"} onClose={()=>setPlanModal(null)}>
-   <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"?systemsList:systemesUnite} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
+   {planModal.mode==="edit" && (()=>{const p=planning.find(x=>x.code===planModal.item.code)||planModal.item; return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+     {p.suspendu ? <><span className="text-amber-400">⏸ Désactivé : {p.suspendu.motif}</span>
+       <Btn cls="bg-emerald-700 hover:bg-emerald-600 text-white text-xs" onClick={()=>demanderJustif(p,{action:"Réactivation",titre:"Réactiver — "+p.code,dateProposee:p.declenchement==="Compteur"?undefined:(p.date>todayStr()?p.date:todayStr()),changement:({date})=>({suspendu:null,...(date?{date}:{})})})}>Réactiver le plan</Btn></>
+     : <Btn cls="bg-amber-700 hover:bg-amber-600 text-white text-xs" onClick={()=>demanderJustif(p,{action:"Désactivation",titre:"Désactiver temporairement — "+p.code,changement:({motif,le})=>({suspendu:{le,motif:motif.trim(),par:user}})})}>Désactiver temporairement</Btn>}
+    </div>;})()}
+    <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"?systemsList:systemesUnite} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
    {planModal.mode==="edit" && <ZoneSuppression quoi={"le plan "+planModal.item.code} bloque={blocage.plan(planModal.item)} onSupprimer={()=>supprimer.plan(planModal.item.code)}/>}
+    {planModal.mode==="edit" && <div className="mt-3"><HistoriquePlan titre="Historique de ce plan" onJoindre={joindreRapport} planning={planning.filter(x=>x.code===planModal.item.code)}/></div>}
   </Modal>}
+  {justifPlan && <JustifPlan {...justifPlan} onFermer={()=>setJustifPlan(null)}/>}
 
   {interModal && <Modal wide title={interModal.mode==="edit"?"Modifier l'intervenant — "+interModal.item.nom:"Ajouter un intervenant"} onClose={()=>setInterModal(null)}>
    <InterForm mode={interModal.mode} item={interModal.item} existing={inter} systemsList={systemsList} onSubmit={saveInter}/>

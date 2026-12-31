@@ -32,7 +32,7 @@ export const tRegul=(t)=>t&&t.regul&&String(t.regul.com||"").trim()?t.regul:null
 export const tRes=(t)=>tRegul(t)?"OK":(t.res||(t.fait?"OK":null));
 export const avancement=(b)=>{const t=b.taches||[];return t.length?Math.round(t.filter(x=>tRes(x)==="OK").length/t.length*100):null;};
 export function datesPlanDansPlage(p,deb,fin){
- const out=[]; if(p.termine||!p.date) return out;
+ const out=[]; if(p.termine||p.suspendu||!p.date) return out;
  if(p.declenchement==="Compteur") return p.date>=deb&&p.date<=fin?[p.date]:[];   // plan compteur : date estimée unique
  if(isPeriodePlan(p)) return occurrencesPlan(p).filter(x=>x>=p.date&&x>=deb&&x<=fin);
  const base=parseD(p.date);
@@ -52,7 +52,7 @@ export function datesFuturesPlan(f){
 // (ex. annuelle, bisannuelle, mensuelle), la plus courte n'est PAS déclenchée séparément (sinon doublon) :
 // la grande visite la remplace, puis la plus courte reprend son cycle normal (2026 quinquennale → 2027 annuelle → 2028 bisannuelle).
 const moisDe=(d)=>String(d||"").slice(0,7);
-const estPeriodique=(p)=>!!p&&!p.termine&&!!p.date&&!!p.periode&&p.declenchement!=="Compteur"&&!isPeriodePlan(p);
+const estPeriodique=(p)=>!!p&&!p.termine&&!p.suspendu&&!!p.date&&!!p.periode&&p.declenchement!=="Compteur"&&!isPeriodePlan(p);
 // Plan plus long du même équipement qui a une échéance dans le mois de `date` (par défaut l'échéance du plan q) : le plus long d'abord, sinon null.
 export function planAbsorbant(q,planning,date){
  const d=date||(q&&q.date); if(!estPeriodique(q)||!d) return null;

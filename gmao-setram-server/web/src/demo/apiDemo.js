@@ -29,12 +29,12 @@ import { SEQUENCES, MAX_BATCH, sequenceKey, unitAbbr, currentYear, formatCode } 
 
 const UNITS = Object.keys(ABBR);
 const CLE = 'gmao-demo-statique-v3';
-const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'pieces', 'equipements']);
+const ATTACHABLE = new Set(['dis', 'bts', 'rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'pieces', 'equipements', 'planning']);
 // fiches techniques des pièces et des équipements : Word / Excel / PDF / image, classées par rubrique (mêmes règles que le serveur)
 const FICHES = new Set(['pieces', 'equipements']);
 const RUBRIQUES = ['fiche', 'obsolescence', 'remplacante'];
 const MAX_PAR_RUBRIQUE = 10;
-const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats', 'cahiers']);
+const DOCUMENTS = new Set(['rapports', 'demandes', 'sdf', 'contrats', 'cahiers', 'planning']);
 const MAX_FICHIERS = 12, MAX_OCTETS = 10 * 1024 * 1024, MAX_DOC = 25 * 1024 * 1024;
 const DEMO_BLOQUEE = 'Désactivé dans la version de démonstration.';
 
@@ -360,7 +360,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
         mime = k.mime;
       } else mime = await detecterImage(blob);
       if (!mime) throw err(415, 'Format non accepté : photos JPEG, PNG ou WebP uniquement.');
-      const maxFichiers = fiche ? MAX_PAR_RUBRIQUE : MAX_FICHIERS;
+      const maxFichiers = collection === 'planning' ? 500 : fiche ? MAX_PAR_RUBRIQUE : MAX_FICHIERS;
       if (Object.values(etat.fichiers).filter((f) => f.collection === collection && f.recordId === recordId && (f.rubrique || null) === (fiche ? rubrique : null) && (f.noeud || null) === (noeud || null)).length >= maxFichiers)
         throw err(409, `Maximum ${maxFichiers} pièces jointes par élément.`);
       const id = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `f-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -381,6 +381,7 @@ export function createDemoApi({ now = new Date(), stockage = (typeof sessionStor
       }
       const rec = (etat.records[f.collection] || {})[f.recordId];
       if (!rec || !canWrite(user, f.collection, rec.unit, rec.system)) throw err(403, "Vous n'avez pas accès à ce fichier.");
+      if (f.collection === 'planning' && !user.super_admin && !user.superAdmin) throw err(403, 'Justificatif conservé : il ne peut pas être supprimé.');
       if (DOCUMENTS.has(f.collection)) { const refus = depotRapportRefuse(user, rec, f.collection); if (refus) throw err(403, refus); }
       delete etat.fichiers[id];
       const u = blobs.get(id); if (u && URL.revokeObjectURL) URL.revokeObjectURL(u); blobs.delete(id);
@@ -596,6 +597,7 @@ async function octets(blob, n) {
 // mêmes règles que le serveur (files.js) pour les documents des rapports d'activité
 function depotRapportRefuse(user, rec, collection = 'rapports') {
   if (collection === 'demandes') return depotDemandeRefuse(user, rec);
+  if (collection === 'planning') return null;
   if (collection === 'contrats' || collection === 'cahiers') return null;
   if (collection === 'sdf') {
     if (roleSdf(user) !== 'ingenieur' && roleSdf(user) !== 'admin') return 'Seul l\'ingénieur SDF joint les rapports de ses actions.';
