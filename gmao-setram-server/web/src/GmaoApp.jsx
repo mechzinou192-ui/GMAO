@@ -433,6 +433,20 @@ export function GmaoApp({session,onLogout}){
    setJustifPlan(null); setPlanModal(null);
   }});
  }
+ // le plan doit exister sur le serveur avant de recevoir sa pièce jointe
+ async function envoyerRapportCreation(code,le,fichier){
+  try{
+   await flushAll();
+   let joint=null;
+   for(let essai=0;!joint;essai++){
+    try{ joint=await api.uploadFile("planning",code,fichier,fichier.name); }
+    catch(e){ if(essai>=4||(e.status!==404&&!e.network)) throw e; await new Promise(r=>setTimeout(r,500)); await flushAll(); }
+   }
+   setPlanning(l=>l.map(x=>x.code===code?{...x,historique:joindreAHistorique(x,le,{id:joint.id||joint.file?.id,name:fichier.name},user)}:x));
+  }catch(e){
+   window.dispatchEvent(new CustomEvent("gmao:error",{detail:"Le plan "+code+" est créé, mais son rapport n'a pas été joint ("+e.message+"). Joignez-le dans « Suivi des changements »."}));
+  }
+ }
  async function savePlan(f){
   if(f.mode==="edit"){
    const avant=planning.find(x=>x.code===f.data.code); const {details,supprimees}=changementsPlan(avant,{...avant,...f.data});
@@ -440,9 +454,15 @@ export function GmaoApp({session,onLogout}){
    setPlanning(l=>l.map(x=>x.code===f.data.code?{...x,...f.data}:x));
   }
   else {
-   const nums=await numeros("planning",{unit}); if(!nums) return;
-   const code=nums[0];
-   setPlanning(l=>[...l,{...f.data,code,unit,dernier:"",historique:ajouterHistorique({},{action:"Ajout",motif:"",par:user})}]);
+   // création : justificatif obligatoire et rapport demandés avant d'enregistrer le plan
+   setJustifPlan({titre:"Justifier la création du plan — "+(f.data.nom||f.data.eq),detail:[],fichierObligatoire:reglesRapport["Ajout"],onValider:async({motif,fichier})=>{
+    const nums=await numeros("planning",{unit}); if(!nums) return;
+    const code=nums[0], le=new Date().toISOString();
+    setPlanning(l=>[...l,{...f.data,code,unit,dernier:"",historique:ajouterHistorique({},{action:"Ajout",motif,par:user},le)}]);
+    setJustifPlan(null); setPlanModal(null);
+    if(fichier) await envoyerRapportCreation(code,le,fichier);
+   }});
+   return;
   }
   setPlanModal(null);
  }

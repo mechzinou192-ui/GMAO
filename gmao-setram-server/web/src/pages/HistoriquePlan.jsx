@@ -79,7 +79,7 @@ export default function HistoriquePlan({planning,titre="Modifications et désact
     <td className="p-1 whitespace-nowrap">{quand(h.le)}</td><td className="p-1"><button type="button" className="text-sky-400 underline" onClick={()=>setFiche(h.plan)}>{h.plan}</button></td><td className="p-1">{h.nom}</td><td className="p-1">{h.action}</td>
     {volets&&volet===1&&<td className="p-1 text-amber-400">{typesModif([h]).map(x=><div key={x} className="whitespace-nowrap">{x}</div>)}</td>}
     <td className="p-1">{(h.detail||[]).map((d,j)=><div key={j}>{d}</div>)}</td><td className="p-1">{h.motif}</td><td className="p-1">{h.par}</td>
-    <td className="p-1">{h.fichier?<Rapport f={h.fichier}/>:onJoindre&&h.action!=="Ajout"?<label className="text-amber-400">À joindre<input type="file" aria-label={"Joindre le rapport — "+h.plan+" — "+h.action} accept=".docx,.xlsx,.pdf" className="block text-slate-300 mt-0.5" onChange={e=>joindre(h,e.target.files[0])}/></label>:"—"}</td>
+    <td className="p-1">{h.fichier?<Rapport f={h.fichier}/>:onJoindre?<label className="text-amber-400">À joindre<input type="file" aria-label={"Joindre le rapport — "+h.plan+" — "+h.action} accept=".docx,.xlsx,.pdf" className="block text-slate-300 mt-0.5" onChange={e=>joindre(h,e.target.files[0])}/></label>:"—"}</td>
    </tr>)}</tbody></table></div>}
   {fiche&&(planning||[]).some(p=>p.code===fiche)&&<FichePlan plan={planning.find(p=>p.code===fiche)} onFermer={()=>setFiche(null)}/>}
  </Card>;
