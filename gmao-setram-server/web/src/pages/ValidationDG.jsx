@@ -16,7 +16,7 @@ import {DemandesExpertise} from "./DemandesExpertise.jsx";
 
 const maintenant=()=>new Date().toISOString().slice(0,16).replace("T"," ");
 
-function Ligne({e,onOuvrir,onValider,onReprendre}){
+function Ligne({e,avecModif,onOuvrir,onValider,onReprendre}){
  const [motif,setMotif]=useState(null);
  return (<tr className="border-t border-slate-700 align-top" data-testid={"val-"+e.code}>
   <td className="py-1.5">{onOuvrir?<button type="button" className="text-sky-400 hover:underline text-left" onClick={onOuvrir}>{e.code}</button>:e.code}
@@ -24,6 +24,7 @@ function Ligne({e,onOuvrir,onValider,onReprendre}){
   <td className="text-xs text-slate-400">{e.unite||"—"}</td><td className="text-xs text-slate-400">{e.systeme||"—"}</td>
   <td className="text-sm">{e.titre}{e.detail&&<div className="text-xs text-slate-400 max-w-md">{e.detail}</div>}
    {(e.rapports||[]).map(f=><a key={f.id} className="block text-xs text-sky-400 underline" href={api.fileUrl(f.id,{telecharger:true})} download={f.name}>📎 {f.name}</a>)}</td>
+  {avecModif&&<td className="text-xs text-amber-400">{(e.modifs||[]).length?e.modifs.map(x=><div key={x} className="whitespace-nowrap">{x}</div>):"—"}</td>}
   <td className="text-xs text-slate-400 whitespace-nowrap">{e.date||""}</td>
   <td><Badge t={e.v?.etat||"À valider"}/>{e.v?.motif&&<div className="text-xs text-rose-300 mt-0.5 max-w-xs">{e.v.motif}</div>}</td>
   <td className="text-right">
@@ -38,8 +39,8 @@ function Ligne({e,onOuvrir,onValider,onReprendre}){
  </tr>);
 }
 
-function Groupe({titre,liste,vide,onOuvrir,onValider,onReprendre}){
- const fc=useFiltres(liste,[{h:"Code",v:e=>e.code},{h:"Unité",v:e=>e.unite},{h:"Système",v:e=>e.systeme},{h:"Élément",v:e=>e.titre},{h:"Date",v:e=>e.date},{h:"État",v:e=>e.v?.etat||"À valider"}]);
+function Groupe({titre,liste,vide,avecModif,onOuvrir,onValider,onReprendre}){
+ const fc=useFiltres(liste,[{h:"Code",v:e=>e.code},{h:"Unité",v:e=>e.unite},{h:"Système",v:e=>e.systeme},{h:"Élément",v:e=>e.titre},...(avecModif?[{h:"Type de modification",v:e=>e.modifs||[]}]:[]),{h:"Date",v:e=>e.date},{h:"État",v:e=>e.v?.etat||"À valider"}]);
  // « Tout valider » ne porte que sur les lignes affichées par les filtres
  const aValider=fc.lignes.filter(e=>e.v?.etat!=="À reprendre"&&!e.obj?.demandeSuppression);   // les suppressions se valident une par une
  return (<Card>
@@ -50,7 +51,7 @@ function Groupe({titre,liste,vide,onOuvrir,onValider,onReprendre}){
   {liste.length===0 ? <div className="text-xs text-slate-500">{vide}</div> :
   <div className="overflow-x-auto"><EffacerFiltres f={fc}/><table className="w-full text-sm">
    <thead className="text-xs"><Entetes f={fc} actions/></thead>
-   <tbody>{fc.lignes.map(e=><Ligne key={e.code} e={e} onOuvrir={onOuvrir?()=>onOuvrir(e):null} onValider={()=>onValider(e)} onReprendre={(m)=>onReprendre(e,m)}/>)}</tbody>
+   <tbody>{fc.lignes.map(e=><Ligne key={e.code} e={e} avecModif={avecModif} onOuvrir={onOuvrir?()=>onOuvrir(e):null} onValider={()=>onValider(e)} onReprendre={(m)=>onReprendre(e,m)}/>)}</tbody>
   </table></div>}
  </Card>);
 }
@@ -76,14 +77,18 @@ export function ValidationDG({user,bts,equipements,onSupprimerPlan,planning,tree
  const changements=(p)=>{
   return recents(p).map(h=>h.action+" par "+h.par+" : "+h.motif+((h.detail||[]).length?" ("+h.detail.join(" ; ")+")":""));};
  const demande=(x)=>x.demandeSuppression?["SUPPRESSION DEMANDÉE par "+x.demandeSuppression.par+(x.demandeSuppression.motif?" : "+x.demandeSuppression.motif:"")]:[];
+ // ce qui a été modifié, d'après le journal du plan : une étiquette par rubrique
+ const libModif=(d)=>d.startsWith("Tâche supprimée")?"Suppression de tâche":d.startsWith("Tâche ajoutée")?"Ajout de tâche"
+  :"Changement : "+d.split(" : ")[0].replace(/ modifié(e)?s?$/,"").toLowerCase();
+ const modifsDe=(p)=>[...new Set(recents(p).filter(h=>h.action==="Modification"||h.action==="Suppression de tâche").flatMap(h=>(h.detail||[]).map(libModif)))];
  // un plan figure dans un seul groupe : le changement le plus lourd l'emporte (le détail les liste tous)
  const typeDe=(p)=>{const a=recents(p).map(h=>h.action);
   if(p.demandeSuppression) return "suppression";
   if(p.validationDG?.ajout||!p.validationDG) return "ajout";
   if(p.suspendu||a.some(x=>x.startsWith("Désactivation")||x==="Réactivation")) return "desactivation";
-  return a.includes("Suppression de tâche")?"tache":"modification";};
+  return "modification";};
  const plans=planning.filter(p=>!sansValidation(p)&&aVoir(p,p.declenchement==="Compteur")).map(p=>({code:p.code,v:p.validationDG,unite:p.unit,systeme:p.sys,date:String(p.validationDG?.depuis||"").slice(0,10),rapports:recents(p).filter(h=>h.fichier).map(h=>h.fichier),
-  titre:p.eq+" — "+(p.nom||""),type:typeDe(p),detail:[...demande(p),...changements(p),p.declenchement==="Compteur"?"Tous les "+p.pas+" (compteur "+p.compteur+"), alerte "+p.seuil+" %, dernier passage "+p.valeurDernier:p.periode,p.suspendu?"DÉSACTIVÉ":"",(p.taches||[]).length+" tâche(s)",p.fmp?"FMP "+(p.fmp.ref||p.fmp.fichier||""):""].filter(Boolean).join(" · "),obj:p}));
+  titre:p.eq+" — "+(p.nom||""),type:typeDe(p),modifs:modifsDe(p),detail:[...demande(p),...changements(p),p.declenchement==="Compteur"?"Tous les "+p.pas+" (compteur "+p.compteur+"), alerte "+p.seuil+" %, dernier passage "+p.valeurDernier:p.periode,p.suspendu?"DÉSACTIVÉ":"",(p.taches||[]).length+" tâche(s)",p.fmp?"FMP "+(p.fmp.ref||p.fmp.fichier||""):""].filter(Boolean).join(" · "),obj:p}));
  const v=(etat,motif)=>({etat,par:user,le:maintenant(),...(motif?{motif}:{})});
  // export Excel : une feuille par liste visible sur la page (selon le profil)
  const feuille=(nom,titre,liste)=>({nom,titre,
@@ -94,7 +99,7 @@ export function ValidationDG({user,bts,equipements,onSupprimerPlan,planning,tree
   ...(demandesProps?[{nom:"Demandes d'expertise",titre:"Demandes d'expertise et d'assistance",
    colonnes:[{h:"Code"},{h:"Type"},{h:"Urgence"},{h:"Unité"},{h:"Système"},{h:"Équipement"},{h:"OT lié"},{h:"Objet",max:50},{h:"Description du problème",max:80},{h:"Demandeur"},{h:"Date",t:"datetime"},{h:"État"},{h:"Réponse de la DG",max:80},{h:"Répondu par"},{h:"Date réponse",t:"datetime"},{h:"Documents joints",max:60}],
    lignes:demandesProps.demandes.map(d=>[d.code,d.type,d.urgence,d.unit,d.system,d.eq,d.ot,d.objet,d.probleme,d.demandeur,d.le,d.etat,d.reponse,d.reponduPar,d.reponduLe,(d.fichiers||[]).map(x=>x.nom).join("\n")])}]:[]),
-  ...(valideRef?[feuille("Arborescence","Arborescence à valider",arbo),feuille("Plans préventifs","Plans préventifs à valider",plans)]:[])]});
+  ...(valideRef?[feuille("Arborescence","Arborescence à valider",arbo),feuille("Plans préventifs","Plans préventifs à valider",plans.map(p=>p.modifs.length?{...p,detail:"Modifié : "+p.modifs.join(", ")+" · "+p.detail}:p))]:[])]});
  return (<div className="space-y-5" data-testid="validation-dg-page">
   {(valideOT||valideRef||demandesProps)&&<div className="flex justify-end"><ExportBtn onClick={exporter}/></div>}
   {(valideOT||valideRef)&&<KPI items={[...(valideOT?[["OT clôturés à valider",ots.length,"text-amber-400"]]:[]),...(valideRef?[["Arborescence",arbo.length,"text-amber-400"],["Plans préventifs",plans.length,"text-amber-400"]]:[])]}/>}
@@ -108,8 +113,8 @@ export function ValidationDG({user,bts,equipements,onSupprimerPlan,planning,tree
    onValider={(e)=>e.kind==="equipement"?onSaveEquip({...e.obj,validationDG:v("Validé")}):onSaveSous(e.obj.sys,{...e.obj.s,validationDG:v("Validé")})}
    onReprendre={(e,m)=>e.kind==="equipement"?onSaveEquip({...e.obj,validationDG:v("À reprendre",m)}):onSaveSous(e.obj.sys,{...e.obj.s,validationDG:v("À reprendre",m)})}/>
   <h2 className="font-semibold text-slate-100">Plans préventifs <span className="text-slate-500 font-normal">({plans.length})</span></h2>
-  {[["desactivation","Désactivation / réactivation de plan"],["tache","Suppression de tâche"],["modification","Modification de plan"],["ajout","Ajout de plan"],["suppression","Suppression de plan"]].map(([type,titre])=>
-   <Groupe key={type} titre={titre} liste={plans.filter(p=>p.type===type)} vide="Rien en attente."
+  {[["desactivation","Désactivation / réactivation de plan"],["modification","Modification de plan"],["ajout","Ajout de plan"],["suppression","Suppression de plan"]].map(([type,titre])=>
+   <Groupe key={type} titre={titre} avecModif={type==="modification"} liste={plans.filter(p=>p.type===type)} vide="Rien en attente."
     onValider={(e)=>e.obj.demandeSuppression?onSupprimerPlan(e.obj.code):onSavePlan({...e.obj,validationDG:v("Validé")})}
     onReprendre={(e,m)=>onSavePlan({...e.obj,validationDG:{...v("À reprendre",m),...(e.v?.ajout?{ajout:true}:{})}})}/>)}
 </>}

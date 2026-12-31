@@ -11,3 +11,13 @@ test('le rapport joint à une désactivation est ouvrable à la validation', () 
   render(<ValidationDG user="u" bts={[]} equipements={[]} planning={[plan]} treeStruct={{}} uniteDe={() => ''} systemeDe={() => ''} />);
   expect(screen.getByText(/rapport\.pdf/).getAttribute('href')).toContain('f1');
 });
+
+test('modification de plan : la colonne indique ce qui a été modifié, tâche supprimée comprise', () => {
+  const plan = { code: 'PM2', eq: 'E1', taches: [], validationDG: { etat: 'À valider', depuis: '2026-05-01T10:00:00Z' },
+    historique: [{ le: '2026-05-01T10:00:00Z', par: 'x', action: 'Suppression de tâche', motif: 'm',
+      detail: ['Périodicité : Mensuel → Annuel', 'Échéance : a → b', 'Tâche supprimée : Graisser', 'Tâche ajoutée : Serrer', 'Pièces modifiés'] }] };
+  render(<ValidationDG user="u" bts={[]} equipements={[]} planning={[plan]} treeStruct={{}} uniteDe={() => ''} systemeDe={() => ''} />);
+  for (const t of ['Changement : périodicité', 'Changement : échéance', 'Suppression de tâche', 'Ajout de tâche', 'Changement : pièces']) {
+    expect(screen.getByText(t, { selector: 'div' })).toBeTruthy();
+  }
+});
