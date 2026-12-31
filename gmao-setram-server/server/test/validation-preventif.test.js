@@ -35,3 +35,17 @@ test('compteur : création et remplacement à valider, relevé courant non', () 
   const reset = { ...cpt, releves: [...cpt.releves, { date: '2026-02-01', valeur: 0, reset: true }] };
   assert.equal(ajusterValidation(charge, 'compteurs_eq', cpt, reset).validationDG.etat, 'À valider');
 });
+
+test('systèmes ED et MR : ni validation ni demande de suppression', () => {
+  for (const sys of ['ED', 'MR']) {
+    assert.equal(ajusterValidation(charge, 'planning', null, { ...plan, sys }).validationDG, undefined);
+    assert.equal(controleProfil(charge, 'planning', { ...plan, sys }, null)?.includes('validation') || false, false);
+  }
+});
+
+test('super administrateur : sa désactivation est à valider, sa décision est conservée', () => {
+  const sa = { id: 's', super_admin: true };
+  assert.equal(ajusterValidation(sa, 'planning', plan, { ...plan, suspendu: { motif: 'm' } }).validationDG.etat, 'À valider');
+  const attente = { ...plan, validationDG: { etat: 'À valider' } };
+  assert.equal(ajusterValidation(sa, 'planning', attente, { ...attente, validationDG: { etat: 'Validé' } }).validationDG.etat, 'Validé');
+});

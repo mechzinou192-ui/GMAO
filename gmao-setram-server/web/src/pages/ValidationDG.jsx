@@ -10,6 +10,7 @@ import {parcourir,libelleProfondeur} from "../../../server/src/arbre-core.js";
 import {Badge,Btn,Card,ExportBtn,KPI} from "../ui/base.jsx";
 import {exporterXlsx} from "../excel.js";
 import {api} from "../api.js";
+import {sansValidation} from "../../../server/src/profils-core.js";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {DemandesExpertise} from "./DemandesExpertise.jsx";
 
@@ -75,9 +76,9 @@ export function ValidationDG({user,bts,equipements,compteurs=[],onSaveCompteur,o
  const changements=(p)=>{
   return recents(p).map(h=>h.action+" par "+h.par+" : "+h.motif+((h.detail||[]).length?" ("+h.detail.join(" ; ")+")":""));};
  const demande=(x)=>x.demandeSuppression?["SUPPRESSION DEMANDÉE par "+x.demandeSuppression.par+(x.demandeSuppression.motif?" : "+x.demandeSuppression.motif:"")]:[];
- const cpts=compteurs.filter(c=>aVoir(c,true)).map(c=>({code:c.code,v:c.validationDG,unite:c.unit,systeme:c.sys,date:String(c.validationDG?.depuis||"").slice(0,10),
+ const cpts=compteurs.filter(c=>!sansValidation(c)&&aVoir(c,true)).map(c=>({code:c.code,v:c.validationDG,unite:c.unit,systeme:c.sys,date:String(c.validationDG?.depuis||"").slice(0,10),
   titre:c.eq+" — "+(c.nom||""),detail:[...demande(c),c.grandeur+" ("+c.unite+")",...(c.releves||[]).filter(r=>r.reset).map(r=>"Compteur remplacé le "+r.date+" (ancien : "+r.ancienne+", nouveau : "+r.valeur+")")].join(" · "),obj:c}));
- const plans=planning.filter(p=>aVoir(p,p.declenchement==="Compteur")).map(p=>({code:p.code,v:p.validationDG,unite:p.unit,systeme:p.sys,date:String(p.validationDG?.depuis||"").slice(0,10),rapports:recents(p).filter(h=>h.fichier).map(h=>h.fichier),
+ const plans=planning.filter(p=>!sansValidation(p)&&aVoir(p,p.declenchement==="Compteur")).map(p=>({code:p.code,v:p.validationDG,unite:p.unit,systeme:p.sys,date:String(p.validationDG?.depuis||"").slice(0,10),rapports:recents(p).filter(h=>h.fichier).map(h=>h.fichier),
   titre:p.eq+" — "+(p.nom||""),detail:[...demande(p),...changements(p),p.declenchement==="Compteur"?"Tous les "+p.pas+" (compteur "+p.compteur+"), alerte "+p.seuil+" %, dernier passage "+p.valeurDernier:p.periode,p.suspendu?"DÉSACTIVÉ":"",(p.taches||[]).length+" tâche(s)",p.fmp?"FMP "+(p.fmp.ref||p.fmp.fichier||""):""].filter(Boolean).join(" · "),obj:p}));
  const v=(etat,motif)=>({etat,par:user,le:maintenant(),...(motif?{motif}:{})});
  // export Excel : une feuille par liste visible sur la page (selon le profil)

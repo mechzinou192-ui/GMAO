@@ -230,6 +230,9 @@ export const VALIDABLES = {
 };
 // suppression soumise à validation : l'unité la demande, le validateur l'exécute
 const SUR_DEMANDE = ['planning', 'compteurs_eq'];
+// plans et compteurs de ces systèmes : aucune validation (ni à la suppression)
+export const SYSTEMES_SANS_VALIDATION = ['ED', 'MR'];
+export const sansValidation = (d) => SYSTEMES_SANS_VALIDATION.includes(d?.sys);
 const remplacements = (d) => (d?.releves || []).filter((r) => r.reset).length;
 const sans = (o, cles) => { const c = { ...(o || {}) }; for (const k of cles) delete c[k]; return c; };
 const pick = (o, cles) => Object.fromEntries(cles.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
@@ -249,7 +252,7 @@ export function controleProfil(user, collection, cur, next) {
   if (!user || estSuper(user)) return null;
   // justification des OT non réalisés : attente pièce = administrateur UO ; autres causes = chargé / responsable
   { const m = controleJustif(profilDe(user), collection, cur, next); if (m) return m; }
-  if (SUR_DEMANDE.includes(collection) && cur && !next) {
+  if (SUR_DEMANDE.includes(collection) && cur && !next && !sansValidation(cur)) {
     const def = profilDe(user);
     const approuve = def?.valide && cur.demandeSuppression && (!def.valideEnPlus || cur.demandeSuppression.parId !== user.id);
     if (approuve) return null;
@@ -453,7 +456,13 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   if (!ignores || !next) return next;
   // validation ajoutée à un profil : seule une décision de validation est reprise ; ses propres saisies restent « À valider »
   const decide = profilDe(user)?.valideEnPlus && cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG']));
-  if (collection === 'bts' ? estSuper(user) : peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) {
+  if (SUR_DEMANDE.includes(collection) && sansValidation(next)) {
+    const { validationDG, demandeSuppression, ...reste } = next; void validationDG; void demandeSuppression; return reste;
+  }
+  // plans et compteurs : les saisies du super administrateur se valident aussi ; seule sa décision de validation est reprise telle quelle
+  const superSaisit = SUR_DEMANDE.includes(collection) && estSuper(user)
+    && !(cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG'])));
+  if (collection === 'bts' ? estSuper(user) : !superSaisit && peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) {
     // demande de suppression refusée : elle est retirée, le motif reste sur la validation
     if (next.demandeSuppression && next.validationDG?.etat === 'À reprendre') { const { demandeSuppression, ...reste } = next; void demandeSuppression; return reste; }
     return next;

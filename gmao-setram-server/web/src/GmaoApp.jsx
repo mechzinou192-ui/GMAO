@@ -24,7 +24,7 @@ import {AdminPage} from "./pages/Administration.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import {ValidationDG} from "./pages/ValidationDG.jsx";
 import {api} from "./api.js";
-import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,peutSaisirPenalites,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
+import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,peutSaisirPenalites,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,sansValidation,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
 import {cheminDI,noeudsSelectionnables,champsNoeud,nomComposeNoeud} from "./lib/arbre.js";
 import {enfantsDe,trouverNoeud,appliquerSurEquipement,cleNiveauProfondeur,libelleProfondeur} from "../../server/src/arbre-core.js";
 import {RapportsPage} from "./pages/Rapports.jsx";
@@ -448,7 +448,7 @@ export function GmaoApp({session,onLogout}){
  }
 
  function demanderSuppressionCompteur(code){
-  if(peutValider(session)){ supprimer.compteur(code); return; }
+  if(peutValider(session)||sansValidation(compteursEq.find(x=>x.code===code))){ supprimer.compteur(code); return; }
   setCompteursEq(l=>l.map(x=>x.code===code?{...x,demandeSuppression:{par:user,parId:session.id,le:new Date().toISOString()}}:x));
   setNotice("Demande de suppression de "+code+" envoyée à l'expert DG."); setTimeout(()=>setNotice(null),9000);
  }
@@ -1174,7 +1174,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
     </div>;})()}
     <PlanForm periodesEnPlus={planning.map(p=>p.periode)} mode={planModal.mode} item={planModal.item} compteurs={visCompteurs} systemsList={planModal.mode==="edit"?systemsList:systemesUnite} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} treeStruct={planModal.mode==="edit"?treeStruct:arbreUnite} unit={unit} niveaux={niveauxPlan} inter={interAll} pieces={piecesU} onSubmit={unSeul(savePlan)}/>
    {planModal.mode==="edit" && (()=>{const p=planning.find(x=>x.code===planModal.item.code)||planModal.item;
-     if(peutValider(session)) return <ZoneSuppression quoi={"le plan "+p.code} bloque={blocage.plan(p)} onSupprimer={()=>supprimer.plan(p.code)}/>;
+     if(peutValider(session)||sansValidation(p)) return <ZoneSuppression quoi={"le plan "+p.code} bloque={blocage.plan(p)} onSupprimer={()=>supprimer.plan(p.code)}/>;
      if(p.demandeSuppression) return <div className="mt-3 text-sm text-amber-400">Suppression demandée par {p.demandeSuppression.par} : en attente de l'expert DG.</div>;
      return <div className="mt-3 flex justify-end">{blocage.plan(p)?<span className="text-xs text-slate-500">Suppression impossible : {blocage.plan(p)}</span>
        :<Btn cls="bg-rose-700 hover:bg-rose-600 text-white text-xs" onClick={()=>demanderJustif(p,{action:"Demande de suppression",titre:"Demander la suppression — "+p.code,changement:({motif,le})=>({demandeSuppression:{le,motif:motif.trim(),par:user,parId:session.id}})})}>Demander la suppression</Btn>}</div>;})()}

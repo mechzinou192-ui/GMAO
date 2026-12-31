@@ -16,7 +16,7 @@ import {I} from "../ui/icones.jsx";
 import {CompteursPage,statutBadge} from "./Compteurs.jsx";
 import {noeudsSelectionnables,nomComposeNoeud} from "../lib/arbre.js";
 import SelecteurNoeud from "../ui/SelecteurNoeud.jsx";
-import {CLES_NIVEAUX_DI,niveauDI} from "../../../server/src/profils-core.js";
+import {CLES_NIVEAUX_DI,niveauDI,sansValidation} from "../../../server/src/profils-core.js";
 
 export function Planning(props){
  const [vue,setVue]=useState("plans");
@@ -79,7 +79,7 @@ export function PlanningPlans({planning,compteurs,bts,systemsList,unit,onAdd,onE
     <thead><Entetes f={fc} actions/></thead>
     <tbody>{fc.lignes.length===0 && <tr><td colSpan="10" className="text-xs text-slate-500 py-3 text-center">Aucun plan préventif pour cette unité.</td></tr>}
     {fc.lignes.map(({p,bt,etat})=><tr key={p.code} onClick={()=>onEdit(p)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
-     <td className="py-1.5 text-sky-400">{p.code}{p.validationDG && p.validationDG.etat!=="Validé" && <span className="ml-1 align-middle"><Badge t={p.validationDG.etat}/></span>}{p.fmp && <div className="text-[11px] text-slate-500 font-normal" title={p.fmp.titre}>{p.fmp.ref||p.fmp.fichier}</div>}</td><td className="text-xs">{p.sys}</td>
+     <td className="py-1.5 text-sky-400">{p.code}{p.validationDG && !sansValidation(p) && p.validationDG.etat!=="Validé" && <span className="ml-1 align-middle"><Badge t={p.validationDG.etat}/></span>}{p.fmp && <div className="text-[11px] text-slate-500 font-normal" title={p.fmp.titre}>{p.fmp.ref||p.fmp.fichier}</div>}</td><td className="text-xs">{p.sys}</td>
      <td>{p.eq}<br/><span className="text-xs text-slate-400">{p.nom}</span></td>
      <td className="text-xs text-slate-400">{isCompteurPlan(p)?<span>Compteur<div className="text-slate-500">tous les {fmtNb(p.pas)} {(compteurs.find(c=>c.code===p.compteur)||{}).unite||""}</div></span>:p.periode}{isPeriodePlan(p) && <div className="text-slate-500">du {p.debut.split("-").reverse().join("/")} au {p.fin.split("-").reverse().join("/")}</div>}</td><td className="text-xs text-slate-400">{p.date}{p.exc && <div className="text-amber-400" title={p.motifExc}>Exceptionnel</div>}{p.dernier && <div className="text-slate-500">Dernier : {p.dernier}</div>}</td>
      <td className="text-xs text-slate-400">{p.taches.length}</td><td className="text-xs text-sky-400">{(p.assignes||[]).join(", ")||"—"}</td>
