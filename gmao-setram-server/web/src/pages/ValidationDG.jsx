@@ -55,7 +55,7 @@ function Groupe({titre,liste,vide,onOuvrir,onValider,onReprendre}){
  </Card>);
 }
 
-export function ValidationDG({user,bts,equipements,compteurs=[],onSaveCompteur,onSupprimerPlan,onSupprimerCompteur,planning,treeStruct,uniteDe,systemeDe,onSaveOT,onSaveEquip,onSavePlan,onSaveSous,onOuvrirOT,onOuvrirEquip,
+export function ValidationDG({user,bts,equipements,onSupprimerPlan,planning,treeStruct,uniteDe,systemeDe,onSaveOT,onSaveEquip,onSavePlan,onSaveSous,onOuvrirOT,onOuvrirEquip,
   valideOT=true,valideRef=true,demandesProps=null}){
  const enAttente=(v)=>v&&(v.etat==="À valider"||v.etat==="À reprendre");
  const ots=bts.filter(b=>b.etat==="Clôturé"&&enAttente(b.validationDG))   // un OT « à reprendre » revient « À clôturer » : il réapparaît à sa nouvelle clôture
@@ -76,10 +76,14 @@ export function ValidationDG({user,bts,equipements,compteurs=[],onSaveCompteur,o
  const changements=(p)=>{
   return recents(p).map(h=>h.action+" par "+h.par+" : "+h.motif+((h.detail||[]).length?" ("+h.detail.join(" ; ")+")":""));};
  const demande=(x)=>x.demandeSuppression?["SUPPRESSION DEMANDÉE par "+x.demandeSuppression.par+(x.demandeSuppression.motif?" : "+x.demandeSuppression.motif:"")]:[];
- const cpts=compteurs.filter(c=>!sansValidation(c)&&aVoir(c,true)).map(c=>({code:c.code,v:c.validationDG,unite:c.unit,systeme:c.sys,date:String(c.validationDG?.depuis||"").slice(0,10),
-  titre:c.eq+" — "+(c.nom||""),detail:[...demande(c),c.grandeur+" ("+c.unite+")",...(c.releves||[]).filter(r=>r.reset).map(r=>"Compteur remplacé le "+r.date+" (ancien : "+r.ancienne+", nouveau : "+r.valeur+")")].join(" · "),obj:c}));
+ // un plan figure dans un seul groupe : le changement le plus lourd l'emporte (le détail les liste tous)
+ const typeDe=(p)=>{const a=recents(p).map(h=>h.action);
+  if(p.demandeSuppression) return "suppression";
+  if(p.validationDG?.ajout||!p.validationDG) return "ajout";
+  if(p.suspendu||a.some(x=>x.startsWith("Désactivation")||x==="Réactivation")) return "desactivation";
+  return a.includes("Suppression de tâche")?"tache":"modification";};
  const plans=planning.filter(p=>!sansValidation(p)&&aVoir(p,p.declenchement==="Compteur")).map(p=>({code:p.code,v:p.validationDG,unite:p.unit,systeme:p.sys,date:String(p.validationDG?.depuis||"").slice(0,10),rapports:recents(p).filter(h=>h.fichier).map(h=>h.fichier),
-  titre:p.eq+" — "+(p.nom||""),detail:[...demande(p),...changements(p),p.declenchement==="Compteur"?"Tous les "+p.pas+" (compteur "+p.compteur+"), alerte "+p.seuil+" %, dernier passage "+p.valeurDernier:p.periode,p.suspendu?"DÉSACTIVÉ":"",(p.taches||[]).length+" tâche(s)",p.fmp?"FMP "+(p.fmp.ref||p.fmp.fichier||""):""].filter(Boolean).join(" · "),obj:p}));
+  titre:p.eq+" — "+(p.nom||""),type:typeDe(p),detail:[...demande(p),...changements(p),p.declenchement==="Compteur"?"Tous les "+p.pas+" (compteur "+p.compteur+"), alerte "+p.seuil+" %, dernier passage "+p.valeurDernier:p.periode,p.suspendu?"DÉSACTIVÉ":"",(p.taches||[]).length+" tâche(s)",p.fmp?"FMP "+(p.fmp.ref||p.fmp.fichier||""):""].filter(Boolean).join(" · "),obj:p}));
  const v=(etat,motif)=>({etat,par:user,le:maintenant(),...(motif?{motif}:{})});
  // export Excel : une feuille par liste visible sur la page (selon le profil)
  const feuille=(nom,titre,liste)=>({nom,titre,
@@ -90,10 +94,10 @@ export function ValidationDG({user,bts,equipements,compteurs=[],onSaveCompteur,o
   ...(demandesProps?[{nom:"Demandes d'expertise",titre:"Demandes d'expertise et d'assistance",
    colonnes:[{h:"Code"},{h:"Type"},{h:"Urgence"},{h:"Unité"},{h:"Système"},{h:"Équipement"},{h:"OT lié"},{h:"Objet",max:50},{h:"Description du problème",max:80},{h:"Demandeur"},{h:"Date",t:"datetime"},{h:"État"},{h:"Réponse de la DG",max:80},{h:"Répondu par"},{h:"Date réponse",t:"datetime"},{h:"Documents joints",max:60}],
    lignes:demandesProps.demandes.map(d=>[d.code,d.type,d.urgence,d.unit,d.system,d.eq,d.ot,d.objet,d.probleme,d.demandeur,d.le,d.etat,d.reponse,d.reponduPar,d.reponduLe,(d.fichiers||[]).map(x=>x.nom).join("\n")])}]:[]),
-  ...(valideRef?[feuille("Arborescence","Arborescence à valider",arbo),feuille("Plans préventifs","Plans préventifs à valider",plans),feuille("Compteurs","Compteurs à valider",cpts)]:[])]});
+  ...(valideRef?[feuille("Arborescence","Arborescence à valider",arbo),feuille("Plans préventifs","Plans préventifs à valider",plans)]:[])]});
  return (<div className="space-y-5" data-testid="validation-dg-page">
   {(valideOT||valideRef||demandesProps)&&<div className="flex justify-end"><ExportBtn onClick={exporter}/></div>}
-  {(valideOT||valideRef)&&<KPI items={[...(valideOT?[["OT clôturés à valider",ots.length,"text-amber-400"]]:[]),...(valideRef?[["Arborescence",arbo.length,"text-amber-400"],["Plans préventifs",plans.length,"text-amber-400"],["Compteurs",cpts.length,"text-amber-400"]]:[])]}/>}
+  {(valideOT||valideRef)&&<KPI items={[...(valideOT?[["OT clôturés à valider",ots.length,"text-amber-400"]]:[]),...(valideRef?[["Arborescence",arbo.length,"text-amber-400"],["Plans préventifs",plans.length,"text-amber-400"]]:[])]}/>}
   {valideOT&&<div className="text-xs text-slate-400">Validation des OT clôturés par le responsable maintenance, sur votre périmètre (unités et systèmes). « À reprendre » renvoie l'OT « À clôturer » avec votre motif ; le chargé du système est prévenu.</div>}
   {valideRef&&<div className="text-xs text-slate-400">Référentiels de vos systèmes, toutes unités. « À reprendre » renvoie l'élément à l'unité avec votre motif ; le chargé et le responsable du système sont prévenus. Toute modification faite ensuite par l'unité le remet « À valider ».</div>}
   {valideOT&&<Groupe titre="OT clôturés" liste={ots} vide="Aucun OT clôturé en attente de validation." onOuvrir={(e)=>onOuvrirOT(e.code)}
@@ -103,10 +107,11 @@ export function ValidationDG({user,bts,equipements,compteurs=[],onSaveCompteur,o
    onOuvrir={(e)=>e.kind==="equipement"?onOuvrirEquip(e.obj):null}
    onValider={(e)=>e.kind==="equipement"?onSaveEquip({...e.obj,validationDG:v("Validé")}):onSaveSous(e.obj.sys,{...e.obj.s,validationDG:v("Validé")})}
    onReprendre={(e,m)=>e.kind==="equipement"?onSaveEquip({...e.obj,validationDG:v("À reprendre",m)}):onSaveSous(e.obj.sys,{...e.obj.s,validationDG:v("À reprendre",m)})}/>
-  <Groupe titre="Plans préventifs" liste={plans} vide="Aucun plan préventif en attente."
-   onValider={(e)=>e.obj.demandeSuppression?onSupprimerPlan(e.obj.code):onSavePlan({...e.obj,validationDG:v("Validé")})} onReprendre={(e,m)=>onSavePlan({...e.obj,validationDG:v("À reprendre",m)})}/>
-  <Groupe titre="Compteurs (km, heures)" liste={cpts} vide="Aucun compteur en attente."
-   onValider={(e)=>e.obj.demandeSuppression?onSupprimerCompteur(e.obj.code):onSaveCompteur({...e.obj,validationDG:v("Validé")})} onReprendre={(e,m)=>onSaveCompteur({...e.obj,validationDG:v("À reprendre",m)})}/>
+  <h2 className="font-semibold text-slate-100">Plans préventifs <span className="text-slate-500 font-normal">({plans.length})</span></h2>
+  {[["desactivation","Désactivation / réactivation de plan"],["tache","Suppression de tâche"],["modification","Modification de plan"],["ajout","Ajout de plan"],["suppression","Suppression de plan"]].map(([type,titre])=>
+   <Groupe key={type} titre={titre} liste={plans.filter(p=>p.type===type)} vide="Rien en attente."
+    onValider={(e)=>e.obj.demandeSuppression?onSupprimerPlan(e.obj.code):onSavePlan({...e.obj,validationDG:v("Validé")})}
+    onReprendre={(e,m)=>onSavePlan({...e.obj,validationDG:{...v("À reprendre",m),...(e.v?.ajout?{ajout:true}:{})}})}/>)}
 </>}
  </div>);
 }

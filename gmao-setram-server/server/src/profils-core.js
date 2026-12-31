@@ -226,14 +226,12 @@ export const VALIDABLES = {
   equipements: [],
   planning: ['dernier', 'date', 'valeurDernier', 'termine', 'manquees', 'justifs'],
   arborescence: [],
-  compteurs_eq: ['releves'],   // les relevés courants ne se valident pas (un remplacement de compteur, si)
 };
 // suppression soumise à validation : l'unité la demande, le validateur l'exécute
-const SUR_DEMANDE = ['planning', 'compteurs_eq'];
-// plans et compteurs de ces systèmes : aucune validation (ni à la suppression)
+const SUR_DEMANDE = ['planning'];
+// plans de ces systèmes : aucune validation (ni à la suppression)
 export const SYSTEMES_SANS_VALIDATION = ['ED', 'MR'];
 export const sansValidation = (d) => SYSTEMES_SANS_VALIDATION.includes(d?.sys);
-const remplacements = (d) => (d?.releves || []).filter((r) => r.reset).length;
 const sans = (o, cles) => { const c = { ...(o || {}) }; for (const k of cles) delete c[k]; return c; };
 const pick = (o, cles) => Object.fromEntries(cles.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 const egal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -459,7 +457,7 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   if (SUR_DEMANDE.includes(collection) && sansValidation(next)) {
     const { validationDG, demandeSuppression, ...reste } = next; void validationDG; void demandeSuppression; return reste;
   }
-  // plans et compteurs : les saisies du super administrateur se valident aussi ; seule sa décision de validation est reprise telle quelle
+  // plans : les saisies du super administrateur se valident aussi ; seule sa décision de validation est reprise telle quelle
   const superSaisit = SUR_DEMANDE.includes(collection) && estSuper(user)
     && !(cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG'])));
   if (collection === 'bts' ? estSuper(user) : !superSaisit && peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) {
@@ -469,7 +467,9 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   }
   // « depuis » reste la date du premier changement non validé : l'expert voit tout ce qui s'est passé depuis
   const depuis = (cur?.validationDG?.etat === 'À valider' && cur.validationDG.depuis) || maintenant;
-  const aValider = { etat: 'À valider', depuis, par: user?.id || '' };
+  // « ajout » : plan créé et pas encore validé (l'expert le classe à part des modifications)
+  const ajout = collection === 'planning' && (!cur || (cur.validationDG?.ajout && cur.validationDG.etat !== 'Validé'));
+  const aValider = { etat: 'À valider', depuis, par: user?.id || '', ...(ajout ? { ajout: true } : {}) };
   const garder = (d) => { const { validationDG, ...reste } = d; void validationDG; return cur && cur.validationDG !== undefined ? { ...reste, validationDG: cur.validationDG } : reste; };
   if (collection === 'bts') {
     // responsable maintenance : sa validation (ou sa demande de reprise) est horodatée et signée par le serveur
@@ -479,8 +479,7 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   }
   if (collection === 'arborescence' && next.header) return garder(next);
   const change = !cur || !memes(sans(cur, [...ignores, 'validationDG']), sans(next, [...ignores, 'validationDG']));
-  const remplace = collection === 'compteurs_eq' && cur && remplacements(next) !== remplacements(cur);
-  return change || remplace ? { ...next, validationDG: aValider } : garder(next);
+  return change ? { ...next, validationDG: aValider } : garder(next);
 }
 
 // Contrôle de la forme des droits selon le profil : volets limités au profil, « tous systèmes » pour l'administrateur UO

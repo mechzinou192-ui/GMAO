@@ -6,14 +6,12 @@ const charge = { id: 'c', role: 'Chargé système' };
 const expert = { id: 'e', role: 'Expert DG' };
 const plan = { code: 'PM1', pas: 15000, taches: ['a'], validationDG: { etat: 'Validé' } };
 const demande = { ...plan, demandeSuppression: { par: 'x', parId: 'c' } };
-const cpt = { code: 'R1-KM', releves: [{ date: '2026-01-01', valeur: 10 }], validationDG: { etat: 'Validé' } };
 
 test('suppression : refusée à l’unité, exécutée par l’expert sur demande seulement', () => {
   assert.match(controleProfil(charge, 'planning', plan, null), /soumise à validation/);
   assert.match(controleProfil(charge, 'planning', demande, null), /soumise à validation/);
   assert.ok(controleProfil(expert, 'planning', plan, null));
   assert.equal(controleProfil(expert, 'planning', demande, null), null);
-  assert.equal(controleProfil(expert, 'compteurs_eq', { ...cpt, demandeSuppression: {} }, null), null);
 });
 
 test('refus d’une demande : elle est retirée, le motif reste', () => {
@@ -28,12 +26,12 @@ test('plan : désactivation, tâche supprimée, pas modifié → À valider', ()
   }
 });
 
-test('compteur : création et remplacement à valider, relevé courant non', () => {
-  assert.equal(ajusterValidation(charge, 'compteurs_eq', null, { code: 'N', releves: [] }).validationDG.etat, 'À valider');
-  const releve = { ...cpt, releves: [...cpt.releves, { date: '2026-02-01', valeur: 20 }] };
-  assert.equal(ajusterValidation(charge, 'compteurs_eq', cpt, releve).validationDG.etat, 'Validé');
-  const reset = { ...cpt, releves: [...cpt.releves, { date: '2026-02-01', valeur: 0, reset: true }] };
-  assert.equal(ajusterValidation(charge, 'compteurs_eq', cpt, reset).validationDG.etat, 'À valider');
+test('ajout de plan : marqué comme tel tant qu’il n’est pas validé ; compteurs sans validation', () => {
+  const cree = ajusterValidation(charge, 'planning', null, { code: 'N' });
+  assert.equal(cree.validationDG.ajout, true);
+  assert.equal(ajusterValidation(charge, 'planning', cree, { ...cree, pas: 2 }).validationDG.ajout, true);
+  assert.equal(ajusterValidation(charge, 'planning', plan, { ...plan, pas: 2 }).validationDG.ajout, undefined);
+  assert.equal(ajusterValidation(charge, 'compteurs_eq', null, { code: 'C' }).validationDG, undefined);
 });
 
 test('systèmes ED et MR : ni validation ni demande de suppression', () => {

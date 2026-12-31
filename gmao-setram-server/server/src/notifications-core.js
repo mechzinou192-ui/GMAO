@@ -45,9 +45,9 @@ export function evenements(collection, cur, next, auteur) {
     else if (cur && cur.etat !== next.etat && ['En cours', 'Traitée'].includes(next.etat)) {
       out.push({ type: 'demande_' + (next.etat === 'Traitée' ? 'traitee' : 'en_cours'), cibles: CHARGES, texte: `${lib} ${next.etat === 'Traitée' ? 'traitée' : 'prise en charge'} par ${qui} (Expert DG)` });
     }
-  } else if (['equipements', 'planning', 'arborescence', 'compteurs_eq'].includes(collection)) {
+  } else if (['equipements', 'planning', 'arborescence'].includes(collection)) {
     if (next.validationDG?.etat === 'À reprendre' && cur?.validationDG?.etat !== 'À reprendre') {
-      const lib = { equipements: 'Équipement', planning: 'Plan préventif', arborescence: 'Sous-système', compteurs_eq: 'Compteur' }[collection];
+      const lib = { equipements: 'Équipement', planning: 'Plan préventif', arborescence: 'Sous-système' }[collection];
       out.push({ type: 'referentiel_a_reprendre', cibles: CHARGES, texte: `${lib} ${next.code || next.system || ''} à reprendre (Expert DG ${qui}) : ${next.validationDG.motif || ''}`.trim() });
     }
   }

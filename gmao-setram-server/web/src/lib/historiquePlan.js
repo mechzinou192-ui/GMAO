@@ -23,7 +23,7 @@ export function ajouterHistorique(plan, { action, motif, par, detail = [], fichi
 
 // rapport obligatoire selon l'action : valeurs de départ, que le super administrateur peut changer
 export const RAPPORTS_CODE = 'RAPPORTS_PLAN';
-export const RAPPORT_DEFAUT = { 'Désactivation': false, 'Réactivation': true, 'Suppression de tâche': true, Modification: false };
+export const RAPPORT_DEFAUT = { 'Désactivation': false, 'Désactivation définitive': true, 'Réactivation': true, 'Suppression de tâche': true, Modification: false };
 
 // rapport joint après coup à une ligne de l'historique (jamais en remplacement d'un rapport existant)
 export const joindreAHistorique = (plan, le, fichier, par, quand = new Date().toISOString()) => (plan.historique || []).map((h) => (
