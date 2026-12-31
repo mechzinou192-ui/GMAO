@@ -96,7 +96,7 @@ export function GmaoApp({session,onLogout}){
    if(i===3){ if(voir(3)){setPrevSub(sub||(tabOk(3)?"plan":"ot"));setTabRaw(3);} return; }
    if(voir(i))setTabRaw(i);
   };
-  const sousOnglet=prevSub==="suivi"?"suivi":tabOk(2)&&tabOk(3)?prevSub:(tabOk(3)?"plan":"ot");
+  const sousOnglet=prevSub==="suivi"||prevSub==="histo"?prevSub:tabOk(2)&&tabOk(3)?prevSub:(tabOk(3)?"plan":"ot");
  // ouvre un OT dans le module qui le contient (OT préventifs : Gestion des OT ; correctifs : maintenance corrective)
  const ouvrirOT=(code)=>{const b=bts.find(x=>x.code===code); setTab(b&&estOTPreventif(b)?2:1); setBtDetail(code);};
  const mobile=()=>typeof window!=="undefined"&&window.innerWidth<768;
@@ -876,7 +876,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
   <div className="flex-1 min-w-0 flex flex-col">
   <div className="gm-strip">
    {tab!==ACCUEIL&&<button className="gm-strip-tab" onClick={()=>allerA(ACCUEIL)}>{I.home}<span className="hidden sm:inline">Accueil</span></button>}
-   <div className="gm-strip-tab is-active">{tabs[tab].ic}<h1 className="gm-title truncate">{tab===3?(sousOnglet==="suivi"?"Suivi des OT préventifs":sousOnglet==="ot"?"OT préventifs":"Planning Préventif"):tabs[tab].n}</h1></div>
+   <div className="gm-strip-tab is-active">{tabs[tab].ic}<h1 className="gm-title truncate">{tab===3?(sousOnglet==="histo"?"Suivi des changements":sousOnglet==="suivi"?"Suivi des OT préventifs":sousOnglet==="ot"?"OT préventifs":"Planning Préventif"):tabs[tab].n}</h1></div>
    <div className="gm-strip-unit">Unité <b>{unit}</b></div>
   </div>
   <main className="gm-main flex-1 min-w-0 p-3 md:p-5">
@@ -957,9 +957,10 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
     {tabOk(3) && <button role="tab" aria-selected={sousOnglet==="plan"} onClick={()=>setPrevSub("plan")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="plan"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Planning Préventif</button>}
     {tabOk(2) && <button role="tab" aria-selected={sousOnglet==="ot"} onClick={()=>setPrevSub("ot")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="ot"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>OT préventifs</button>}
     {voitSuivi && <button role="tab" aria-selected={sousOnglet==="suivi"} onClick={()=>setPrevSub("suivi")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="suivi"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Suivi des OT</button>}
+    {voitSuivi && <button role="tab" aria-selected={sousOnglet==="histo"} onClick={()=>setPrevSub("histo")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="histo"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Suivi des changements</button>}
    </div>}
    {tab===3 && sousOnglet==="suivi" && <SuiviOT nature="preventif" unit={unit} planning={visPlanning.filter(p=>p.unit===unit)} bts={btsUnite} pieces={piecesU} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} onValider={validerJustif} peutValider={peutValiderOT(session)} user={user} autoValidation={!!sa} peutJustifier={peutJustif}/>}
-   {tab===3 && sousOnglet==="suivi" && <HistoriquePlan onJoindre={joindreRapport} regles={reglesRapport} onRegles={sa?saveReglesRapport:undefined} planning={visPlanning.filter(p=>p.unit===unit)}/>}
+   {tab===3 && sousOnglet==="histo" && <HistoriquePlan volets onJoindre={joindreRapport} regles={reglesRapport} onRegles={sa?saveReglesRapport:undefined} planning={visPlanning.filter(p=>p.unit===unit)}/>}
    {tab===3 && sousOnglet==="ot" && <BTPage bts={visBts.filter(estOTPreventif)} pieces={piecesU} titre="Ordres de travail préventifs" sousTitre="Générés depuis les plans préventifs ou créés par la Maintenance — cliquez sur une ligne pour saisir le compte-rendu puis clôturer" onNouveauBT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
    {tab===3 && sousOnglet==="plan" && <Planning planning={visPlanning} compteurs={visCompteurs} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} user={user} onSaveCompteur={saveCompteur} blocageCompteur={blocage.compteur} onSupprimerCompteur={supprimer.compteur} bts={visBts} systemsList={visSystems} unit={unit} onAdd={()=>setPlanModal({mode:"add"})} onEdit={(pl)=>setPlanModal({mode:"edit",item:pl})} onDeclencher={unSeul(declencherPlan)} onDeclencherLot={unSeul(declencherLot)} onOpenBT={(c)=>setBtDetail(c)}/>}
    {tab===4 && <Magasin unit={unit} pieces={piecesU} decharges={dechargesU} onNewAchat={(code)=>setAchatModal({prefill:code})} onNewDecharge={(code)=>setDechargeModal({prefill:code})} dss={dssU} bsList={bsU} brs={brsU} onNewDS={()=>setDsModal({})} onNewBR={()=>setBrModal(true)} onTraiterBS={traiterBS} onRetirerLigneDS={retirerLigneDS} onStatutDS={sa?(c,e,m)=>setDss(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onStatutBS={sa?(c,e,m)=>setBsList(l=>l.map(x=>x.code===c?avecStatut(x,e,user,m):x)):undefined} onGenererBS={unSeul(genererBS)} onAnnulerDS={(code)=>setMotifModal({ds:code})} onOpenPiece={setPieceModal} onAddPiece={(categorie)=>setPieceForm({mode:"add",categorie})} onEditPiece={(piece)=>setPieceForm({mode:"edit",piece})}/>}
