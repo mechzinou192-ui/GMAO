@@ -23,6 +23,14 @@ import {DureeMin} from "../ui/DureeMin.jsx";
 import {fmtDureeCourt,fmtDuree} from "../lib/duree.js";
 
 /* Export Excel des OT : toutes les rubriques ; une case sans objet ou non renseignée affiche « / » sur fond gris */
+// DI liées à un OT : la DI d'origine (correctif) et les DI créées depuis ses tâches Non OK (préventif)
+export const disLiees=(b)=>[...new Set([b.di,...(b.taches||[]).map(t=>t.di)].filter(Boolean))];
+// code de DI cliquable (sans ouvrir l'OT de la ligne)
+function LienDI({code,onOpenDI}){
+ if(!onOpenDI) return <span>{code}</span>;
+ return <button type="button" className="text-sky-400 underline whitespace-nowrap" onClick={(e)=>{e.stopPropagation();onOpenDI(code);}}>{code}</button>;
+}
+const LiensDI=({bt,onOpenDI})=>{const l=disLiees(bt); return l.length?<span className="inline-flex flex-wrap gap-x-2">{l.map(c=><LienDI key={c} code={c} onOpenDI={onOpenDI}/>)}</span>:"—";};
 export function classeurOT(liste,pieces,titre){
  const txt=(v)=>(v&&v!=="-")?v:"";
  const signe=(x)=>x?.par?signatureTxt(x):"";
@@ -32,7 +40,7 @@ export function classeurOT(liste,pieces,titre){
  const lignes=liste.map(b=>{
   const prev=b.type==="Préventive"||!!b.plan;
   const cr=(v)=>prev?"":v;   // compte-rendu et disponibilité : OT correctif seulement
-  return [b.code,b.di||"",b.plan||"",b.echeance||"",b.eq,b.nom,b.type,b.etat,cr(dispoEqLib(b.dispoEq)),cr(b.dispoEq==="indispo_avant"?(b.finIntervention||""):""),
+  return [b.code,disLiees(b).join(", "),b.plan||"",b.echeance||"",b.eq,b.nom,b.type,b.etat,cr(dispoEqLib(b.dispoEq)),cr(b.dispoEq==="indispo_avant"?(b.finIntervention||""):""),
    b.assigne||"",(b.intervenants||[]).map(x=>x.nom).join("\n"),b.horaire||"Jour",b.consignation||"Non",b.numAttestation||"",b.numPermis||"",b.refDA||"",b.exc?(b.motifExc||"Oui"):"Non",txt(b.consigne),
    cr(txt(b.panne)),cr(txt(b.cause)),cr(b.familleCause||""),cr(txt(b.effet)),cr(b.detection||""),cr(b.gravite||""),
    b.dateIntervention||"",b.heureIntervention||"",duree(b.dureeIntervention),duree(b.tempsLogistique),avancement(b)===null?"":avancement(b),
@@ -46,15 +54,15 @@ export function classeurOT(liste,pieces,titre){
 }
 
 /* ===== Page 2 : Ordres de Travail (générés par la Maintenance, remplis puis clôturés par un autre intervenant) ===== */
-export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNouveauBT,onOpenBT}){
+export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNouveauBT,onOpenBT,onOpenDI}){
  const [filtre,setFiltre]=useState("Tous");
  const [cherche,setCherche]=useState("");
  const q=cherche.trim().toLowerCase();
  // la recherche s'applique aussi à l'export : un seul OT affiché = un seul OT exporté
- const liste=bts.filter(b=>(filtre==="Tous"||b.etat===filtre)&&(!q||[b.code,b.di,b.eq,b.nom,b.assigne].some(v=>String(v||"").toLowerCase().includes(q))));
+ const liste=bts.filter(b=>(filtre==="Tous"||b.etat===filtre)&&(!q||[b.code,...disLiees(b),b.eq,b.nom,b.assigne].some(v=>String(v||"").toLowerCase().includes(q))));
  // colonne « Date prévue » (échéance du plan) : affichée dès que la liste contient des OT préventifs
  const avecDate=bts.some(b=>b.plan&&b.echeance);
- const fc=useFiltres(liste,[{h:"Code OT",v:b=>b.code},{h:"DI liée",v:b=>b.di},{h:"Équipement",v:b=>b.eq},{h:"Type",v:b=>b.type},
+ const fc=useFiltres(liste,[{h:"Code OT",v:b=>b.code},{h:"DI liée",v:b=>disLiees(b)},{h:"Équipement",v:b=>b.eq},{h:"Type",v:b=>b.type},
   {h:"Assigné à",v:b=>b.assigne||(b.intervenants||[])[0]?.nom},{h:"Consigne / Panne",v:b=>b.consigne&&b.consigne!=="-"?b.consigne:(b.panne!=="-"?b.panne:"")},
   {h:"Avancement",v:b=>avancement(b)===null?"":avancement(b)+" %"},{h:"Coût total",v:b=>coutBT(b,pieces).total.toLocaleString()+" DA"},{h:"État",v:b=>b.etat},...(avecDate?[{h:"Date prévue",v:b=>frDate(b.echeance)}]:[])]);
  const exportBT=()=>exporterXlsx(classeurOT(fc.lignes,pieces,titre+(filtre!=="Tous"?" — "+filtre:"")));
@@ -79,7 +87,7 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
      <div className="flex items-start justify-between gap-2"><span className="text-sky-400 font-medium">{b.code}</span><Badge t={b.etat}/></div>
      <div className="text-sm mt-1">{b.eq}</div><div className="text-xs text-slate-400">{b.nom}</div>
      <div className="flex flex-wrap gap-1 mt-1">{b.horaire==="Nuit" && <span className="px-1.5 rounded bg-indigo-700 text-indigo-50 text-[10px]">🌙 Nuit</span>}{b.consignation==="Oui" && <span className="px-1.5 rounded bg-rose-600 text-rose-50 text-[10px]">Consignation</span>}</div>
-     <div className="text-xs text-slate-400 mt-1">{b.type} · {b.assigne||((b.intervenants||[])[0]?.nom)||"non assigné"}{b.di?" · "+b.di:""}</div>
+     <div className="text-xs text-slate-400 mt-1">{b.type} · {b.assigne||((b.intervenants||[])[0]?.nom)||"non assigné"}{disLiees(b).length>0&&<> · <LiensDI bt={b} onOpenDI={onOpenDI}/></>}</div>
      <div className="text-sm text-slate-300 mt-1 break-words">{b.consigne&&b.consigne!=="-"?b.consigne:(b.panne&&b.panne!=="-"?b.panne:"—")}</div>
      {avancement(b)!==null && <div className="mt-2"><ProgressBar pct={avancement(b)}/></div>}
      {b.echeance && <div className="text-xs text-slate-300 mt-1">Date prévue : {frDate(b.echeance)}</div>}
@@ -90,7 +98,7 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
    <div className="hidden md:block overflow-x-auto mt-2"><table className="w-full text-sm">
     <thead><Entetes f={fc}/></thead>
     <tbody>{fc.lignes.map(b=><tr key={b.code} onClick={()=>onOpenBT(b)} className="border-t border-slate-700 align-top cursor-pointer hover:bg-slate-700/40">
-     <td className="py-1.5 text-sky-400">{b.code}</td><td className="text-xs text-slate-400">{b.di||"—"}</td>
+     <td className="py-1.5 text-sky-400">{b.code}</td><td className="text-xs text-slate-400"><LiensDI bt={b} onOpenDI={onOpenDI}/></td>
      <td>{b.eq}<br/><span className="text-xs text-slate-400">{b.nom}</span>
       <div className="flex flex-wrap gap-1 mt-0.5">{b.horaire==="Nuit" && <span className="px-1.5 rounded bg-indigo-700 text-indigo-50 text-[10px]">🌙 Nuit</span>}{b.consignation==="Oui" && <span className="px-1.5 rounded bg-rose-600 text-rose-50 text-[10px]">Consignation</span>}</div></td>
      <td>{b.type}</td>
@@ -170,7 +178,7 @@ export function BandeauValidation({v}){
  </div>;
 }
 
-export function BTDetail({appareils,familles,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI}){
+export function BTDetail({appareils,familles,onFamilles,bt,dsOuvertes=[],dsDeLOT=[],compteur,pieces,inter,equipements,onSave,onCloturer,onTerminer,peutCloturer=true,onCreateDS,onStatut,etatDI,peutRegulariser=false,onRegulariser,dateEvtDI,onOpenDI}){
  const clos=bt.etat==="Clôturé";
  return (<div>
   <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mb-3">
@@ -178,7 +186,7 @@ export function BTDetail({appareils,familles,onFamilles,bt,dsOuvertes=[],dsDeLOT
    <button onClick={()=>imprimerHtml(btImprimableHtml(bt,{pieces,equipements}))} className="px-3 py-2 md:py-1.5 rounded-lg text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-100" data-testid="bt-imprimer">🖨 Imprimer / PDF</button>
    <Info l="Équipement">{bt.eq} — {bt.nom}</Info>
    <Info l="Type">{bt.type}</Info>
-   <Info l="DI liée">{bt.di||"—"}</Info>
+   <Info l="DI liée"><LiensDI bt={bt} onOpenDI={onOpenDI}/></Info>
    {bt.plan && <Info l="Plan préventif">{bt.plan}</Info>}
    {bt.fmp && <Info l="FMP"><LienFMP fmp={bt.fmp}/></Info>}
    {bt.piecesPrevues && bt.piecesPrevues.length>0 && <Info l="Pièces prévues (à demander par DS)">{bt.piecesPrevues.map(x=>{const p=pieces.find(q=>q.code===x.code);return (p?p.nom:x.code)+" × "+x.qte;}).join(", ")}</Info>}
