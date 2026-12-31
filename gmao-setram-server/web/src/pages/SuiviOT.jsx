@@ -1,4 +1,6 @@
 // Suivi des OT préventifs ou correctifs : période, système, sous-système ; justifications, rattrapés, causes, pièces.
+import {remplacements} from "../lib/remplacements.js";
+import {libConge} from "../lib/jours.js";
 import React,{useRef,useState} from "react";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {exporterXlsx} from "../excel.js";
@@ -47,9 +49,10 @@ function Justifier({ligne,onFermer,onEnregistrer,peut,libDate="prévu le"}){
  </Modal>);
 }
 
-export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipements=[],treeStruct={},onOpenBT,onJustifier,peutJustifier,onValider,peutValider,user,autoValidation}){
+export function SuiviOT({inter=[],tousBts,onRemplacer,nature,unit,planning=[],bts,dis=[],pieces=[],equipements=[],treeStruct={},onOpenBT,onJustifier,peutJustifier,onValider,peutValider,user,autoValidation}){
  const [zoom,setZoom]=useState("");
  const prev=nature==="preventif";
+ const [choix,setChoix]=useState({});
  const [vue,setVue]=useState("visites");
  const [mois,setMois]=useState(todayStr().slice(0,7));
  const [du,setDu]=useState(moisBornes(todayStr().slice(0,7))[0]);
@@ -124,7 +127,16 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
   {nom:"Besoin mensuel",titre:"Besoin préventif "+annee+" — "+unit,colonnes:[{h:"Code"},{h:"Article",max:40},{h:"Type"},...MOIS.map(m=>({h:m,t:"num"})),{h:"Total",t:"num"},{h:"Stock",t:"num"},{h:"À approvisionner",t:"num"}],lignes:(affichees.current.besoin||prevision.lignes).map(l=>[l.code,l.article,l.type,...l.mois,l.total,l.stock,l.manque])},
   {nom:"Écarts avec les plans",titre:"Écarts plan / consommation réelle",colonnes:[{h:"Plan"},{h:"Équipement"},{h:"Code article"},{h:"Article",max:40},{h:"Type"},{h:"Prévu par visite",t:"num"},{h:"Réel par visite",t:"num"},{h:"Visites observées",t:"num"},{h:"Écart",max:50}],lignes:(affichees.current.ecarts||prevision.ecarts).map(e=>[e.plan,e.eq,e.code,e.article,e.type,e.prevu,e.reel,e.visites,e.ecart])}]});
 
- const onglets=[["visites","Tous les OT"],["nonfaits",prev?"Non réalisés":"Retards"],["recuperes","Rattrapés"],...(prev?[["taches","Tâches non réalisées"]]:[]),["causes","Top causes"],...(prev?[["pieces","Prévision des pièces"]]:[])];
+ const absents=prev?remplacements({bts:bts.filter(x=>passe({...x,ot:x.code})),tous:tousBts||bts,inter,sysDe,aujourdhui:todayStr()}):[];
+ const choisiDe=(a)=>a.candidats.find(c=>c.nom===choix[a.cle])||a.candidats[0];
+ const propose=(a)=>a.candidats[0]?a.candidats[0].nom+" ("+a.candidats[0].charge+" OT à faire)":"Aucun disponible";
+ const COLS_ABSENTS=[{h:"N° OT",v:a=>a.ot,r:a=>btnOT(a.ot)},{h:"Prévu le",v:a=>d(a.echeance)},{h:"Équipement",v:a=>a.eq,r:a=><div>{a.eq}<div className="text-slate-400">{a.nom}</div></div>},
+  {h:"Intervenant en congé",v:a=>a.absent},{h:"Congé",v:a=>libConge(a.conge)},{h:"Remplaçant proposé",v:propose},
+  ...(onRemplacer?[{h:"Remplacer par",v:a=>choisiDe(a)?.nom||"",r:a=>a.candidats.length?<div className="flex gap-1 items-center">
+    <select aria-label={"Remplaçant de "+a.absent+" sur "+a.ot} value={choisiDe(a).nom} onChange={e=>setChoix({...choix,[a.cle]:e.target.value})} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+     {a.candidats.map(c=><option key={c.nom} value={c.nom}>{c.nom} — {c.charge} OT</option>)}</select>
+    <Btn cls="bg-emerald-600 hover:bg-emerald-500 text-white text-xs" onClick={()=>onRemplacer(a.ot,a.absent,choisiDe(a).nom)}>Remplacer</Btn></div>:"—"}]:[])];
+ const onglets=[...(prev?[["conges","Intervenants en congé ("+absents.length+")"]]:[]),["visites","Tous les OT"],["nonfaits",prev?"Non réalisés":"Retards"],["recuperes","Rattrapés"],...(prev?[["taches","Tâches non réalisées"]]:[]),["causes","Top causes"],...(prev?[["pieces","Prévision des pièces"]]:[])];
  return (<div className="space-y-4" data-testid={"suivi-"+nature}>
   <Card><div className="flex flex-wrap items-end gap-3">
    <label className="text-xs text-slate-400">Mois<input type="month" value={mois} onChange={e=>choisirMois(e.target.value)} className={champ}/></label>
@@ -145,6 +157,8 @@ export function SuiviOT({nature,unit,planning=[],bts,dis=[],pieces=[],equipement
   {anciens>0&&<div className="text-sm text-amber-400">⚠ {anciens} OT {prev?"non réalisé(s)":"en retard"} avant le {d(du)} : cliquez sur « Tout » pour les voir.</div>}
   {vue==="causes"&&<Table id="equip" titre="Top équipements en retard" colonnes={[{h:"Équipement",v:x=>x.eq},{h:"Nombre",v:x=>x.n}]} lignes={equips} cle={x=>x.eq} garder={affichees}/>}
    <SubTabs value={vue} onChange={setVue} items={onglets}/>
+  {vue==="conges"&&<><div className="text-xs text-slate-400">Tous les OT préventifs non clôturés dont un intervenant est en congé (la période choisie en haut ne s'applique pas). Cliquez sur le N° OT pour ouvrir l'OT.</div>
+   <Table key="conges" id="conges" titre="Intervenants en congé à remplacer" colonnes={COLS_ABSENTS} lignes={absents} cle={a=>a.cle} garder={affichees}/></>}
   {vue==="visites"&&table("visites",prev?"OT prévus dans la période":"OT créés dans la période",v.prevues)}
   {vue==="nonfaits"&&<>{table("piece","En attente de pièce — justifiés par l'administrateur UO",v.piece)}{table("autre","Autres causes — justifiés par le chargé",v.autre)}</>}
   {vue==="recuperes"&&<>{table("recuperes","Réalisés en retard, rattrapés dans la période",v.recuperes)}{table("hors","Réalisés en retard, rattrapés hors période",v.rattrapesHors)}</>}

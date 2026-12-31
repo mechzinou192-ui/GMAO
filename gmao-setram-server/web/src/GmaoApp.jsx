@@ -49,6 +49,7 @@ import {Equipe,InterForm,PrestaForm} from "./pages/Personnel.jsx";
 import {PlanForm,Planning} from "./pages/Preventif.jsx";
 import {AchatForm,ArticleForm,BRForm,DSForm,DechargeForm,Magasin} from "./pages/Stock.jsx";
 import {DS_CLOSES,DS_MODIFIABLES,motifBlocageCloture,construireLignes,etatSelonStock,lignesDS,lignesEnRupture,piecesRestantAdemander,retirerLigneDS as retirerLigneDS_} from "./lib/ds.js";
+import {remplacerDansOT} from "./lib/remplacements.js";
 import {REG,flushAll,refreshAll,useSynced} from "./sync.js";
 import {Btn,Card,Modal,MotifForm,ZoneSuppression,avecStatut} from "./ui/base.jsx";
 import FichesTechniques from "./FichesTechniques.jsx";
@@ -446,6 +447,11 @@ export function GmaoApp({session,onLogout}){
   }catch(e){
    window.dispatchEvent(new CustomEvent("gmao:error",{detail:"Le plan "+code+" est créé, mais son rapport n'a pas été joint ("+e.message+"). Joignez-le dans « Suivi des changements »."}));
   }
+ }
+ function remplacerIntervenant(code,ancien,nom){
+  const p=interAll.find(i=>i.nom===nom); if(!p) return;
+  setBts(l=>l.map(x=>x.code===code?remplacerDansOT(x,ancien,p):x));
+  setNotice(code+" : "+ancien+" remplacé par "+nom+"."); setTimeout(()=>setNotice(null),9000);
  }
  async function savePlan(f){
   if(f.mode==="edit"){
@@ -980,7 +986,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
     {voitSuivi && <button role="tab" aria-selected={sousOnglet==="suivi"} onClick={()=>setPrevSub("suivi")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="suivi"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Suivi des OT</button>}
     {voitSuivi && <button role="tab" aria-selected={sousOnglet==="histo"} onClick={()=>setPrevSub("histo")} className={"px-4 py-2 rounded-lg text-sm font-medium "+(sousOnglet==="histo"?"bg-sky-600 text-white":"bg-slate-800 text-slate-300 hover:bg-slate-700")}>Suivi des changements</button>}
    </div>}
-   {tab===3 && sousOnglet==="suivi" && <SuiviOT nature="preventif" unit={unit} planning={visPlanning.filter(p=>p.unit===unit)} bts={btsUnite} pieces={piecesU} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} onValider={validerJustif} peutValider={peutValiderOT(session)} user={user} autoValidation={!!sa} peutJustifier={peutJustif}/>}
+   {tab===3 && sousOnglet==="suivi" && <SuiviOT nature="preventif" inter={interAll.filter(rattacheUnite)} tousBts={bts} onRemplacer={capCreerOT?remplacerIntervenant:undefined} unit={unit} planning={visPlanning.filter(p=>p.unit===unit)} bts={btsUnite} pieces={piecesU} equipements={equipements} treeStruct={treeStruct} onOpenBT={(c)=>setBtDetail(c)} onJustifier={justifier} onValider={validerJustif} peutValider={peutValiderOT(session)} user={user} autoValidation={!!sa} peutJustifier={peutJustif}/>}
    {tab===3 && sousOnglet==="histo" && <HistoriquePlan volets onJoindre={joindreRapport} regles={reglesRapport} onRegles={sa?saveReglesRapport:undefined} planning={visPlanning.filter(p=>p.unit===unit)}/>}
    {tab===3 && sousOnglet==="ot" && <BTPage bts={visBts.filter(estOTPreventif)} pieces={piecesU} titre="Ordres de travail préventifs" sousTitre="Générés depuis les plans préventifs ou créés par la Maintenance — cliquez sur une ligne pour saisir le compte-rendu puis clôturer" onNouveauBT={capCreerOT?()=>setBtModal({di:null}):undefined} onOpenBT={(b)=>setBtDetail(b.code)}/>}
    {tab===3 && sousOnglet==="plan" && <Planning planning={visPlanning} compteurs={visCompteurs} equipements={equipements.filter(e=>e.unit===unit&&sysOk(e.system))} user={user} onSaveCompteur={saveCompteur} blocageCompteur={blocage.compteur} onSupprimerCompteur={supprimer.compteur} bts={visBts} systemsList={visSystems} unit={unit} onAdd={()=>setPlanModal({mode:"add"})} onEdit={(pl)=>setPlanModal({mode:"edit",item:pl})} onDeclencher={unSeul(declencherPlan)} onDeclencherLot={unSeul(declencherLot)} onOpenBT={(c)=>setBtDetail(c)}/>}
