@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { controleProfil, ajusterValidation } from '../src/profils-core.js';
+import { controleProfil, ajusterValidation, definirProfilsPersonnalises } from '../src/profils-core.js';
 
 const charge = { id: 'c', role: 'Chargé système' };
 const expert = { id: 'e', role: 'Expert DG' };
@@ -46,4 +46,17 @@ test('super administrateur : sa désactivation est à valider, sa décision est 
   assert.equal(ajusterValidation(sa, 'planning', plan, { ...plan, suspendu: { motif: 'm' } }).validationDG.etat, 'À valider');
   const attente = { ...plan, validationDG: { etat: 'À valider' } };
   assert.equal(ajusterValidation(sa, 'planning', attente, { ...attente, validationDG: { etat: 'Validé' } }).validationDG.etat, 'Validé');
+});
+
+test('droits réglables : la validation des plans se retire à un profil et se donne à un autre', () => {
+  definirProfilsPersonnalises([{ nom: 'Expert DG', validePlans: false }, { nom: 'Responsable système', validePlans: true }]);
+  const resp = { id: 'r', role: 'Responsable système' };
+  const attente = { ...plan, validationDG: { etat: 'À valider' } };
+  const ok = { ...attente, validationDG: { etat: 'Validé' } };
+  try {
+    assert.match(controleProfil(expert, 'planning', attente, ok), /pas le droit de valider/);
+    assert.equal(controleProfil(resp, 'planning', attente, ok), null);
+    assert.equal(ajusterValidation(resp, 'planning', attente, ok).validationDG.etat, 'Validé');
+    assert.equal(ajusterValidation(resp, 'planning', ok, { ...ok, pas: 1 }).validationDG.etat, 'À valider');
+  } finally { definirProfilsPersonnalises([]); }
 });

@@ -24,7 +24,7 @@ import {AdminPage} from "./pages/Administration.jsx";
 import Assistant from "./pages/Assistant.jsx";
 import {ValidationDG} from "./pages/ValidationDG.jsx";
 import {api} from "./api.js";
-import {peutCloturer,peutCreerOT,peutValider,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,peutSaisirPenalites,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,sansValidation,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
+import {peutCloturer,peutCreerOT,peutValiderOT,peutDemander,peutRepondreDemandes,accesValidation,nomProfil,enConsultation,roleRapports,peutSaisirPenalites,roleSdf,definirProfilsPersonnalises,catalogue,niveauxDIAutorises,niveauxPlanAutorises,sansValidation,peutValiderRef,profilDe,peutFaire,peutSupprimerRapports} from "../../server/src/profils-core.js";
 import {cheminDI,noeudsSelectionnables,champsNoeud,nomComposeNoeud} from "./lib/arbre.js";
 import {enfantsDe,trouverNoeud,appliquerSurEquipement,cleNiveauProfondeur,libelleProfondeur} from "../../server/src/arbre-core.js";
 import {RapportsPage} from "./pages/Rapports.jsx";
@@ -442,7 +442,7 @@ export function GmaoApp({session,onLogout}){
   else {
    const nums=await numeros("planning",{unit}); if(!nums) return;
    const code=nums[0];
-   setPlanning(l=>[...l,{...f.data,code,unit,dernier:""}]);
+   setPlanning(l=>[...l,{...f.data,code,unit,dernier:"",historique:ajouterHistorique({},{action:"Ajout",motif:"",par:user})}]);
   }
   setPlanModal(null);
  }
@@ -943,7 +943,7 @@ const marquerObsolescenceNoeud=(eqCode,noeudCode,o)=>setEquipements(l=>l.map(e=>
      onSaveOT={(o)=>setBts(l=>l.map(x=>x.code===o.code?o:x))} onSaveEquip={(o)=>setEquipements(l=>l.map(x=>x.code===o.code?o:x))}
      onSavePlan={(o)=>setPlanning(l=>l.map(x=>x.code===o.code?o:x))} onSaveSous={(sys,o)=>setTreeStruct(t=>({...t,[sys]:(t[sys]||[]).map(x=>x.code===o.code?o:x)}))}
      onOuvrirOT={ouvrirOT} onOuvrirEquip={setEquipDetail}
-     valideOT={peutValiderOT(session)} valideRef={peutValider(session)}
+     valideOT={peutValiderOT(session)} valideArbo={peutValiderRef(session,"equipements")} validePlans={peutValiderRef(session,"planning")}
      demandesProps={(sa||peutDemander(session)||peutRepondreDemandes(session))?{demandes,user,userId:session.id,demander:peutDemander(session),repondre:peutRepondreDemandes(session),
       unites:sa?UNITS:unitsOk.filter(u=>(session.droits[u]?.volets||[]).includes(2)),
       systemesDe:(u)=>{const g=sa?null:session.droits[u]; return systemsList.filter(([c])=>!g||g.systems.includes("*")||g.systems.includes(c));},

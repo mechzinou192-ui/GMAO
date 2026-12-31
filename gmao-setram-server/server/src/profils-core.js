@@ -118,7 +118,7 @@ export function normaliserActions(v) {
 // Opération demandée d'après les données avant / après (null = création / suppression)
 export const operation = (cur, next) => (!cur ? 'creer' : !next ? 'supprimer' : 'modifier');
 
-const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieSeule', 'valide', 'valideOT', 'demandes', 'lectureSeule', 'rapports', 'sdf', 'toutesUnites', 'tousSystemes', 'delegationComptes', 'delegable', 'libelle', 'niveauxDI', 'niveauxPlan', 'supprimerRapports', 'penalites'];
+const CLES = ['actions', 'volets', 'cloture', 'creerOT', 'diSeulement', 'saisieSeule', 'valide', 'valideOT', 'validePlans', 'valideArbo', 'demandes', 'lectureSeule', 'rapports', 'sdf', 'toutesUnites', 'tousSystemes', 'delegationComptes', 'delegable', 'libelle', 'niveauxDI', 'niveauxPlan', 'supprimerRapports', 'penalites'];
 export function normaliserProfil(d) {
   const o = {};
   for (const k of CLES) if (d && d[k] !== undefined) o[k] = d[k];
@@ -151,6 +151,8 @@ export function definirProfilsPersonnalises(liste) {
     if (d.penalites === true) reglage.penalites = true;
     // validation des OT et des justifications : le super administrateur la donne ou la retire (false) à tout profil de base
     if (typeof d.valideOT === 'boolean' && d.valideOT !== !!PROFILS[d.nom].valideOT) reglage.valideOT = d.valideOT;
+    // validation des plans / de l'arborescence : suit la validation DG sauf réglage contraire
+    for (const k of ['validePlans', 'valideArbo']) if (typeof d[k] === 'boolean' && d[k] !== (typeof d.valide === 'boolean' ? d.valide : !!PROFILS[d.nom].valide)) reglage[k] = d[k];
     // validation DG (référentiels et demandes) et rôle dans les rapports d'activité : même principe
     if (typeof d.valide === 'boolean' && d.valide !== !!PROFILS[d.nom].valide) {
       reglage.valide = d.valide;
@@ -179,13 +181,17 @@ const estSuper = (user) => !!(user && (user.super_admin || user.superAdmin));
 
 export const peutCloturer = (user) => !!(user && (estSuper(user) || !profilDe(user) || (profilDe(user).cloture && !profilDe(user).lectureSeule)));
 export const peutValider = (user) => !!(user && (estSuper(user) || profilDe(user)?.valide));
+// Droit de valider une collection : plans préventifs, arborescence (réglables séparément par le super administrateur)
+const droitRef = (def, collection) => !!(def && (def[collection === 'planning' ? 'validePlans' : 'valideArbo'] ?? def.valide));
+export const peutValiderRef = (user, collection) => !!(user && (estSuper(user) || droitRef(profilDe(user), collection)));
+const REFERENTIELS = ['planning', 'equipements', 'arborescence'];
 // Validation des OT clôturés : le responsable maintenance (responsable système, administrateur UO), et non plus l'expert DG
 export const peutValiderOT = (user) => !!(user && (estSuper(user) || profilDe(user)?.valideOT));
 // Demandes d'expertise / d'assistance : émises par le chargé et le responsable maintenance, traitées par l'expert DG
 export const peutDemander = (user) => !!(user && (estSuper(user) || (profilDe(user)?.demandes && !profilDe(user)?.lectureSeule)));
 export const peutRepondreDemandes = (user) => !!(user && (estSuper(user) || profilDe(user)?.valide));
 // Onglet « Validation » : validation des OT, des référentiels, ou demandes d'expertise
-export const accesValidation = (user) => peutValider(user) || peutValiderOT(user) || peutDemander(user);
+export const accesValidation = (user) => peutValider(user) || peutValiderRef(user, 'planning') || peutValiderRef(user, 'equipements') || peutValiderOT(user) || peutDemander(user);
 export const peutCreerOT = (user) => !!(user && (estSuper(user) || !profilDe(user) || (profilDe(user).creerOT !== false && !profilDe(user).lectureSeule && !profilDe(user).diSeulement)));
 export const enConsultation = (user) => !!profilDe(user)?.lectureSeule;
 // Le profil permet-il cette action (creer | modifier | supprimer) dans ce module ? (affichage des boutons)
@@ -252,9 +258,15 @@ export function controleProfil(user, collection, cur, next) {
   { const m = controleJustif(profilDe(user), collection, cur, next); if (m) return m; }
   if (SUR_DEMANDE.includes(collection) && cur && !next && !sansValidation(cur)) {
     const def = profilDe(user);
-    const approuve = def?.valide && cur.demandeSuppression && (!def.valideEnPlus || cur.demandeSuppression.parId !== user.id);
+    const approuve = droitRef(def, collection) && cur.demandeSuppression && ((def.valide && !def.valideEnPlus) || cur.demandeSuppression.parId !== user.id);
     if (approuve) return null;
     return 'Suppression soumise à validation : envoyez une demande de suppression à l\'expert DG.';
+  }
+  // décision de validation seule : selon le droit accordé au profil pour cette collection
+  if (REFERENTIELS.includes(collection) && cur && next && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG']))) {
+    const def = profilDe(user);
+    if (droitRef(def, collection)) return next.validationDG.etat === 'À reprendre' && !String(next.validationDG.motif || '').trim() ? 'Motif obligatoire pour « À reprendre ».' : null;
+    if (def?.valide) return 'Votre profil n\'a pas le droit de valider ces éléments (réglage du super administrateur).';
   }
   // validation DG ajoutée à un profil : écrire la seule validation d'un référentiel, et répondre aux demandes des autres
   const ajoute = profilDe(user);
@@ -453,14 +465,16 @@ export function ajusterValidation(user, collection, cur, next, maintenant = new 
   const ignores = VALIDABLES[collection];
   if (!ignores || !next) return next;
   // validation ajoutée à un profil : seule une décision de validation est reprise ; ses propres saisies restent « À valider »
-  const decide = profilDe(user)?.valideEnPlus && cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG']));
+  const decide = cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG']));
+  const def = profilDe(user);
+  const validateurSeul = def?.valide && !def.valideEnPlus;
   if (SUR_DEMANDE.includes(collection) && sansValidation(next)) {
     const { validationDG, demandeSuppression, ...reste } = next; void validationDG; void demandeSuppression; return reste;
   }
   // plans : les saisies du super administrateur se valident aussi ; seule sa décision de validation est reprise telle quelle
   const superSaisit = SUR_DEMANDE.includes(collection) && estSuper(user)
     && !(cur && changeValidation(cur, next) && memes(sans(cur, ['validationDG']), sans(next, ['validationDG'])));
-  if (collection === 'bts' ? estSuper(user) : !superSaisit && peutValider(user) && (!profilDe(user)?.valideEnPlus || decide)) {
+  if (collection === 'bts' ? estSuper(user) : !superSaisit && peutValiderRef(user, collection) && (estSuper(user) || validateurSeul || decide)) {
     // demande de suppression refusée : elle est retirée, le motif reste sur la validation
     if (next.demandeSuppression && next.validationDG?.etat === 'À reprendre') { const { demandeSuppression, ...reste } = next; void demandeSuppression; return reste; }
     return next;

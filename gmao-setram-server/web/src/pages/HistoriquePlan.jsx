@@ -2,15 +2,36 @@ import React,{useState} from "react";
 import {Btn,Card,Modal} from "../ui/base.jsx";
 import {EffacerFiltres,Entetes,useFiltres} from "../ui/filtres.jsx";
 import {api} from "../api.js";
-import {lignesHistorique,RAPPORT_DEFAUT} from "../lib/historiquePlan.js";
+import {lignesHistorique,typesModif,RAPPORT_DEFAUT} from "../lib/historiquePlan.js";
 
 const champ="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 mt-1";
 const quand=(iso)=>new Date(iso).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"});
 
 // un volet par sorte de changement, pour ne pas les confondre
-const VOLETS=[["Désactivations des interventions",["Désactivation","Réactivation"]],["Suppressions de tâches",["Suppression de tâche"]],["Modifications des plans",["Modification"]]];
+const VOLETS=[["Désactivations / réactivations",["Désactivation","Désactivation définitive","Réactivation"]],["Modifications des plans",["Modification","Suppression de tâche"]],["Ajouts de plans",["Ajout"]],["Demandes de suppression",["Demande de suppression"]]];
+const COL_TYPE={h:"Type de modification",v:h=>typesModif([h])};
 const COLONNES=[{h:"Date",v:h=>quand(h.le)},{h:"Plan",v:h=>h.plan},{h:"Équipement",v:h=>h.nom},{h:"Action",v:h=>h.action},{h:"Détail",v:h=>h.detail||[]},
  {h:"Justificatif",v:h=>h.motif},{h:"Par",v:h=>h.par},{h:"Rapport joint",v:h=>h.fichier?h.fichier.name:"À joindre"}];
+
+const Rapport=({f})=><a className="text-sky-400 underline" href={api.fileUrl(f.id,{telecharger:true})} download={f.name}>{f.name}</a>;
+
+// Fiche en lecture seule d'un plan : son contenu actuel et tout ce qui a été modifié
+export function FichePlan({plan:p,onFermer}){
+ const lignes=[...(p.historique||[])].reverse();
+ const info=[["Équipement",[p.eq,p.nom].filter(Boolean).join(" — ")],["Système",p.sys],["Unité",p.unit],
+  ["Déclenchement",p.declenchement==="Compteur"?"Compteur "+p.compteur+", tous les "+p.pas:p.periode],["Prochaine échéance",p.date],
+  ["Intervenants",(p.assignes||[]).join(", ")],["État",p.suspendu?(p.suspendu.definitif?"Désactivé définitivement":"Désactivé")+" : "+p.suspendu.motif:"Actif"]];
+ return <Modal wide title={"Plan préventif — "+p.code} onClose={onFermer}>
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-sm">{info.map(([l,v])=><div key={l}><span className="text-slate-500">{l} : </span>{v||"—"}</div>)}</div>
+  <div className="text-xs text-slate-400 font-medium mt-3">Tâches actuelles ({(p.taches||[]).length})</div>
+  <ol className="text-sm list-decimal pl-5">{(p.taches||[]).map((t,i)=><li key={i}>{t}</li>)}</ol>
+  <div className="text-xs text-slate-400 font-medium mt-3">Modifications ({lignes.length})</div>
+  {!lignes.length&&<div className="text-xs text-slate-500">Rien d’enregistré.</div>}
+  {lignes.map((h,i)=><div key={i} className="border-t border-slate-700 py-1 text-xs">
+   <b>{h.action}</b> · {quand(h.le)} · {h.par}{h.motif&&<div>Motif : {h.motif}</div>}
+   {(h.detail||[]).map((d,j)=><div key={j} className="text-amber-400">{d}</div>)}{h.fichier&&<div>📎 <Rapport f={h.fichier}/></div>}</div>)}
+ </Modal>;
+}
 
 // Demande le justificatif écrit (toujours) et le document joint (obligatoire selon l'action)
 export function JustifPlan({titre,detail=[],fichierObligatoire,dateProposee,onValider,onFermer}){
@@ -38,8 +59,10 @@ export default function HistoriquePlan({planning,titre="Modifications et désact
  const oblig={...RAPPORT_DEFAUT,...regles};
  const tout=lignesHistorique(planning);
  const [volet,setVolet]=useState(0);
+ const [fiche,setFiche]=useState(null);
+ const colonnes=volets&&volet===1?[...COLONNES.slice(0,4),COL_TYPE,...COLONNES.slice(4)]:COLONNES;
  const duVolet=(i)=>tout.filter(h=>VOLETS[i][1].includes(h.action));
- const fc=useFiltres(volets?duVolet(volet):tout,COLONNES,volets?String(volet):"tout");
+ const fc=useFiltres(volets?duVolet(volet):tout,colonnes,volets?String(volet):"tout");
  const lignes=fc.lignes;
  const off=(planning||[]).filter(p=>p.suspendu);
  return <Card>
@@ -53,9 +76,11 @@ export default function HistoriquePlan({planning,titre="Modifications et désact
   {!(volets?duVolet(volet):tout).length?<div className="text-xs text-slate-500">Rien d’enregistré.</div>:
   <div className="overflow-x-auto"><table className="w-full text-xs"><thead><Entetes f={fc}/></thead>
    <tbody>{lignes.map((h,i)=><tr key={i} className="border-t border-slate-700 align-top">
-    <td className="p-1 whitespace-nowrap">{quand(h.le)}</td><td className="p-1 text-sky-400">{h.plan}</td><td className="p-1">{h.nom}</td><td className="p-1">{h.action}</td>
+    <td className="p-1 whitespace-nowrap">{quand(h.le)}</td><td className="p-1"><button type="button" className="text-sky-400 underline" onClick={()=>setFiche(h.plan)}>{h.plan}</button></td><td className="p-1">{h.nom}</td><td className="p-1">{h.action}</td>
+    {volets&&volet===1&&<td className="p-1 text-amber-400">{typesModif([h]).map(x=><div key={x} className="whitespace-nowrap">{x}</div>)}</td>}
     <td className="p-1">{(h.detail||[]).map((d,j)=><div key={j}>{d}</div>)}</td><td className="p-1">{h.motif}</td><td className="p-1">{h.par}</td>
-    <td className="p-1">{h.fichier?<a className="text-sky-400 underline" href={api.fileUrl(h.fichier.id,{telecharger:true})} download={h.fichier.name}>{h.fichier.name}</a>:onJoindre?<label className="text-amber-400">À joindre<input type="file" aria-label={"Joindre le rapport — "+h.plan+" — "+h.action} accept=".docx,.xlsx,.pdf" className="block text-slate-300 mt-0.5" onChange={e=>joindre(h,e.target.files[0])}/></label>:"—"}</td>
+    <td className="p-1">{h.fichier?<Rapport f={h.fichier}/>:onJoindre&&h.action!=="Ajout"?<label className="text-amber-400">À joindre<input type="file" aria-label={"Joindre le rapport — "+h.plan+" — "+h.action} accept=".docx,.xlsx,.pdf" className="block text-slate-300 mt-0.5" onChange={e=>joindre(h,e.target.files[0])}/></label>:"—"}</td>
    </tr>)}</tbody></table></div>}
+  {fiche&&(planning||[]).some(p=>p.code===fiche)&&<FichePlan plan={planning.find(p=>p.code===fiche)} onFermer={()=>setFiche(null)}/>}
  </Card>;
 }

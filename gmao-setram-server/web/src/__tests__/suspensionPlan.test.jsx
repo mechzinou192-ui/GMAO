@@ -45,12 +45,12 @@ describe('plans préventifs : désactivation et historique', () => {
     expect(screen.queryByText(/Rapport obligatoire/)).toBeNull();
     cleanup();
   });
-  it('trois volets séparés, avec filtres dans les en-têtes', () => {
+  it('volets séparés, avec filtres dans les en-têtes', () => {
     const h = (action, motif, le) => ({ le, action, motif, par: 'A', detail: [] });
     render(<HistoriquePlan volets planning={[{ ...plan, historique: [h('Désactivation', 'panne', '2026-01-01T10:00:00Z'), h('Suppression de tâche', 'doublon', '2026-01-02T10:00:00Z')] }]} />);
     expect(screen.getByText('panne')).toBeTruthy();
     expect(screen.queryByText('doublon')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /Suppressions de tâches/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Modifications des plans/ }));
     expect(screen.getByText('doublon')).toBeTruthy();
     expect(screen.queryByText('panne')).toBeNull();
     expect(screen.getByLabelText('Filtrer Justificatif')).toBeTruthy();

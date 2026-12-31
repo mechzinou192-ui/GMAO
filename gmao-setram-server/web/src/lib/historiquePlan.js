@@ -32,3 +32,8 @@ export const joindreAHistorique = (plan, le, fichier, par, quand = new Date().to
 // lignes du suivi : tout l'historique, le plus récent d'abord
 export const lignesHistorique = (planning) => (planning || []).flatMap((p) => (p.historique || []).map((h) => ({ ...h, plan: p.code, nom: p.nom, eq: p.eq })))
   .sort((a, b) => String(b.le).localeCompare(String(a.le)));
+
+// étiquette d'une ligne de détail : ce qui a été modifié
+export const libModif = (d) => (d.startsWith('Tâche supprimée') ? 'Suppression de tâche' : d.startsWith('Tâche ajoutée') ? 'Ajout de tâche'
+  : 'Changement : ' + d.split(' : ')[0].replace(/ modifié(e)?s?$/, '').toLowerCase());
+export const typesModif = (lignes) => [...new Set(lignes.filter((h) => h.action === 'Modification' || h.action === 'Suppression de tâche').flatMap((h) => (h.detail || []).map(libModif)))];

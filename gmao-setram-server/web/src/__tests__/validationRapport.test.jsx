@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { ValidationDG } from '../pages/ValidationDG.jsx';
 
@@ -20,4 +20,11 @@ test('modification de plan : la colonne indique ce qui a été modifié, tâche 
   for (const t of ['Changement : périodicité', 'Changement : échéance', 'Suppression de tâche', 'Ajout de tâche', 'Changement : pièces']) {
     expect(screen.getByText(t, { selector: 'div' })).toBeTruthy();
   }
+});
+
+test('un clic sur le code ouvre la fiche du plan modifié', () => {
+  const plan = { code: 'PM3', eq: 'E1', taches: ['Serrer les vis'], validationDG: { etat: 'À valider', depuis: '2026-05-01T10:00:00Z' } };
+  render(<ValidationDG user="u" bts={[]} equipements={[]} planning={[plan]} treeStruct={{}} uniteDe={() => ''} systemeDe={() => ''} />);
+  fireEvent.click(screen.getByRole('button', { name: 'PM3' }));
+  expect(screen.getByText('Serrer les vis')).toBeTruthy();
 });
