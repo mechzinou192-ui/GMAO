@@ -28,11 +28,11 @@ export function classeurOT(liste,pieces,titre){
  const signe=(x)=>x?.par?signatureTxt(x):"";
  const duree=(h)=>Number(h)>0?fmtDureeCourt(h):"";
  const materiel=(lot)=>(lot||[]).map(x=>{const nom=pieces.find(p=>p.code===x.code)?.nom; return x.code+(nom?" — "+nom:"")+" × "+x.qte;}).join("\n");
- const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"N° attestation de consignation"},{h:"N° permis de travail"},{h:"Référence DA"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces",max:50},{h:"Outillage",max:50},{h:"Consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
+ const colonnes=[{h:"Code OT"},{h:"DI liée"},{h:"Plan préventif"},{h:"Date prévue",t:"date"},{h:"Code équipement"},{h:"Équipement"},{h:"Type"},{h:"État"},{h:"Disponibilité équipement"},{h:"Fin d'intervention",t:"datetime"},{h:"Assigné à"},{h:"Intervenants",max:40},{h:"Durée de travail"},{h:"Consignation"},{h:"N° attestation de consignation"},{h:"N° permis de travail"},{h:"Référence DA"},{h:"Travail exceptionnel"},{h:"Consigne",max:50},{h:"Panne",max:50},{h:"Cause",max:50},{h:"Famille de cause"},{h:"Solution",max:50},{h:"Détection (/4)",t:"num"},{h:"Gravité (/4)",t:"num"},{h:"Date d'intervention",t:"date"},{h:"Heure d'intervention"},{h:"Durée d'intervention"},{h:"Temps logistique"},{h:"Avancement",t:"pct"},{h:"Tâches",max:60},{h:"Pièces",max:50},{h:"Outillage",max:50},{h:"Consommables",max:50},{h:"Coût total (DA)",t:"num"},{h:"Généré le",t:"datetime"},{h:"Clôturé le",t:"datetime"},{h:"Rédigé par",max:44},{h:"Validé par",max:44}];
  const lignes=liste.map(b=>{
   const prev=b.type==="Préventive"||!!b.plan;
   const cr=(v)=>prev?"":v;   // compte-rendu et disponibilité : OT correctif seulement
-  return [b.code,b.di||"",b.plan||"",b.eq,b.nom,b.type,b.etat,cr(dispoEqLib(b.dispoEq)),cr(b.dispoEq==="indispo_avant"?(b.finIntervention||""):""),
+  return [b.code,b.di||"",b.plan||"",b.echeance||"",b.eq,b.nom,b.type,b.etat,cr(dispoEqLib(b.dispoEq)),cr(b.dispoEq==="indispo_avant"?(b.finIntervention||""):""),
    b.assigne||"",(b.intervenants||[]).map(x=>x.nom).join("\n"),b.horaire||"Jour",b.consignation||"Non",b.numAttestation||"",b.numPermis||"",b.refDA||"",b.exc?(b.motifExc||"Oui"):"Non",txt(b.consigne),
    cr(txt(b.panne)),cr(txt(b.cause)),cr(b.familleCause||""),cr(txt(b.effet)),cr(b.detection||""),cr(b.gravite||""),
    b.dateIntervention||"",b.heureIntervention||"",duree(b.dureeIntervention),duree(b.tempsLogistique),avancement(b)===null?"":avancement(b),
@@ -52,9 +52,11 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
  const q=cherche.trim().toLowerCase();
  // la recherche s'applique aussi à l'export : un seul OT affiché = un seul OT exporté
  const liste=bts.filter(b=>(filtre==="Tous"||b.etat===filtre)&&(!q||[b.code,b.di,b.eq,b.nom,b.assigne].some(v=>String(v||"").toLowerCase().includes(q))));
+ // colonne « Date prévue » (échéance du plan) : affichée dès que la liste contient des OT préventifs
+ const avecDate=bts.some(b=>b.plan&&b.echeance);
  const fc=useFiltres(liste,[{h:"Code OT",v:b=>b.code},{h:"DI liée",v:b=>b.di},{h:"Équipement",v:b=>b.eq},{h:"Type",v:b=>b.type},
   {h:"Assigné à",v:b=>b.assigne||(b.intervenants||[])[0]?.nom},{h:"Consigne / Panne",v:b=>b.consigne&&b.consigne!=="-"?b.consigne:(b.panne!=="-"?b.panne:"")},
-  {h:"Avancement",v:b=>avancement(b)===null?"":avancement(b)+" %"},{h:"Coût total",v:b=>coutBT(b,pieces).total.toLocaleString()+" DA"},{h:"État",v:b=>b.etat}]);
+  {h:"Avancement",v:b=>avancement(b)===null?"":avancement(b)+" %"},{h:"Coût total",v:b=>coutBT(b,pieces).total.toLocaleString()+" DA"},{h:"État",v:b=>b.etat},...(avecDate?[{h:"Date prévue",v:b=>frDate(b.echeance)}]:[])]);
  const exportBT=()=>exporterXlsx(classeurOT(fc.lignes,pieces,titre+(filtre!=="Tous"?" — "+filtre:"")));
  return (<div className="space-y-5">
   <KPI items={[
@@ -80,6 +82,7 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
      <div className="text-xs text-slate-400 mt-1">{b.type} · {b.assigne||((b.intervenants||[])[0]?.nom)||"non assigné"}{b.di?" · "+b.di:""}</div>
      <div className="text-sm text-slate-300 mt-1 break-words">{b.consigne&&b.consigne!=="-"?b.consigne:(b.panne&&b.panne!=="-"?b.panne:"—")}</div>
      {avancement(b)!==null && <div className="mt-2"><ProgressBar pct={avancement(b)}/></div>}
+     {b.echeance && <div className="text-xs text-slate-300 mt-1">Date prévue : {frDate(b.echeance)}</div>}
      <div className="text-xs text-slate-400 mt-1">{coutBT(b,pieces).total.toLocaleString()} DA</div>
     </div>)}
     {fc.lignes.length===0 && <div className="text-center text-slate-500 py-4 text-xs">Aucun OT.</div>}
@@ -96,8 +99,9 @@ export function BTPage({bts,pieces,titre="Ordres de Travail (OT)",sousTitre,onNo
      <td>{avancement(b)===null?<span className="text-xs text-slate-600">—</span>:<ProgressBar pct={avancement(b)}/>}</td>
      <td>{coutBT(b,pieces).total.toLocaleString()} DA</td>
      <td><Badge t={b.etat}/></td>
+     {avecDate && <td className="text-xs text-slate-300 whitespace-nowrap">{frDate(b.echeance)||"—"}</td>}
     </tr>)}
-    {fc.lignes.length===0 && <tr><td colSpan="9" className="text-center text-slate-500 py-4 text-xs">Aucun OT.</td></tr>}</tbody>
+    {fc.lignes.length===0 && <tr><td colSpan={fc.colonnes.length} className="text-center text-slate-500 py-4 text-xs">Aucun OT.</td></tr>}</tbody>
    </table></div>
   </Card>
  </div>);

@@ -2,6 +2,7 @@
 
 ## Préventif : un OT par échéance
 - « Déclencher toutes les visites prévues » génère un OT pour chaque échéance de la plage (ex. 12 OT pour un plan mensuel sur une année), sans recréer ceux qui existent.
+- OT préventifs : colonne « Date prévue » filtrable (aussi dans l’export Excel).
 
 ## Cahiers des charges : état automatique
 - L'état n'est plus choisi à la main : Envoyé (transmission ou fin de traitement d'une réserve) ou Retour (réserve ouverte), aux achats pour une consultation, à la cellule des marchés pour un appel d'offres ; « Clôturé » à la clôture. L'historique daté est construit à partir des mêmes dates.
